@@ -1,0 +1,155 @@
+package com.church.recordmod;
+
+import android.app.Activity;
+import android.app.Application;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.ActivityInfo;
+import android.graphics.Color;
+import android.net.ConnectivityManager;
+import android.net.NetworkCapabilities;
+import android.net.NetworkInfo;
+import android.os.Build;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import java.util.WeakHashMap;
+
+/**
+ * Persistent user preferences. Every visible toggle is consumed by real app
+ * behaviour, rather than being a cosmetic settings screen.
+ */
+public final class AppSettings {
+    public static final String ORIENTATION="orientation";
+    public static final String PIP_HOME="pip_home";
+    public static final String PIP_BUTTON="pip_button";
+    public static final String BACKGROUND_AUDIO="background_audio";
+    public static final String BACKGROUND_RECORD="background_record";
+    public static final String VIDEO_RECORD="video_record";
+    public static final String AUDIO_RECORD="audio_record";
+    public static final String VIDEO_FORMAT="video_format";
+    public static final String WIFI_ONLY="wifi_only";
+    public static final String LIVE_WAIT="live_wait";
+    public static final String LIVE_INTERVAL="live_interval";
+    public static final String LIVE_AUTO_RECORD="live_auto_record";
+    public static final String SHOW_CONTROLS="show_controls";
+    private static final String STORE="church_tv_user_options_v3";
+    private static final WeakHashMap<Activity,Boolean> MENU_ATTACHED=new WeakHashMap<Activity,Boolean>();
+    private static boolean registered=false;
+    private AppSettings(){}
+
+    public static SharedPreferences prefs(Context c) {
+        return c.getApplicationContext().getSharedPreferences(STORE,Context.MODE_PRIVATE);
+    }
+    public static boolean enabled(Context c,String key) {
+        if(BACKGROUND_AUDIO.equals(key)||BACKGROUND_RECORD.equals(key)||
+                PIP_HOME.equals(key)||PIP_BUTTON.equals(key)||
+                VIDEO_RECORD.equals(key)||AUDIO_RECORD.equals(key)||
+                LIVE_WAIT.equals(key)||SHOW_CONTROLS.equals(key)) {
+            return prefs(c).getBoolean(key,true);
+        }
+        return prefs(c).getBoolean(key,false);
+    }
+    public static String get(Context c,String key,String defaultValue) {
+        return prefs(c).getString(key,defaultValue);
+    }
+    public static int pollMs(Context c) {
+        String value=get(c,LIVE_INTERVAL,"20");
+        int seconds=20;
+        try{seconds=Integer.parseInt(value);}catch(Exception ignored){}
+        if(seconds!=10&&seconds!=20&&seconds!=30&&seconds!=60&&seconds!=120)seconds=20;
+        return seconds*1000;
+    }
+    public static String autoRecord(Context c) {
+        return get(c,LIVE_AUTO_RECORD,"off");
+    }
+    public static boolean preferMp4(Context c) {
+        return "mp4".equals(get(c,VIDEO_FORMAT,"mp4"));
+    }
+
+    private static int requested(Context c) {
+        String mode=get(c,ORIENTATION,"portrait");
+        if("landscape".equals(mode))return ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE;
+        if("auto".equals(mode))return ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR;
+        return ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
+    }
+    public static void applyOrientation(Activity a) {
+        if(a==null||a.isFinishing())return;
+        int mode=requested(a);
+        if(a.getRequestedOrientation()!=mode)a.setRequestedOrientation(mode);
+    }
+    public static void switchOrientation(Activity a) {
+        String now=get(a,ORIENTATION,"portrait");
+        String next="portrait".equals(now)?"landscape":"portrait";
+        prefs(a).edit().putString(ORIENTATION,next).apply();
+        applyOrientation(a);
+    }
+    public static boolean wifiAllowed(Context c) {
+        if(!enabled(c,WIFI_ONLY))return true;
+        try{
+            ConnectivityManager cm=(ConnectivityManager)c.getSystemService(Context.CONNECTIVITY_SERVICE);
+            if(cm==null)return false;
+            if(Build.VERSION.SDK_INT>=23){
+                if(cm.getActiveNetwork()==null)return false;
+                NetworkCapabilities capabilities=cm.getNetworkCapabilities(cm.getActiveNetwork());
+                return capabilities!=null&&capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
+            }
+            @SuppressWarnings("deprecation")
+            NetworkInfo info=cm.getActiveNetworkInfo();
+            return info!=null&&info.isConnected()&&info.getType()==ConnectivityManager.TYPE_WIFI;
+        }catch(Exception ex){return false;}
+    }
+
+    public static void install(final Activity a,boolean showMenu) {
+        if(a==null)return;
+        applyOrientation(a);
+        if(!registered) {
+            registered=true;
+            a.getApplication().registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
+                @Override public void onActivityCreated(Activity activity,Bundle state){}
+                @Override public void onActivityStarted(Activity activity){}
+                @Override public void onActivityResumed(Activity activity){
+                    if(activity.getPackageName().equals(a.getPackageName()))
+                        applyOrientation(activity);
+                }
+                @Override public void onActivityPaused(Activity activity){}
+                @Override public void onActivityStopped(Activity activity){}
+                @Override public void onActivitySaveInstanceState(Activity activity,Bundle state){}
+                @Override public void onActivityDestroyed(Activity activity){
+                    MENU_ATTACHED.remove(activity);
+                }
+            });
+        }
+        if(!showMenu||MENU_ATTACHED.containsKey(a))return;
+        View decor=a.getWindow().getDecorView();
+        if(!(decor instanceof FrameLayout))return;
+        Button settings=new Button(a);
+        settings.setText("⚙ 설정");
+        settings.setAllCaps(false);
+        settings.setTextSize(12);
+        settings.setTextColor(Color.WHITE);
+        settings.setBackgroundColor(Color.argb(220,36,47,61));
+        settings.setPadding(dp(a,12),dp(a,3),dp(a,12),dp(a,3));
+        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP|Gravity.RIGHT);
+        lp.rightMargin=dp(a,8);lp.topMargin=dp(a,36);
+        ((FrameLayout)decor).addView(settings,lp);
+        settings.setElevation(dp(a,26));
+        settings.bringToFront();
+        settings.setOnClickListener(new View.OnClickListener(){
+            @Override public void onClick(View v){open(a);}
+        });
+        MENU_ATTACHED.put(a,Boolean.TRUE);
+    }
+    private static int dp(Context c,int n){
+        return (int)(n*c.getResources().getDisplayMetrics().density+0.5f);
+    }
+    public static void open(Activity a){
+        a.startActivity(new Intent(a,SettingsActivity.class));
+    }
+}
