@@ -23,9 +23,9 @@ target=sys.argv[1]
 root=ET.parse('icon-settings.xml').getroot()
 def visit(node,parent=None):
  if node.attrib.get('text','').strip()==target:
-  cur=node
-  if parent is not None:cur=parent
-  b=cur.attrib.get('bounds',node.attrib.get('bounds',''))
+  # Tap the labelled text directly: some launcher image previews
+  # intercept touches on their image area.
+  b=node.attrib.get('bounds','')
   vals=list(map(int,re.findall(r'\d+',b)))
   if len(vals)==4:
    print((vals[0]+vals[2])//2,(vals[1]+vals[3])//2)
@@ -52,6 +52,8 @@ adb shell uiautomator dump /sdcard/icon-settings.xml >/dev/null
 adb exec-out cat /sdcard/icon-settings.xml > icon-settings-after-original.xml
 adb exec-out screencap -p > icon-original-selected.png
 dump_package icon-alias-original.txt icon-pkg-original.txt
+grep -q 'IconOriginal' icon-alias-original.txt
+if grep -q 'IconRecord' icon-alias-original.txt; then echo 'FAIL: recorder alias still active'; exit 7; fi
 adb shell am start -n "$PKG/com.church.recordmod.SettingsActivity"
 sleep 2
 adb shell uiautomator dump /sdcard/icon-settings.xml >/dev/null
@@ -64,7 +66,12 @@ adb shell uiautomator dump /sdcard/icon-settings.xml >/dev/null
 adb exec-out cat /sdcard/icon-settings.xml > icon-settings-after-record.xml
 adb exec-out screencap -p > icon-record-selected.png
 dump_package icon-alias-record.txt icon-pkg-record.txt
+grep -q 'IconRecord' icon-alias-record.txt
+if grep -q 'IconOriginal' icon-alias-record.txt; then echo 'FAIL: original alias still active'; exit 8; fi
 adb logcat -d -v threadtime > icon-logcat.txt
+grep 'ICON_UI_CLICK\|ICON_CHANGE_OK' icon-logcat.txt | tail -25 || true
+grep -q 'ICON_CHANGE_OK original saved=true' icon-logcat.txt
+grep -q 'ICON_CHANGE_OK record saved=true' icon-logcat.txt
 
 python3 - <<'PY'
 from pathlib import Path
