@@ -1,0 +1,46 @@
+name: Church TV Round2 Mobile UI and Saved Options E2E
+on:
+  push:
+    paths: [".github/workflows/church-tv-qa2-ui.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch patched APK
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p mobile-apk
+          gh run download 42793701824 --repo "$GITHUB_REPOSITORY" --name Church-TV-PIP-Background-Recording-APK --dir mobile-apk
+          test -s mobile-apk/church_tv_mod_pip_background_recording.apk
+      - name: Verify original catalog menus, prayer and saved preferences on Android 15
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: default
+          profile: pixel_6
+          cores: 2
+          ram-size: 2048M
+          heap-size: 512M
+          disable-animations: true
+          emulator-boot-timeout: 600
+          script: bash church-tv-mod/qa2_ui_test.sh
+      - name: Upload screenshots and UI logs on every outcome
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Church-TV-QA2-Mobile-UI
+          path: |
+            qa2-*.png
+            qa2-*.xml
+            qa2-*.txt
+          if-no-files-found: ignore
+          retention-days: 7
