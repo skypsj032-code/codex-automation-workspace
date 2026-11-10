@@ -20,7 +20,7 @@ for n in r.iter('node'):
  if n.get(attr)==name and n.get('clickable')=='true':
   b=n.get('bounds','')
   k=list(map(int,re.findall(r'\d+',b)))
-  if len(k)==4 and k[0]<k[2] and k[1]<k[3]:
+  if len(k)==4 and k[0]<k[2] and k[1]<k[3] and (k[2]-k[0])>=100:
    print((k[0]+k[2])//2,(k[1]+k[3])//2)
    sys.exit(0)
 sys.exit(1)
