@@ -79,7 +79,7 @@ s,count=re.subn(r'(<application\b[^>]*?)android:label="[^"]+"',r'\1android:label
 if count!=1: raise SystemExit('application label not found')
 # The launcher activity has its own app label, overriding <application>.
 # Change this too so users can distinguish the modified app from the original.
-intro_tag = r'<activity\\b[^>]*android:name="yonsei_church.yonsei.tv.view.Intro.IntroActivity"[^>]*>'
+intro_tag = r'<activity\b[^>]*android:name="yonsei_church.yonsei.tv.view.Intro.IntroActivity"[^>]*>'
 def replace_intro_label(m):
     tag = m.group()
     updated, n = re.subn(r'android:label="[^"]+"',
