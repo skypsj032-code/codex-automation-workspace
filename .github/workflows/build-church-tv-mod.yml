@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   build-apk:
@@ -50,6 +51,15 @@ jobs:
              "https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar" \
              -o work/apktool.jar
           echo 'dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423  work/apktool.jar' | sha256sum -c -
+      - name: Restore previous signing key for in-place app update
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download 42772480413 --repo "${GITHUB_REPOSITORY}" --name Church-TV-Mod-Dev-Signing-Key --dir work
+          test -s work/church-mod-signing.jks
+          echo "Previous signing key restored: app can update without uninstall"
       - name: Patch, build, align and sign APK
         shell: bash
         run: |
