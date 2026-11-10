@@ -1,0 +1,28 @@
+name: Diagnose church APK player screen
+on:
+  push:
+    paths:
+      - ".github/workflows/inspect-church.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install apktool and decode exact source
+        run: |
+          set -euo pipefail
+          mkdir -p work
+          curl -fsSL --retry 3 -A 'Mozilla/5.0' 'https://d.apkpure.net/b/APK/yonsei_church.yonsei.tv?version=latest' -o work/original.apk
+          echo "75717f9d41fa9aaaa67c801d0a05756998dea7b48f386270d519bb0beaede2ea  work/original.apk" | sha256sum -c -
+          curl -fsSL -L --retry 3 'https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar' -o work/apktool.jar
+          java -jar work/apktool.jar d -f -o work/decoded work/original.apk
+          echo '== Manifest activities and launch targets =='
+          grep -n -C 2 -E 'PlaybackActivity|MainActivity|LEANBACK|LAUNCHER|uses-sdk|<application' work/decoded/AndroidManifest.xml | head -110
+          echo '== Player Activity onCreate method =='
+          sed -n '/^\.method.* onCreate(Landroid\/os\/Bundle;)V/,/^\.end method/p' work/decoded/smali/yonsei_church/yonsei/tv/view/playback/activity/PlaybackActivity.smali | head -220
+          echo '== Player Activity fragment launcher grep =='
+          grep -R -n -E 'PlaybackActivity' work/decoded/smali/yonsei_church/yonsei/tv/view | head -70 || true
+          echo '== Main activities =='
+          find work/decoded/smali/yonsei_church/yonsei/tv/view -name '*Activity.smali' -print | head -80
