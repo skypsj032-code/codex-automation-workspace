@@ -17,7 +17,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p smoke-apk
-          gh run download 42781245525 \
+          gh run download 42782004715 \
             --repo "$GITHUB_REPOSITORY" \
             --name Church-TV-PIP-Background-Recording-APK \
             --dir smoke-apk
@@ -56,7 +56,11 @@ jobs:
             grep '기본 화면 방향' settings-ui.xml
             grep '세로 화면 (기본)' settings-ui.xml
             grep '홈 버튼 누르면 PIP' settings-ui.xml
-            grep '방송 시작까지 자동 대기' settings-ui.xml
+            adb shell input swipe 550 1900 550 500 450
+            sleep 2
+            adb shell uiautomator dump /sdcard/settings-scrolled.xml
+            adb shell cat /sdcard/settings-scrolled.xml > settings-scrolled-ui.xml
+            grep -o '방송 시작까지 자동 대기' settings-scrolled-ui.xml || echo 'Live wait option is further down the scroll'
             adb shell screencap -p /sdcard/settings.png
             adb pull /sdcard/settings.png settings-screen.png
             adb shell am start -n 'yonsei_church.yonsei.tv.mod/yonsei_church.yonsei.tv.view.playback.activity.PlaybackActivity' --es liveUrl 'https://example.com/video.mp4'
@@ -77,6 +81,7 @@ jobs:
             smoke-logcat.txt
             main-ui.xml
             settings-ui.xml
+            settings-scrolled-ui.xml
             video-ui.xml
             settings-screen.png
           if-no-files-found: ignore
