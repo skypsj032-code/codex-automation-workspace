@@ -21,7 +21,10 @@ jobs:
             'replay_B143':'tv_list.php?mt=&pg=1&key=B143',
             'prayer_P000':'tv_list.php?mt=&pg=1&key=P000',
             'review':'tv_review.php?mt=&pg=1&list_qty=5',
-            'search_like_app':'tv_list.php?mt=&pg=1&key=&sw='+urllib.parse.quote('사랑')+'&list_qty=20',
+
+            'search_wrong_empty_key':'tv_list.php?mt=&pg=1&key=&sw='+urllib.parse.quote('사랑')+'&list_qty=10',
+            'search_original_S000':'tv_list.php?mt=&pg=1&key=S000&sw='+urllib.parse.quote('사랑')+'&list_qty=10',
+            'search_original_S000_simple':'tv_list.php?mt=&pg=1&key=S000&sw='+urllib.parse.quote('예배')+'&list_qty=10',
             'live':'liveurl.php?userid='
           }
           for name,endpoint in cases.items():
