@@ -1,0 +1,305 @@
+package com.church.recordmod;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
+import android.os.IBinder;
+import android.os.PowerManager;
+import android.provider.MediaStore;
+import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URI;
+import java.net.URL;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
+
+/**
+ * Personal-use recorder for unprotected HTTPS/HTTP direct MP4 and MPEG-TS HLS.
+ * Rejects encrypted / DRM HLS and fragmented MP4; no authentication bypass.
+ * Uses network stream (not MediaProjection), so screen may be turned off.
+ */
+public class RecordingService extends Service {
+    public static final String ACTION_START="com.church.recordmod.REC_START";
+    public static final String ACTION_STOP="com.church.recordmod.REC_STOP";
+    public static final String EXTRA_URL="record_url";
+    private static final String CHANNEL="church_recording_v1";
+    private static final int ID=9212;
+    private static final int PLAYLIST_LIMIT=2*1024*1024;
+    private volatile boolean running;
+    private volatile Thread task;
+    private volatile HttpURLConnection current;
+    private volatile Uri destination;
+    private volatile long written;
+    private volatile String state="녹화 준비 중";
+
+    @Override public void onCreate(){
+        super.onCreate();
+        if(Build.VERSION.SDK_INT>=26) {
+            NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
+            nm.createNotificationChannel(new NotificationChannel(CHANNEL,
+                 "연세중앙교회 백그라운드 녹화",NotificationManager.IMPORTANCE_LOW));
+        }
+    }
+
+    @Override public int onStartCommand(Intent intent,int flags,int startId){
+        if(intent==null)return START_NOT_STICKY;
+        if(ACTION_STOP.equals(intent.getAction())) {
+            running=false;
+            Thread t=task;if(t!=null)t.interrupt();
+            HttpURLConnection c=current;if(c!=null)c.disconnect();
+            if(t==null)stopSelf();
+            return START_NOT_STICKY;
+        }
+        if(!ACTION_START.equals(intent.getAction())||running)return START_NOT_STICKY;
+        final String url=intent.getStringExtra(EXTRA_URL);
+        if(url==null||!(url.startsWith("https://")||url.startsWith("http://"))) {
+            stopSelf();return START_NOT_STICKY;
+        }
+        running=true;written=0;state="방송 연결 중";destination=null;
+        startForeground(ID,notifyBuild(state,true));
+        task=new Thread(new Runnable(){
+            @Override public void run(){record(url);}
+        },"ChurchRecorder");
+        task.start();
+        return START_NOT_STICKY;
+    }
+
+    private void record(String url) {
+        OutputStream out=null;
+        PowerManager.WakeLock cpu=null;
+        boolean created=false;
+        String outcome="녹화 중지됨";
+        try {
+            PowerManager pm=(PowerManager)getSystemService(POWER_SERVICE);
+            if(pm!=null){
+                cpu=pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"ChurchMod:VideoRecording");
+                cpu.acquire();
+            }
+            boolean hls=isHls(url);
+            if(!running)throw new InterruptedException();
+            String name="연세중앙교회_"+new SimpleDateFormat("yyyyMMdd_HHmmss",Locale.KOREA)
+                         .format(new Date())+(hls?".ts":".mp4");
+            out=openOutput(name,hls?"video/mp2t":"video/mp4");
+            created=true;state="녹화 중: "+name;updateStatus();
+            if(hls)recordHls(url,out);else copy(url,out);
+            outcome=running?"녹화 완료":"녹화 종료";
+        }catch(InterruptedException e) {
+            Thread.currentThread().interrupt();outcome="녹화 종료";
+        }catch(Exception e) {
+            outcome=running?"녹화 오류: "+(e.getMessage()==null?
+                    e.getClass().getSimpleName():e.getMessage()):"녹화 종료";
+        }finally{
+            running=false;
+            HttpURLConnection c=current;if(c!=null)c.disconnect();
+            current=null;
+            if(out!=null)try{out.flush();out.close();}catch(IOException ignored){}
+            if(created)finishOutput(written>0);
+            if(cpu!=null&&cpu.isHeld())cpu.release();
+            state=outcome+" / "+String.format(Locale.US,"%.1f MB",written/1048576.0);
+            NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
+            nm.notify(ID+1,notifyBuild(state,false));
+            task=null;
+            stopForeground(true);
+            stopSelf();
+        }
+    }
+
+    private OutputStream openOutput(String name,String type) throws IOException {
+        if(Build.VERSION.SDK_INT>=29) {
+            ContentValues v=new ContentValues();
+            v.put(MediaStore.Video.Media.DISPLAY_NAME,name);
+            v.put(MediaStore.Video.Media.MIME_TYPE,type);
+            v.put(MediaStore.Video.Media.RELATIVE_PATH,
+                  Environment.DIRECTORY_MOVIES+"/연세중앙교회 녹화");
+            v.put(MediaStore.Video.Media.IS_PENDING,1);
+            ContentResolver cr=getContentResolver();
+            destination=cr.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,v);
+            if(destination==null)throw new IOException("미디어 저장 위치 생성 실패");
+            OutputStream stream=cr.openOutputStream(destination);
+            if(stream==null)throw new IOException("저장소 열기 실패");
+            return stream;
+        }
+        File dir=getExternalFilesDir(Environment.DIRECTORY_MOVIES);
+        if(dir==null)throw new IOException("저장 폴더를 찾을 수 없습니다");
+        if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("저장 폴더 생성 실패");
+        return new FileOutputStream(new File(dir,name));
+    }
+
+    private void finishOutput(boolean keep) {
+        if(Build.VERSION.SDK_INT>=29&&destination!=null) {
+            try{
+                if(!keep){getContentResolver().delete(destination,null,null);return;}
+                ContentValues v=new ContentValues();
+                v.put(MediaStore.Video.Media.IS_PENDING,0);
+                getContentResolver().update(destination,v,null,null);
+            }catch(Exception ignored){}
+        }
+    }
+
+    private HttpURLConnection connect(String path)throws IOException {
+        HttpURLConnection c=(HttpURLConnection)new URL(path).openConnection();
+        c.setInstanceFollowRedirects(true);
+        c.setConnectTimeout(12000);c.setReadTimeout(15000);
+        c.setRequestProperty("User-Agent","Mozilla/5.0 (Android) ChurchRecorder/1.0");
+        c.setRequestProperty("Accept-Encoding","identity");
+        current=c;
+        int code=c.getResponseCode();
+        if(code<200||code>=300){c.disconnect();throw new IOException("HTTP "+code);}
+        return c;
+    }
+
+    private boolean isHls(String url)throws IOException {
+        if(url.toLowerCase(Locale.US).contains(".m3u8"))return true;
+        HttpURLConnection c=connect(url);
+        try{
+            String ct=c.getContentType();
+            if(ct!=null&&(ct.contains("mpegurl")||ct.contains("m3u")))return true;
+            byte[] bytes=new byte[7];
+            int n=c.getInputStream().read(bytes);
+            return n==7&&"#EXTM3U".equals(new String(bytes,"UTF-8"));
+        }finally{c.disconnect();current=null;}
+    }
+
+    private String playlist(String url)throws IOException {
+        HttpURLConnection c=connect(url);
+        try{
+            InputStream in=c.getInputStream();
+            ByteArrayOutputStream b=new ByteArrayOutputStream();
+            byte[] buf=new byte[4096];int n;
+            while((n=in.read(buf))>=0){
+                if(!running)throw new IOException("녹화 중단");
+                if(b.size()+n>PLAYLIST_LIMIT)throw new IOException("HLS 재생목록 용량 제한");
+                b.write(buf,0,n);
+            }
+            return b.toString("UTF-8");
+        }finally{c.disconnect();current=null;}
+    }
+
+    private static String variant(String list,String base) {
+        String best=null;
+        int bestRate=-1,rate=0;
+        boolean next=false;
+        for(String line:list.split("\\r?\\n")) {
+            line=line.trim();
+            if(line.startsWith("#EXT-X-STREAM-INF:")){
+                next=true;rate=0;
+                int p=line.indexOf("BANDWIDTH=");
+                if(p>=0){
+                    String tail=line.substring(p+10);
+                    int k=0;while(k<tail.length()&&Character.isDigit(tail.charAt(k)))k++;
+                    try{rate=Integer.parseInt(tail.substring(0,k));}catch(Exception ignored){}
+                }
+            }else if(next&&!line.isEmpty()&&!line.startsWith("#")){
+                next=false;
+                if(best==null||rate>bestRate){
+                    best=URI.create(base).resolve(line).toString();bestRate=rate;
+                }
+            }
+        }
+        return best;
+    }
+
+    private void recordHls(String input,OutputStream out)throws Exception {
+        String target=input;
+        for(int i=0;i<4;i++){
+            String next=variant(playlist(target),target);
+            if(next==null)break;target=next;
+        }
+        Set<String> seen=new HashSet<String>();
+        int noUpdate=0;
+        while(running&&!Thread.currentThread().isInterrupted()){
+            String m=playlist(target);
+            if(!m.trim().startsWith("#EXTM3U"))throw new IOException("HLS 재생목록이 아닙니다");
+            if(m.contains("#EXT-X-MAP"))throw new IOException("fMP4 HLS는 지원하지 않습니다");
+            if(m.contains("#EXT-X-BYTERANGE"))throw new IOException("바이트 범위 HLS는 지원하지 않습니다");
+            boolean end=false,expects=false;
+            int newCount=0,period=2000;
+            for(String raw:m.split("\\r?\\n")){
+                if(!running)throw new InterruptedException();
+                String line=raw.trim();
+                if(line.startsWith("#EXT-X-KEY:")&&!line.contains("METHOD=NONE"))
+                    throw new IOException("암호화/DRM HLS 녹화는 지원하지 않습니다");
+                if(line.startsWith("#EXT-X-TARGETDURATION:")){
+                    try{period=1000*Integer.parseInt(line.substring(line.indexOf(':')+1));}
+                    catch(NumberFormatException ignored){}
+                }
+                if(line.startsWith("#EXT-X-ENDLIST"))end=true;
+                if(line.startsWith("#EXTINF:"))expects=true;
+                else if(expects&&!line.isEmpty()&&!line.startsWith("#")){
+                    expects=false;
+                    String seg=URI.create(target).resolve(line).toString();
+                    if(seen.add(seg)){copy(seg,out);newCount++;}
+                }
+            }
+            if(end)return;
+            noUpdate=newCount==0?noUpdate+1:0;
+            if(noUpdate>40)throw new IOException("방송 데이터가 갱신되지 않습니다");
+            Thread.sleep(Math.max(1000,Math.min(5000,period/2)));
+        }
+    }
+
+    private void copy(String url,OutputStream out)throws Exception {
+        HttpURLConnection c=connect(url);
+        long lastUpdate=written;
+        try {
+            InputStream in=c.getInputStream();
+            byte[] buf=new byte[32768];int n;
+            while(running&&!Thread.currentThread().isInterrupted()&&(n=in.read(buf))!=-1) {
+                out.write(buf,0,n);
+                written+=n;
+                if(written-lastUpdate>8L*1024*1024){
+                    lastUpdate=written;updateStatus();
+                }
+            }
+            out.flush();
+            if(!running||Thread.currentThread().isInterrupted())throw new InterruptedException();
+        }finally{c.disconnect();current=null;}
+    }
+
+    private Notification notifyBuild(String message,boolean ongoing) {
+        Notification.Builder b=Build.VERSION.SDK_INT>=26?
+              new Notification.Builder(this,CHANNEL):new Notification.Builder(this);
+        b.setSmallIcon(android.R.drawable.stat_sys_download)
+         .setContentTitle(ongoing?"연세중앙교회 녹화 중":"연세중앙교회 녹화 결과")
+         .setContentText(message).setOnlyAlertOnce(true).setOngoing(ongoing)
+         .setStyle(new Notification.BigTextStyle().bigText(message));
+        if(ongoing){
+            Intent stop=new Intent(this,RecordingService.class);
+            stop.setAction(ACTION_STOP);
+            int flags=PendingIntent.FLAG_UPDATE_CURRENT;
+            if(Build.VERSION.SDK_INT>=23)flags|=PendingIntent.FLAG_IMMUTABLE;
+            PendingIntent pi=PendingIntent.getService(this,83,stop,flags);
+            b.addAction(android.R.drawable.ic_media_pause,"녹화 중지",pi);
+        }
+        return b.build();
+    }
+    private void updateStatus() {
+        NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
+        nm.notify(ID,notifyBuild(state+" / "+
+             String.format(Locale.US,"%.1f MB",written/1048576.0),true));
+    }
+    @Override public void onDestroy() {
+        running=false;
+        Thread t=task;if(t!=null)t.interrupt();
+        HttpURLConnection c=current;if(c!=null)c.disconnect();
+        super.onDestroy();
+    }
+    @Override public IBinder onBind(Intent intent){return null;}
+}
