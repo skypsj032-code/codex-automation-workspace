@@ -1,0 +1,55 @@
+name: Church TV QA3 Recorded Notification Open Test
+on:
+  push:
+    paths: [".github/workflows/church-tv-qa3-notification-test.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  recorded-file-notification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+      - name: Retrieve signed video-recording APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p qa3-apk
+          gh run download 42802347204 --repo "$GITHUB_REPOSITORY" --name Church-TV-PIP-Background-Recording-APK --dir qa3-apk
+          test -s qa3-apk/church_tv_mod_pip_background_recording.apk
+      - name: Verify public unencrypted test video playlist is reachable
+        run: |
+          curl --retry 3 -fsSL --max-time 40 -o qa3-test-playlist.m3u8 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8'
+          head -c 200 qa3-test-playlist.m3u8
+          grep -q '#EXTM3U' qa3-test-playlist.m3u8
+      - name: Enable emulator virtualization
+        run: sudo chmod 666 /dev/kvm || true
+      - name: Test Android 15 stop recording and tap completed notification
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: default
+          profile: pixel_6
+          cores: 2
+          ram-size: 2048M
+          heap-size: 512M
+          disable-animations: true
+          emulator-boot-timeout: 900
+          script: bash church-tv-mod/qa3_recording_direct_test.sh
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Church-TV-QA3-Recording-Notification-Results
+          path: |
+            qa3-rec-*.xml
+            qa3-rec-*.txt
+            qa3-recorded-open.png
+            qa3-result-activity.txt
+            qa3-notif-*.txt
+          if-no-files-found: ignore
+          retention-days: 7
