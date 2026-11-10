@@ -51,6 +51,10 @@ public class RecordingService extends Service {
     private volatile Thread task;
     private volatile HttpURLConnection current;
     private volatile Uri destination;
+    private volatile Uri savedMediaUri;
+    private volatile String savedMediaMime;
+    private volatile String savedMediaName;
+    private volatile String originalStreamUrl;
     private volatile long written;
     private volatile String state="녹화 준비 중";
 
@@ -88,7 +92,8 @@ public class RecordingService extends Service {
         if(!recordingAudioNow && !AppSettings.enabled(this,AppSettings.VIDEO_RECORD)){
             stopSelf();return START_NOT_STICKY;
         }
-        running=true;activeNow=true;written=0;state=recordingAudioNow?"음성 녹음 연결 중":"영상 녹화 연결 중";destination=null;
+        running=true;activeNow=true;written=0;state=recordingAudioNow?"음성 녹음 연결 중":"영상 녹화 연결 중";
+        destination=null;savedMediaUri=null;savedMediaMime=null;savedMediaName=null;originalStreamUrl=url;
         startForeground(ID,notifyBuild(state,true));
         task=new Thread(new Runnable(){
             @Override public void run(){record(url);}
@@ -177,6 +182,13 @@ public class RecordingService extends Service {
                 destStream=null;
             }
             finishOutput(true);
+            savedMediaUri=destination;
+            if(savedMediaUri==null && Build.VERSION.SDK_INT<29) {
+                File privateFile=new File(getExternalFilesDir(Environment.DIRECTORY_MOVIES),name);
+                savedMediaUri=Uri.fromFile(privateFile);
+            }
+            savedMediaMime=mime;
+            savedMediaName=name;
             published=true;
             outcome=audio?"음성 저장 완료: "+name:
                 (conversionError==null?"MP4 저장 완료: ":"TS 저장 완료(MP4 미지원): ")+name;
@@ -355,23 +367,52 @@ public class RecordingService extends Service {
         }finally{c.disconnect();current=null;}
     }
 
+    private static int mutableFlags() {
+        int flags=PendingIntent.FLAG_UPDATE_CURRENT;
+        if(Build.VERSION.SDK_INT>=23)flags|=PendingIntent.FLAG_IMMUTABLE;
+        return flags;
+    }
+
     private Notification notifyBuild(String message,boolean ongoing) {
         Notification.Builder b=Build.VERSION.SDK_INT>=26?
               new Notification.Builder(this,CHANNEL):new Notification.Builder(this);
-        b.setSmallIcon(android.R.drawable.stat_sys_download)
-         .setContentTitle(ongoing?(recordingAudioNow?"연세중앙교회 음성 녹음 중":"연세중앙교회 영상 녹화 중"):"연세중앙교회 저장 결과")
-         .setContentText(message).setOnlyAlertOnce(true).setOngoing(ongoing)
+        b.setSmallIcon(ongoing?android.R.drawable.stat_sys_download:
+                       android.R.drawable.stat_sys_download_done)
+         .setContentTitle(ongoing?(recordingAudioNow?"연세중앙교회 음성 녹음 중":"연세중앙교회 영상 녹화 중"):
+             (savedMediaUri!=null?"녹화 저장 완료 · 탭하여 열기":"연세중앙교회 녹화 결과"))
+         .setContentText(message).setOnlyAlertOnce(ongoing).setOngoing(ongoing)
+         .setAutoCancel(!ongoing)
          .setStyle(new Notification.BigTextStyle().bigText(message));
         if(ongoing){
             Intent stop=new Intent(this,RecordingService.class);
             stop.setAction(ACTION_STOP);
-            int flags=PendingIntent.FLAG_UPDATE_CURRENT;
-            if(Build.VERSION.SDK_INT>=23)flags|=PendingIntent.FLAG_IMMUTABLE;
-            PendingIntent pi=PendingIntent.getService(this,83,stop,flags);
-            b.addAction(android.R.drawable.ic_media_pause,"녹화 중지",pi);
+            PendingIntent stopButton=PendingIntent.getService(this,83,stop,mutableFlags());
+            b.addAction(android.R.drawable.ic_media_pause,"녹화 중지",stopButton);
+            if(originalStreamUrl!=null){
+                Intent reopen=new Intent(this,MobilePlayerActivity.class);
+                reopen.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP|
+                                Intent.FLAG_ACTIVITY_NEW_TASK);
+                reopen.putExtra("liveUrl",originalStreamUrl);
+                PendingIntent openCurrent=PendingIntent.getActivity(this,92,reopen,mutableFlags());
+                b.setContentIntent(openCurrent);
+            }
+        }else if(savedMediaUri!=null){
+            // Explicit in-app receiver plays the completed MediaStore URI. The
+            // foreground notification is removed, but this final result remains.
+            Intent result=new Intent(this,RecordedMediaActivity.class);
+            result.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            result.putExtra(RecordedMediaActivity.EXTRA_MEDIA_URI,savedMediaUri.toString());
+            result.putExtra(RecordedMediaActivity.EXTRA_MIME,savedMediaMime);
+            result.putExtra(RecordedMediaActivity.EXTRA_FILENAME,savedMediaName);
+            result.setData(savedMediaUri);
+            result.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            PendingIntent openSaved=PendingIntent.getActivity(this,94,result,mutableFlags());
+            b.setContentIntent(openSaved);
+            b.addAction(android.R.drawable.ic_media_play,"저장한 파일 열기",openSaved);
         }
         return b.build();
     }
+
     private void updateStatus() {
         NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
         nm.notify(ID,notifyBuild(state+" / "+
