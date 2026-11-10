@@ -1,0 +1,68 @@
+name: Church TV Round2 Screen Off Recording E2E
+on:
+  push:
+    paths: [".github/workflows/church-tv-qa2-recording.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  qa2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch signed test APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p mobile-apk
+          gh run download 42793025478 --repo "$GITHUB_REPOSITORY" --name Church-TV-PIP-Background-Recording-APK --dir mobile-apk
+          test -s mobile-apk/church_tv_mod_pip_background_recording.apk
+      - name: Generate AAC and H264 local unencrypted HLS segments
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg >/dev/null
+          mkdir -p hls
+          ffmpeg -hide_banner -loglevel error -y \
+            -f lavfi -i testsrc2=size=320x180:rate=20 \
+            -f lavfi -i sine=frequency=370:sample_rate=44100 \
+            -t 11 -c:v libx264 -preset ultrafast -pix_fmt yuv420p \
+            -g 40 -c:a aac -b:a 96k -ar 44100 \
+            -hls_time 2 -hls_list_size 0 \
+            -hls_segment_filename 'hls/part%03d.ts' 'hls/live.m3u8'
+          cat hls/live.m3u8
+          nohup python3 -m http.server 8765 --bind 0.0.0.0 --directory hls > qa2-server.log 2>&1 </dev/null &
+          sleep 2
+          curl --fail --silent 'http://127.0.0.1:8765/live.m3u8' | head
+      - name: Launch Android emulator, turn screen off and save streams
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: default
+          profile: pixel_6
+          cores: 2
+          ram-size: 2048M
+          heap-size: 512M
+          disable-animations: true
+          emulator-boot-timeout: 600
+          script: bash church-tv-mod/qa2_recording_test.sh
+      - name: Upload observed results even if test fails
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Church-TV-QA2-Recording-Results
+          path: |
+            qa2-*.txt
+            qa2-*.xml
+            qa2-*.json
+            qa2-*.m4a
+            qa2-*.bin
+            qa2-server.log
+          if-no-files-found: ignore
+          retention-days: 7
