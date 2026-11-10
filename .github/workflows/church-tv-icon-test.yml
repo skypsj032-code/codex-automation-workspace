@@ -18,7 +18,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p testapk
-          gh run download 42921666015 --repo "$GITHUB_REPOSITORY" --name Church-TV-PIP-Background-Recording-APK --dir testapk
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            if gh run download 42922788988 --repo "$GITHUB_REPOSITORY" --name Church-TV-PIP-Background-Recording-APK --dir testapk; then
+              break
+            fi
+            sleep 8
+          done
           test -s testapk/church_tv_mod_pip_background_recording.apk
           python3 - <<'PY'
           import zipfile
