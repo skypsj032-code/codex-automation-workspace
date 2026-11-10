@@ -99,6 +99,10 @@ public final class PlaybackSessionService extends Service {
     @Override public void onCreate(){
         super.onCreate();
         active=this;destroyed=false;
+        // A video surface may already exist when Android starts the service.
+        // Attach it before preparing the MediaPlayer to avoid a black frame.
+        PersistentVideoSurface view=currentView.get();
+        if(view!=null && view.hasSurface())attach(view.getHolder());
         if(Build.VERSION.SDK_INT>=26){
             NotificationManager manager=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
             manager.createNotificationChannel(new NotificationChannel(CHANNEL,
