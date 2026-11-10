@@ -104,16 +104,20 @@ public final class AppSettings {
         }catch(Exception ex){return false;}
     }
 
+    public static void base(Activity a) {install(a,false);}
+    public static void menu(Activity a) {install(a,true);}
+
     public static void install(final Activity a,boolean showMenu) {
         if(a==null)return;
         applyOrientation(a);
         if(!registered) {
             registered=true;
+            final String ownPackage=a.getPackageName();
             a.getApplication().registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
                 @Override public void onActivityCreated(Activity activity,Bundle state){}
                 @Override public void onActivityStarted(Activity activity){}
                 @Override public void onActivityResumed(Activity activity){
-                    if(activity.getPackageName().equals(a.getPackageName()))
+                    if(activity.getPackageName().equals(ownPackage))
                         applyOrientation(activity);
                 }
                 @Override public void onActivityPaused(Activity activity){}
