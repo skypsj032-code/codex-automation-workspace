@@ -51,6 +51,7 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 750
           script: bash church-tv-mod/test_launcher_icon_switch.sh
+          # Test avoids asynchronous original splash Activity transition.
       - name: Upload screenshots and logs
         if: always()
         uses: actions/upload-artifact@v4
