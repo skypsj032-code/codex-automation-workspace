@@ -329,6 +329,9 @@ public final class MobilePlayerActivity extends Activity {
                 "yonsei_church.yonsei.tv.view.playback.activity.PlaybackActivity"));
             original.putExtras(getIntent());
             startActivity(original);
+            // The user deliberately switched playback engines. Stop the
+            // previous foreground player to avoid duplicate audio streams.
+            PlaybackSessionService.command(this,PlaybackSessionService.ACTION_STOP);
         }catch(Exception e){Toast.makeText(this,"원본 플레이어 열기 실패",Toast.LENGTH_SHORT).show();}
     }
     private boolean canRecord(boolean voice){
