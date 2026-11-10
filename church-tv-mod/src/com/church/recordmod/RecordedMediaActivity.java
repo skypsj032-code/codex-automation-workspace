@@ -34,6 +34,8 @@ public final class RecordedMediaActivity extends Activity {
     private static final int TEXT=Color.rgb(245,250,255);
     private final Handler ui=new Handler(Looper.getMainLooper());
     private VideoView video;
+    private FrameLayout rootFrame;
+    private FrameLayout videoSlot;
     private MediaPlayer audio;
     private SeekBar progress;
     private TextView position;
@@ -101,6 +103,7 @@ public final class RecordedMediaActivity extends Activity {
     }
     private void build(){
         FrameLayout frame=new FrameLayout(this);
+        rootFrame=frame;
         frame.setBackgroundColor(BG);
         setContentView(frame);
         LinearLayout content=new LinearLayout(this);
@@ -137,14 +140,14 @@ public final class RecordedMediaActivity extends Activity {
             });
             content.addView(toggle,new LinearLayout.LayoutParams(-1,dp(48)));
         }else{
+            videoSlot=new FrameLayout(this);
+            videoSlot.setBackgroundColor(Color.BLACK);
+            content.addView(videoSlot,new LinearLayout.LayoutParams(-1,dp(235)));
             video=new VideoView(this);
             video.setKeepScreenOn(true);
-            FrameLayout.LayoutParams videoSize=new FrameLayout.LayoutParams(-1,dp(235));
-            videoSize.gravity=Gravity.TOP;
-            // Add after controls so video retains a surface in system PiP.
-            frame.addView(video,videoSize);
-            TextView spacer=text("",12);
-            content.addView(spacer,new LinearLayout.LayoutParams(-1,dp(235)));
+            frame.addView(video,new FrameLayout.LayoutParams(-1,dp(235)));
+            videoSlot.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,oright,obottom)->positionVideo());
+            videoSlot.post(this::positionVideo);
             status=text("저장한 영상 여는 중…",13);
             content.addView(status,new LinearLayout.LayoutParams(-1,dp(44)));
             Button toggle=button("⏯ 영상 재생 / 일시정지");
@@ -172,6 +175,19 @@ public final class RecordedMediaActivity extends Activity {
         content.addView(close,cp);
         close.setOnClickListener(v->{stopAll();finish();});
     }
+    private void positionVideo(){
+        if(pip||video==null||videoSlot==null||rootFrame==null)return;
+        if(videoSlot.getWidth()<=0)return;
+        int[] rootPos=new int[2],targetPos=new int[2];
+        rootFrame.getLocationInWindow(rootPos);
+        videoSlot.getLocationInWindow(targetPos);
+        FrameLayout.LayoutParams params=new FrameLayout.LayoutParams(
+            videoSlot.getWidth(),videoSlot.getHeight());
+        params.leftMargin=targetPos[0]-rootPos[0];
+        params.topMargin=targetPos[1]-rootPos[1];
+        video.setLayoutParams(params);
+    }
+
     private void startSavedMedia(){
         if(audioFile){
             try{
@@ -249,8 +265,10 @@ public final class RecordedMediaActivity extends Activity {
         super.onPictureInPictureModeChanged(isPiP,conf);
         pip=isPiP;
         if(controls!=null)controls.setVisibility(isPiP?View.GONE:View.VISIBLE);
-        if(video!=null)video.setLayoutParams(new FrameLayout.LayoutParams(
-            -1,isPiP?-1:dp(235),Gravity.TOP));
+        if(video!=null){
+            if(isPiP)video.setLayoutParams(new FrameLayout.LayoutParams(-1,-1));
+            else if(videoSlot!=null)videoSlot.post(this::positionVideo);
+        }
     }
     @Override protected void onDestroy(){
         stopAll();
