@@ -181,6 +181,14 @@ services='''
                  android:exported="false" android:foregroundServiceType="mediaPlayback" />
 '''
 services+='''
+        <activity android:name="com.church.recordmod.MobilePlayerActivity"
+                  android:exported="false"
+                  android:screenOrientation="unspecified"
+                  android:supportsPictureInPicture="true"
+                  android:resizeableActivity="true"
+                  android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
+                  android:theme="@android:style/Theme.Material.NoActionBar"
+                  android:label="영상 재생" />
         <activity android:name="com.church.recordmod.MobileHomeActivity"
                   android:exported="false"
                   android:screenOrientation="unspecified"
@@ -201,9 +209,9 @@ manifest.write_text(s,encoding='utf8')
 # Bump version metadata saved in apktool.yml.
 meta=root/'apktool.yml'
 y=meta.read_text(encoding='utf8')
-y,n=re.subn(r'(?m)^(\s*versionCode:\s*)[^\n]+$',lambda m:m.group(1)+"10740",y,count=1)
+y,n=re.subn(r'(?m)^(\s*versionCode:\s*)[^\n]+$',lambda m:m.group(1)+"10750",y,count=1)
 if n!=1:raise SystemExit('apktool.yml versionCode not found')
-y,n=re.subn(r'(?m)^(\s*versionName:\s*)[^\n]+$',lambda m:m.group(1)+"1.0.7-MOBILE-PORTRAIT",y,count=1)
+y,n=re.subn(r'(?m)^(\s*versionName:\s*)[^\n]+$',lambda m:m.group(1)+"1.0.7-MOBILE-PLAYER",y,count=1)
 if n!=1:raise SystemExit('apktool.yml versionName not found')
 meta.write_text(y,encoding='utf8')
 
