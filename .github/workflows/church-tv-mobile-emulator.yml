@@ -1,0 +1,71 @@
+name: Verify native portrait mobile home UI on emulator
+on:
+  push:
+    paths: [".github/workflows/church-tv-mobile-emulator.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - name: Download signed APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p mobile-apk
+          gh run download 42787259150 --repo "$GITHUB_REPOSITORY" --name Church-TV-PIP-Background-Recording-APK --dir mobile-apk
+          test -s mobile-apk/church_tv_mod_pip_background_recording.apk
+      - name: Enable KVM
+        run: sudo chmod 666 /dev/kvm || true
+      - name: AOSP Android emulator (without Google setup app)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          cores: 2
+          ram-size: 2048M
+          heap-size: 512M
+          emulator-boot-timeout: 600
+          disable-animations: true
+          script: |
+            set -e
+            adb root || true
+            adb wait-for-device
+            adb install -r mobile-apk/church_tv_mod_pip_background_recording.apk
+            adb shell am start -n 'yonsei_church.yonsei.tv.mod/com.church.recordmod.MobileHomeActivity'
+            sleep 13
+            adb shell uiautomator dump /sdcard/home.xml
+            adb shell cat /sdcard/home.xml > mobile-home-ui.xml
+            adb exec-out screencap -p > mobile-home-screen.png
+            grep -oE '연세중앙교회|라이브|검색|예배|설정' mobile-home-ui.xml | sort -u
+            adb shell am start -n 'yonsei_church.yonsei.tv.mod/com.church.recordmod.SettingsActivity'
+            sleep 4
+            adb shell uiautomator dump /sdcard/options.xml
+            adb shell cat /sdcard/options.xml > mobile-settings-ui.xml
+            adb exec-out screencap -p > mobile-settings-screen.png
+            grep -o '세로 화면 (기본)' mobile-settings-ui.xml
+            adb shell am start -n 'yonsei_church.yonsei.tv.mod/yonsei_church.yonsei.tv.view.playback.activity.PlaybackActivity' --es liveUrl 'https://example.com/video.mp4'
+            sleep 5
+            adb shell uiautomator dump /sdcard/player.xml
+            adb shell cat /sdcard/player.xml > mobile-player-ui.xml
+            adb exec-out screencap -p > mobile-player-screen.png
+            adb logcat -d -v threadtime > mobile-smoke-logcat.txt
+            if grep -q 'FATAL EXCEPTION' mobile-smoke-logcat.txt; then echo 'Crash found'; exit 1; fi
+            echo 'MOBILE_UI_SMOKE_PASS'
+      - name: Upload screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Church-TV-Mobile-Portrait-Screenshots
+          path: |
+            mobile-*.png
+            mobile-*.xml
+            mobile-smoke-logcat.txt
+          if-no-files-found: ignore
+          retention-days: 7
