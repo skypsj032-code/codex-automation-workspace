@@ -43,7 +43,8 @@ public final class NativeHooks {
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP | Gravity.RIGHT);
-        params.topMargin=dp(activity,12);
+        // Keep controls clear of the Android status bar on landscape phones.
+        params.topMargin=dp(activity,40);
         params.rightMargin=dp(activity,12);
         root.addView(controls,params);
         controls.setElevation(dp(activity,24));
