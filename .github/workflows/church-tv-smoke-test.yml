@@ -42,6 +42,9 @@ jobs:
             adb install -r smoke-apk/church_tv_mod_pip_background_recording.apk
             adb shell am start -n 'yonsei_church.yonsei.tv.mod/yonsei_church.yonsei.tv.view.Intro.IntroActivity'
             sleep 8
+            adb root || true
+            adb wait-for-device
+            adb shell id
             adb shell am start -n 'yonsei_church.yonsei.tv.mod/yonsei_church.yonsei.tv.view.playback.activity.PlaybackActivity' --es liveUrl 'https://example.com/video.mp4'
             sleep 7
             adb shell uiautomator dump /sdcard/window.xml || true
