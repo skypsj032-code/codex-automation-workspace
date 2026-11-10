@@ -1,35 +1,41 @@
-name: Build Church TV Mod APK
-
+name: Verify original Church TV APK
 on:
   push:
-    paths:
-      - ".github/workflows/build-church-tv-mod.yml"
-      - "church-tv-mod/**"
+    paths: [".github/workflows/build-church-tv-mod.yml", "church-tv-mod/**"]
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
   verify-source:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Download original APK
+      - name: Download matching original from public mirrors
         shell: bash
         run: |
-          set -euo pipefail
+          set -u
           mkdir -p work
-          curl -fL --retry 3 --retry-delay 2 --user-agent "Mozilla/5.0" \
-            "https://d.apkpure.com/b/APK/yonsei_church.yonsei.tv?version=latest" \
-            -o work/original.apk
-          file work/original.apk
-          echo "75717f9d41fa9aaaa67c801d0a05756998dea7b48f386270d519bb0beaede2ea  work/original.apk" | sha256sum -c -
-      - name: Install Apktool and decode
-        run: |
-          set -euo pipefail
-          curl -fL --retry 3 "https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar" -o work/apktool.jar
-          echo "dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423  work/apktool.jar" | sha256sum -c -
-          java -jar work/apktool.jar d -f -o work/decoded work/original.apk
-          test -f work/decoded/smali/yonsei_church/yonsei/tv/view/playback/activity/PlaybackActivity.smali
-          echo "Original verified and decoded successfully."
+          urls=(
+            'https://d.apkpure.net/b/APK/yonsei_church.yonsei.tv?version=latest'
+            'https://d.apkpure.com/b/APK/yonsei_church.yonsei.tv?version=latest'
+            'https://data.winudf.com/APK/eW9uc2VpX2NodXJjaC55b25zZWkudHZfN18zZThjNzM5Yw'
+            'https://d.apkpure.net/b/APK/yonsei_church.yonsei.tv?version=1.0.7'
+          )
+          for u in "${urls[@]}"; do
+            echo "::group::Checking ${u%%\?*}"
+            curl -k -fsSL --max-time 30 --retry 1 --retry-delay 1 --compressed \
+                -e 'https://apkpure.net/' -A 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36' \
+                "$u" -o work/original.apk
+            result=$?
+            echo "curl status=$result"
+            if [[ $result == 0 ]]; then
+               ls -l work/original.apk
+               sha256sum work/original.apk
+               if echo '75717f9d41fa9aaaa67c801d0a05756998dea7b48f386270d519bb0beaede2ea  work/original.apk' | sha256sum -c -; then
+                 echo 'Verified exact uploaded APK'; exit 0
+               fi
+            fi
+            echo '::endgroup::'
+          done
+          echo 'No matching public mirror accessible'
+          exit 1
