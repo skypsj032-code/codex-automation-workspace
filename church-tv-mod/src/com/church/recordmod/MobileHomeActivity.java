@@ -617,6 +617,9 @@ public final class MobileHomeActivity extends Activity {
             Intent intent=new Intent(this,Class.forName(playbackActivityName()));
             intent.putExtra("liveUrl",url);
             intent.putExtra("liveTime",time);
+            if("mobile".equals(AppSettings.get(this,AppSettings.PLAYBACK_ENGINE,"mobile")))
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP);
             startActivity(intent);
             // Changing to the legacy TV player is a user-selected engine
             // switch, not lifecycle navigation. Avoid two audio sources.
@@ -628,6 +631,9 @@ public final class MobileHomeActivity extends Activity {
         try{
             Intent intent=new Intent(this,Class.forName(playbackActivityName()));
             intent.putExtra("bannerUrl",url);
+            if("mobile".equals(AppSettings.get(this,AppSettings.PLAYBACK_ENGINE,"mobile")))
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP);
             startActivity(intent);
             // Changing to the legacy TV player is a user-selected engine
             // switch, not lifecycle navigation. Avoid two audio sources.
@@ -650,6 +656,9 @@ public final class MobileHomeActivity extends Activity {
             Intent intent=new Intent(this,Class.forName(playbackActivityName()));
             intent.putExtra("Video",(Serializable)obj);
             intent.putExtra("play_key",key);
+            if("mobile".equals(AppSettings.get(this,AppSettings.PLAYBACK_ENGINE,"mobile")))
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP);
             startActivity(intent);
             // Changing to the legacy TV player is a user-selected engine
             // switch, not lifecycle navigation. Avoid two audio sources.
