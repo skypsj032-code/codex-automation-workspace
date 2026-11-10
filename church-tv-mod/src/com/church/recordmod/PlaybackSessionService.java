@@ -10,6 +10,9 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.media.AudioAttributes;
 import android.media.MediaPlayer;
+import android.media.session.MediaSession;
+import android.media.session.PlaybackState;
+import android.media.MediaMetadata;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
@@ -43,6 +46,7 @@ public final class PlaybackSessionService extends Service {
 
     private final Handler main=new Handler(Looper.getMainLooper());
     private MediaPlayer media;
+    private MediaSession mediaSession;
     private SurfaceHolder surface;
     private String currentUrl;
     private String currentTitle="연세중앙교회 영상";
@@ -101,6 +105,16 @@ public final class PlaybackSessionService extends Service {
     @Override public void onCreate(){
         super.onCreate();
         active=this;destroyed=false;
+        mediaSession=new MediaSession(this,"연세중앙교회 영상");
+        mediaSession.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS|
+            MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS);
+        mediaSession.setCallback(new MediaSession.Callback(){
+            @Override public void onPlay(){userResume();}
+            @Override public void onPause(){userPause();}
+            @Override public void onStop(){stopByUser();}
+            @Override public void onSeekTo(long pos){seek((int)Math.max(0,Math.min(Integer.MAX_VALUE,pos)));}
+        });
+        mediaSession.setActive(true);
         // A video surface may already exist when Android starts the service.
         // Attach it before preparing the MediaPlayer to avoid a black frame.
         PersistentVideoSurface view=currentView.get();
@@ -164,6 +178,9 @@ public final class PlaybackSessionService extends Service {
         currentUrl=url;
         Log.i(TAG,"SESSION_START one foreground media player, resumeMs="+position);
         currentTitle=(title!=null&&!title.isEmpty())?title:"연세중앙교회 영상";
+        if(mediaSession!=null)mediaSession.setMetadata(new MediaMetadata.Builder()
+            .putString(MediaMetadata.METADATA_KEY_TITLE,currentTitle)
+            .putString(MediaMetadata.METADATA_KEY_ARTIST,"연세중앙교회").build());
         live=isLive;
         manuallyPaused=false;
         ready=false;
@@ -335,7 +352,27 @@ public final class PlaybackSessionService extends Service {
         if(Build.VERSION.SDK_INT>=23)flags|=PendingIntent.FLAG_IMMUTABLE;
         return PendingIntent.getActivity(this,951,intent,flags);
     }
+    private void updateMediaSession(){
+        if(mediaSession==null)return;
+        int state=manuallyPaused?PlaybackState.STATE_PAUSED:
+            (ready?PlaybackState.STATE_PLAYING:PlaybackState.STATE_BUFFERING);
+        long pos=live?PlaybackState.PLAYBACK_POSITION_UNKNOWN:getPosition();
+        long options=PlaybackState.ACTION_PLAY|PlaybackState.ACTION_PAUSE|
+                PlaybackState.ACTION_PLAY_PAUSE|PlaybackState.ACTION_STOP;
+        if(!live)options|=PlaybackState.ACTION_SEEK_TO;
+        mediaSession.setPlaybackState(new PlaybackState.Builder()
+            .setActions(options)
+            .setState(state,pos,manuallyPaused?0f:1f).build());
+    }
+    private PendingIntent control(String action,int request){
+        Intent command=new Intent(this,PlaybackSessionService.class);
+        command.setAction(action);
+        int flags=PendingIntent.FLAG_UPDATE_CURRENT;
+        if(Build.VERSION.SDK_INT>=23)flags|=PendingIntent.FLAG_IMMUTABLE;
+        return PendingIntent.getService(this,request,command,flags);
+    }
     private Notification notification(){
+        updateMediaSession();
         Notification.Builder b=Build.VERSION.SDK_INT>=26?
             new Notification.Builder(this,CHANNEL):new Notification.Builder(this);
         b.setSmallIcon(android.R.drawable.ic_media_play)
@@ -345,12 +382,22 @@ public final class PlaybackSessionService extends Service {
          .setOngoing(!manuallyPaused)
          .setOnlyAlertOnce(true)
          .setContentIntent(playerIntent());
+        if(mediaSession!=null){
+            mediaSession.setSessionActivity(playerIntent());
+            if(Build.VERSION.SDK_INT>=21)
+                b.setStyle(new Notification.MediaStyle().setMediaSession(mediaSession.getSessionToken())
+                    .setShowActionsInCompactView(0,1));
+        }
+        if(manuallyPaused)
+            b.addAction(android.R.drawable.ic_media_play,"계속 재생",control(ACTION_RESUME,953));
+        else
+            b.addAction(android.R.drawable.ic_media_pause,"일시정지",control(ACTION_PAUSE,953));
         Intent stop=new Intent(this,PlaybackSessionService.class);
         stop.setAction(ACTION_STOP);
         int flags=PendingIntent.FLAG_UPDATE_CURRENT;
         if(Build.VERSION.SDK_INT>=23)flags|=PendingIntent.FLAG_IMMUTABLE;
         PendingIntent stopAction=PendingIntent.getService(this,952,stop,flags);
-        b.addAction(android.R.drawable.ic_media_pause,"영상 종료",stopAction);
+        b.addAction(android.R.drawable.ic_menu_close_clear_cancel,"영상 종료",stopAction);
         return b.build();
     }
     private void refreshNotification(){
@@ -383,6 +430,11 @@ public final class PlaybackSessionService extends Service {
         if(active==this)active=null;
         main.removeCallbacksAndMessages(null);
         releaseMedia();
+        if(mediaSession!=null){
+            try{mediaSession.setActive(false);mediaSession.release();}
+            catch(Exception ignored){}
+            mediaSession=null;
+        }
         super.onDestroy();
     }
     @Override public IBinder onBind(Intent intent){return null;}
