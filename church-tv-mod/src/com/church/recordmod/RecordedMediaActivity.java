@@ -261,8 +261,8 @@ public final class RecordedMediaActivity extends Activity {
                         .setAspectRatio(new Rational(16,9)).build());
                 if(entered){
                     Intent home=new Intent(this,MobileHomeActivity.class);
-                    home.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT|
-                        Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                    home.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|
+                        Intent.FLAG_ACTIVITY_REORDER_TO_FRONT|Intent.FLAG_ACTIVITY_SINGLE_TOP);
                     startActivity(home);
                     return;
                 }
