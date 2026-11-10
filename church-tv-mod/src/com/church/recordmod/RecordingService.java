@@ -45,6 +45,7 @@ public class RecordingService extends Service {
     public static volatile boolean activeNow=false;
     public static volatile boolean recordingAudioNow=false;
     private static final String CHANNEL="church_recording_v1";
+    private static final String FINISHED_CHANNEL="church_completed_recording_v2";
     private static final int ID=9212;
     private static final int PLAYLIST_LIMIT=2*1024*1024;
     private volatile boolean running;
@@ -64,6 +65,8 @@ public class RecordingService extends Service {
             NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
             nm.createNotificationChannel(new NotificationChannel(CHANNEL,
                  "연세중앙교회 백그라운드 녹화",NotificationManager.IMPORTANCE_LOW));
+            nm.createNotificationChannel(new NotificationChannel(FINISHED_CHANNEL,
+                 "연세중앙교회 저장 영상 열기",NotificationManager.IMPORTANCE_DEFAULT));
         }
     }
 
@@ -375,13 +378,18 @@ public class RecordingService extends Service {
 
     private Notification notifyBuild(String message,boolean ongoing) {
         Notification.Builder b=Build.VERSION.SDK_INT>=26?
-              new Notification.Builder(this,CHANNEL):new Notification.Builder(this);
+              new Notification.Builder(this,ongoing?CHANNEL:FINISHED_CHANNEL):
+              new Notification.Builder(this);
         b.setSmallIcon(ongoing?android.R.drawable.stat_sys_download:
                        android.R.drawable.stat_sys_download_done)
          .setContentTitle(ongoing?(recordingAudioNow?"연세중앙교회 음성 녹음 중":"연세중앙교회 영상 녹화 중"):
              (savedMediaUri!=null?"녹화 저장 완료 · 탭하여 열기":"연세중앙교회 녹화 결과"))
          .setContentText(message).setOnlyAlertOnce(ongoing).setOngoing(ongoing)
          .setAutoCancel(!ongoing)
+         // Distinct explicit groups/channels prevent Android from folding the
+         // saved-file action into the live playback/recording service bundle.
+         .setGroup(ongoing?"church_active_recording":"church_completed_recording")
+         .setCategory(ongoing?Notification.CATEGORY_SERVICE:Notification.CATEGORY_STATUS)
          .setStyle(new Notification.BigTextStyle().bigText(message));
         if(ongoing){
             Intent stop=new Intent(this,RecordingService.class);
@@ -400,6 +408,7 @@ public class RecordingService extends Service {
             // Explicit in-app receiver plays the completed MediaStore URI. The
             // foreground notification is removed, but this final result remains.
             Intent result=new Intent(this,RecordedMediaActivity.class);
+            result.setAction("com.church.recordmod.OPEN_SAVED_RECORDING");
             result.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);
             result.putExtra(RecordedMediaActivity.EXTRA_MEDIA_URI,savedMediaUri.toString());
             result.putExtra(RecordedMediaActivity.EXTRA_MIME,savedMediaMime);
