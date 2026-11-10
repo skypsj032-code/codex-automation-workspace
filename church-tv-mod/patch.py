@@ -68,6 +68,8 @@ s=s[:m.start()]+new+s[m.end():]
 fragment.write_text(s,encoding='utf8')
 
 s=manifest.read_text(encoding='utf8')
+# Allow device auto rotation. Manual portrait/landscape toggle is in NativeHooks.
+s=s.replace('android:screenOrientation="landscape"','android:screenOrientation="unspecified"')
 oldpkg='package="yonsei_church.yonsei.tv"'
 if s.count(oldpkg)!=1: raise SystemExit('App package differs from expected version')
 s=s.replace(oldpkg,'package="yonsei_church.yonsei.tv.mod"',1)
@@ -108,4 +110,16 @@ s=s.replace('</application>',services+'    </application>',1)
 import xml.etree.ElementTree as ET
 ET.fromstring(s)
 manifest.write_text(s,encoding='utf8')
+# Bump the generated APK version (this source stores it in apktool.yml).
+meta=root/'apktool.yml'
+y=meta.read_text(encoding='utf8')
+y,n=re.subn(r'(?m)^(\s*versionCode:\s*)[^\n]+
+print('Patched original Activity, Fragment and Manifest')
+,lambda m:m.group(1)+"'10720'",y,count=1)
+if n!=1:raise SystemExit('apktool.yml versionCode not found')
+y,n=re.subn(r'(?m)^(\s*versionName:\s*)[^\n]+
+print('Patched original Activity, Fragment and Manifest')
+,lambda m:m.group(1)+"'1.0.7-MP4-M4A-LIVE'",y,count=1)
+if n!=1:raise SystemExit('apktool.yml versionName not found')
+meta.write_text(y,encoding='utf8')
 print('Patched original Activity, Fragment and Manifest')
