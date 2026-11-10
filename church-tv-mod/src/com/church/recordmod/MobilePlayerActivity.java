@@ -393,10 +393,10 @@ public final class MobilePlayerActivity extends Activity {
     private void toast(String msg){Toast.makeText(this,msg,Toast.LENGTH_SHORT).show();}
     /** Move the same, still-playing activity to PiP before opening a screen. */
     private void minimizeTo(Intent target){
-        if(target.getComponent()!=null &&
-           target.getComponent().getClassName().equals(MobileHomeActivity.class.getName())){
-            target.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT|Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        }
+        // IMPORTANT: the player owns a distinct task. Start home/settings in
+        // the app's normal task, never inside the pinned player task.
+        target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|
+            Intent.FLAG_ACTIVITY_REORDER_TO_FRONT|Intent.FLAG_ACTIVITY_SINGLE_TOP);
         openingSettings=target.getComponent()!=null &&
             target.getComponent().getClassName().equals(SettingsActivity.class.getName());
         boolean entered=false;
