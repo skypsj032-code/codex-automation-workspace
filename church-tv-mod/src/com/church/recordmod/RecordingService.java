@@ -77,7 +77,17 @@ public class RecordingService extends Service {
         if(url==null||!(url.startsWith("https://")||url.startsWith("http://"))) {
             stopSelf();return START_NOT_STICKY;
         }
+        if(!AppSettings.wifiAllowed(this)){
+            state="Wi-Fi 전용 녹화 설정으로 시작되지 않았습니다";
+            stopSelf();return START_NOT_STICKY;
+        }
         recordingAudioNow=MODE_AUDIO.equals(intent.getStringExtra(EXTRA_MODE));
+        if(recordingAudioNow && !AppSettings.enabled(this,AppSettings.AUDIO_RECORD)){
+            stopSelf();return START_NOT_STICKY;
+        }
+        if(!recordingAudioNow && !AppSettings.enabled(this,AppSettings.VIDEO_RECORD)){
+            stopSelf();return START_NOT_STICKY;
+        }
         running=true;activeNow=true;written=0;state=recordingAudioNow?"음성 녹음 연결 중":"영상 녹화 연결 중";destination=null;
         startForeground(ID,notifyBuild(state,true));
         task=new Thread(new Runnable(){
@@ -136,7 +146,7 @@ public class RecordingService extends Service {
             String ext=hls?".ts":".mp4";
             String mime=hls?"video/mp2t":"video/mp4";
             String conversionError=null;
-            if(hls || audio) {
+            if((hls && AppSettings.preferMp4(this)) || audio) {
                 converted=File.createTempFile("church_final_",audio?".m4a":".mp4",cache);
                 try {
                     StreamFinalizer.remux(captured,converted,audio);
