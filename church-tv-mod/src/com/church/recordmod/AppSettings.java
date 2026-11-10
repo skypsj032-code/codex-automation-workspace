@@ -38,6 +38,7 @@ public final class AppSettings {
     public static final String LIVE_INTERVAL="live_interval";
     public static final String LIVE_AUTO_RECORD="live_auto_record";
     public static final String SHOW_CONTROLS="show_controls";
+    public static final String ICON_STYLE="launcher_icon_style";
     private static final String STORE="church_tv_user_options_v3";
     private static final WeakHashMap<Activity,Boolean> MENU_ATTACHED=new WeakHashMap<Activity,Boolean>();
     private static boolean registered=false;
@@ -111,6 +112,7 @@ public final class AppSettings {
     public static void install(final Activity a,boolean showMenu) {
         if(a==null)return;
         applyOrientation(a);
+        LauncherIconManager.ensure(a);
         if(!registered) {
             registered=true;
             final String ownPackage=a.getPackageName();
