@@ -22,12 +22,14 @@ public final class NativeHooks {
     private static boolean pipRequested;
     private static boolean autoAudioStarted;
     private static boolean manualAudio;
+    private static boolean pausedForBackground;
     private static String lastUrl;
     private static View controlOverlay;
 
     private NativeHooks() {}
 
     public static void install(final Activity activity) {
+        AppSettings.base(activity);
         // Add controls to decor, not android.R.id.content: original Fragment
         // replaces the latter asynchronously and removes children attached there.
         View decor=activity.getWindow().getDecorView();
@@ -56,7 +58,8 @@ public final class NativeHooks {
         pip.setOnClickListener(new View.OnClickListener(){
             @Override public void onClick(View v){enterPip(activity);}
         });
-        first.addView(pip);
+        if(AppSettings.enabled(activity,AppSettings.PIP_BUTTON)&&
+             AppSettings.enabled(activity,AppSettings.SHOW_CONTROLS))first.addView(pip);
 
         final Button audio=button(activity,"♫ 음성만");
         audio.setOnClickListener(new View.OnClickListener(){
@@ -72,7 +75,7 @@ public final class NativeHooks {
                 audio.setText("■ 음성종료");
             }
         });
-        first.addView(audio);
+        if(AppSettings.enabled(activity,AppSettings.SHOW_CONTROLS))first.addView(audio);
 
         final Button rec=button(activity,
                 RecordingService.activeNow&&!RecordingService.recordingAudioNow?
@@ -96,7 +99,8 @@ public final class NativeHooks {
                 }
             }
         });
-        first.addView(rec);
+        if(AppSettings.enabled(activity,AppSettings.SHOW_CONTROLS)&&
+            AppSettings.enabled(activity,AppSettings.VIDEO_RECORD))first.addView(rec);
 
         final Button voice=button(activity,
                 RecordingService.activeNow&&RecordingService.recordingAudioNow?
@@ -120,21 +124,36 @@ public final class NativeHooks {
                 }
             }
         });
-        second.addView(voice);
+        if(AppSettings.enabled(activity,AppSettings.SHOW_CONTROLS)&&
+            AppSettings.enabled(activity,AppSettings.AUDIO_RECORD))second.addView(voice);
 
         Button rotate=button(activity,"↕ 세로/가로");
         rotate.setOnClickListener(new View.OnClickListener(){
-            @Override public void onClick(View v){
-                int orientation=activity.getResources().getConfiguration().orientation;
-                if(orientation==android.content.res.Configuration.ORIENTATION_PORTRAIT)
-                    activity.setRequestedOrientation(
-                        android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
-                else
-                    activity.setRequestedOrientation(
-                        android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
-            }
+            @Override public void onClick(View v){AppSettings.switchOrientation(activity);}
         });
-        second.addView(rotate);
+        if(AppSettings.enabled(activity,AppSettings.SHOW_CONTROLS))second.addView(rotate);
+        Button settings=button(activity,"⚙ 설정");
+        settings.setTextColor(Color.rgb(165,222,255));
+        settings.setOnClickListener(new View.OnClickListener(){
+            @Override public void onClick(View v){AppSettings.open(activity);}
+        });
+        second.addView(settings);
+        if("off".equals(AppSettings.autoRecord(activity))==false){
+            final String live=activity.getIntent().getStringExtra("liveUrl");
+            if(live!=null && (live.startsWith("http://")||live.startsWith("https://"))) {
+                controls.postDelayed(new Runnable(){
+                    @Override public void run() {
+                        String mode=AppSettings.autoRecord(activity);
+                        if(RecordingService.activeNow || "off".equals(mode))return;
+                        boolean voiceOnly="audio".equals(mode);
+                        if(voiceOnly && !AppSettings.enabled(activity,AppSettings.AUDIO_RECORD))return;
+                        if(!voiceOnly && !AppSettings.enabled(activity,AppSettings.VIDEO_RECORD))return;
+                        if(startRecording(activity,live,voiceOnly))
+                            toast(activity,"라이브 자동 녹화를 시작했습니다");
+                    }
+                },1800);
+            }
+        }
         controls.bringToFront();
         if(Build.VERSION.SDK_INT>=33 &&
                 activity.checkSelfPermission("android.permission.POST_NOTIFICATIONS")
@@ -144,6 +163,12 @@ public final class NativeHooks {
     }
 
     private static boolean startRecording(Activity a,String url,boolean audioOnly){
+        if(!AppSettings.wifiAllowed(a)){
+            toast(a,"설정에서 Wi-Fi 전용 녹화가 켜져 있습니다");return false;
+        }
+        if(audioOnly && !AppSettings.enabled(a,AppSettings.AUDIO_RECORD))return false;
+        if(!audioOnly && !AppSettings.enabled(a,AppSettings.VIDEO_RECORD))return false;
+        if(RecordingService.activeNow)return false;
         try {
             Intent request=new Intent(a,RecordingService.class);
             request.setAction(RecordingService.ACTION_START);
@@ -180,23 +205,40 @@ public final class NativeHooks {
     private static void toast(Activity a,String m){Toast.makeText(a,m,Toast.LENGTH_SHORT).show();}
 
     public static void enterPip(Activity a) {
+        if(!AppSettings.enabled(a,AppSettings.PIP_BUTTON))return;
+        enterPipInternal(a);
+    }
+    public static void enterAutoPip(Activity a) {
+        if(!AppSettings.enabled(a,AppSettings.PIP_HOME))return;
+        enterPipInternal(a);
+    }
+    private static void enterPipInternal(Activity a) {
         if (Build.VERSION.SDK_INT<26) return;
         if (manualAudio || resolveCurrentUrl(a)==null) return;
         try {
             pipRequested=true;
             boolean ok=a.enterPictureInPictureMode(new PictureInPictureParams.Builder()
-                    .setAspectRatio(new Rational(16,9)).build());
+                     .setAspectRatio(a.getResources().getConfiguration().orientation==
+                    android.content.res.Configuration.ORIENTATION_PORTRAIT?
+                    new Rational(9,16):new Rational(16,9)).build());
             pipRequested=ok;
             if (!ok) toast(a,"작은창 전환이 거부됐습니다");
         } catch(Exception e){pipRequested=false;toast(a,"작은창 오류: "+e.getClass().getSimpleName());}
     }
 
     public static void onAppPause(Activity a) {
+        if(!AppSettings.enabled(a,AppSettings.BACKGROUND_RECORD) && RecordingService.activeNow)
+            stopRecording(a);
         if(pipRequested || (Build.VERSION.SDK_INT>=26 && a.isInPictureInPictureMode())) {
             if(controlOverlay!=null)controlOverlay.setVisibility(View.GONE);
             return;
         }
         if(manualAudio)return;
+        if(!AppSettings.enabled(a,AppSettings.BACKGROUND_AUDIO)){
+            pauseGlue(a);
+            pausedForBackground=true;
+            return;
+        }
         String url=resolveCurrentUrl(a);
         if(url!=null) {
             autoAudioStarted=true;
@@ -208,6 +250,7 @@ public final class NativeHooks {
     public static void onAppResume(Activity a) {
         pipRequested=false;
         if(controlOverlay!=null)controlOverlay.setVisibility(View.VISIBLE);
+        if(pausedForBackground){pausedForBackground=false;playGlue(a);}
         // Android 12+ uses automatic PIP when Home/gesture navigation is used.
         if(Build.VERSION.SDK_INT>=31 && !manualAudio){
             try{
@@ -215,7 +258,7 @@ public final class NativeHooks {
                     android.content.res.Configuration.ORIENTATION_PORTRAIT;
                 a.setPictureInPictureParams(new PictureInPictureParams.Builder()
                     .setAspectRatio(portrait?new Rational(9,16):new Rational(16,9))
-                    .setAutoEnterEnabled(true).build());
+                    .setAutoEnterEnabled(AppSettings.enabled(a,AppSettings.PIP_HOME)).build());
             }catch(Exception ignored){}
         }
         if(autoAudioStarted && !manualAudio) {
@@ -225,7 +268,7 @@ public final class NativeHooks {
         }
     }
     public static void onAppDestroy(Activity a) {
-        pipRequested=false;autoAudioStarted=false;manualAudio=false;lastUrl=null;controlOverlay=null;
+        pipRequested=false;autoAudioStarted=false;manualAudio=false;pausedForBackground=false;lastUrl=null;controlOverlay=null;
     }
 
     private static void startAudio(Activity a,String url,int position) {
