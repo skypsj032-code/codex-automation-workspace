@@ -34,6 +34,16 @@ public final class MobilePlayerActivity extends Activity {
     private static final int SOFT=Color.rgb(156,184,204);
     private final Handler handler=new Handler(Looper.getMainLooper());
     private LinearLayout root;
+    private ScrollView scroller;
+    private FrameLayout videoFrame;
+    private LinearLayout topBar;
+    private LinearLayout playbackActions;
+    private LinearLayout recorderActions;
+    private LinearLayout additionalActions;
+    private Button originalFallback;
+    private TextView hintView;
+    private boolean pipTransition=false;
+    private int originalVideoHeight=0;
     private VideoView video;
     private TextView status;
     private TextView playbackTitle;
@@ -121,6 +131,7 @@ public final class MobilePlayerActivity extends Activity {
         frame.setBackgroundColor(BG);
         setContentView(frame);
         ScrollView sc=new ScrollView(this);
+        scroller=sc;
         sc.setFillViewport(true);
         root=column();
         root.setPadding(dp(12),dp(8),dp(12),dp(24));
@@ -128,6 +139,7 @@ public final class MobilePlayerActivity extends Activity {
         frame.addView(sc,new FrameLayout.LayoutParams(-1,-1));
 
         LinearLayout bar=row();
+        topBar=bar;
         Button back=button("‹ 뒤로");
         bar.addView(back,new LinearLayout.LayoutParams(dp(75),dp(43)));
         back.setOnClickListener(v->finish());
@@ -153,6 +165,7 @@ public final class MobilePlayerActivity extends Activity {
         root.addView(playbackTitle,new LinearLayout.LayoutParams(-1,-2));
 
         FrameLayout area=new FrameLayout(this);
+        videoFrame=area;
         area.setBackgroundColor(Color.BLACK);
         video=new VideoView(this);
         video.setKeepScreenOn(true);
@@ -162,6 +175,7 @@ public final class MobilePlayerActivity extends Activity {
             ?Math.min(dp(390),getResources().getDisplayMetrics().heightPixels-dp(105))
             :(width*9/16);
         if(height<dp(160))height=dp(160);
+        originalVideoHeight=height;
         root.addView(area,new LinearLayout.LayoutParams(-1,height));
         MediaController mediaController=new MediaController(this);
         mediaController.setAnchorView(area);
@@ -174,6 +188,7 @@ public final class MobilePlayerActivity extends Activity {
         root.addView(status,new LinearLayout.LayoutParams(-1,-2));
 
         LinearLayout playbackControls=row();
+        playbackActions=playbackControls;
         Button toggle=button("⏯ 재생/정지");
         toggle.setOnClickListener(v->{
             if(!prepared)return;
@@ -191,6 +206,7 @@ public final class MobilePlayerActivity extends Activity {
         addRow(root,playbackControls,4);
 
         LinearLayout mainControls=row();
+        recorderActions=mainControls;
         recordVideo=button(RecordingService.activeNow&&!RecordingService.recordingAudioNow?
             "■ 영상 종료":"● 영상 녹화");
         recordVideo.setTextColor(Color.rgb(255,175,175));
@@ -206,6 +222,7 @@ public final class MobilePlayerActivity extends Activity {
         addRow(root,mainControls,8);
 
         LinearLayout other=row();
+        additionalActions=other;
         Button background=button("♫ 음성만 듣기");
         background.setOnClickListener(v->toggleAudio());
         addSpacedButton(other,background);
@@ -215,11 +232,13 @@ public final class MobilePlayerActivity extends Activity {
         addRow(root,other,8);
 
         Button original=button("원본 TV 플레이어로 재생");
+        originalFallback=original;
         original.setOnClickListener(v->openOriginalPlayer());
         LinearLayout.LayoutParams fallback=new LinearLayout.LayoutParams(-1,dp(43));
         fallback.topMargin=dp(15);
         root.addView(original,fallback);
         TextView tip=text("녹화는 영상 화면과 별도로 실행돼요. 중지 후 MP4/M4A 파일 처리가 끝날 때까지 알림을 확인해 주세요.",12,SOFT,false);
+        hintView=tip;
         tip.setPadding(dp(7),dp(12),dp(7),0);
         root.addView(tip);
         if("off".equals(AppSettings.autoRecord(this))==false && live && uri.startsWith("http")){
@@ -347,6 +366,7 @@ public final class MobilePlayerActivity extends Activity {
     @Override protected void onUserLeaveHint(){
         super.onUserLeaveHint();
         if(openingSettings){openingSettings=false;return;}
+        if(AppSettings.enabled(this,AppSettings.PIP_HOME))pipTransition=true;
         if(Build.VERSION.SDK_INT>=26&&Build.VERSION.SDK_INT<31 &&
             AppSettings.enabled(this,AppSettings.PIP_HOME)){
             try{enterPictureInPictureMode(new PictureInPictureParams.Builder()
@@ -357,12 +377,31 @@ public final class MobilePlayerActivity extends Activity {
     @Override public void onPictureInPictureModeChanged(boolean pip,Configuration conf){
         super.onPictureInPictureModeChanged(pip,conf);
         inPip=pip;
-        if(root!=null)root.setPadding(pip?0:dp(12),pip?0:dp(8),pip?0:dp(12),pip?0:dp(24));
+        pipTransition=false;
+        if(root!=null){
+            root.setPadding(pip?0:dp(12),pip?0:dp(8),pip?0:dp(12),pip?0:dp(24));
+            if(topBar!=null)topBar.setVisibility(pip?View.GONE:View.VISIBLE);
+            if(playbackTitle!=null)playbackTitle.setVisibility(pip?View.GONE:View.VISIBLE);
+            if(status!=null)status.setVisibility(pip?View.GONE:View.VISIBLE);
+            if(playbackActions!=null)playbackActions.setVisibility(pip?View.GONE:View.VISIBLE);
+            if(recorderActions!=null)recorderActions.setVisibility(pip?View.GONE:View.VISIBLE);
+            if(additionalActions!=null)additionalActions.setVisibility(pip?View.GONE:View.VISIBLE);
+            if(originalFallback!=null)originalFallback.setVisibility(pip?View.GONE:View.VISIBLE);
+            if(hintView!=null)hintView.setVisibility(pip?View.GONE:View.VISIBLE);
+            if(videoFrame!=null){
+                ViewGroup.LayoutParams params=videoFrame.getLayoutParams();
+                params.height=pip?Math.max(dp(130),
+                    getResources().getDisplayMetrics().heightPixels):originalVideoHeight;
+                videoFrame.setLayoutParams(params);
+            }
+            if(scroller!=null)scroller.scrollTo(0,0);
+        }
     }
     @Override public void onResume(){
         super.onResume();
         appPaused=false;
         openingSettings=false;
+        pipTransition=false;
         AppSettings.applyOrientation(this);
         if(Build.VERSION.SDK_INT>=31){
             try{setPictureInPictureParams(new PictureInPictureParams.Builder()
@@ -378,7 +417,7 @@ public final class MobilePlayerActivity extends Activity {
     }
     @Override public void onPause(){
         appPaused=true;
-        if(!inPip && !(Build.VERSION.SDK_INT>=26&&isInPictureInPictureMode())){
+        if(!pipTransition && !inPip && !(Build.VERSION.SDK_INT>=26&&isInPictureInPictureMode())){
             if(!audioOnly && AppSettings.enabled(this,AppSettings.BACKGROUND_AUDIO)
                     &&!openingSettings && video!=null && video.isPlaying()){
                 pausedPosition=video.getCurrentPosition();
