@@ -27,8 +27,15 @@ public final class NativeHooks {
     private NativeHooks() {}
 
     public static void install(final Activity activity) {
-        ViewGroup root = activity.findViewById(android.R.id.content);
-        if (!(root instanceof FrameLayout)) return;
+        // The original activity asynchronously REPLACES android.R.id.content with
+        // PlaybackVideoFragment. Attaching controls there means they are deleted.
+        // Attach to the window decor instead: the fragment cannot replace that root.
+        View decor = activity.getWindow().getDecorView();
+        if (!(decor instanceof FrameLayout)) {
+            toast(activity, "녹화 버튼을 표시할 수 없습니다.");
+            return;
+        }
+        FrameLayout root = (FrameLayout) decor;
         LinearLayout controls = new LinearLayout(activity);
         controls.setOrientation(LinearLayout.HORIZONTAL);
         controls.setBackgroundColor(Color.argb(195,0,0,0));
@@ -38,7 +45,8 @@ public final class NativeHooks {
                 Gravity.TOP | Gravity.RIGHT);
         params.topMargin=dp(activity,12);
         params.rightMargin=dp(activity,12);
-        ((FrameLayout)root).addView(controls,params);
+        root.addView(controls,params);
+        controls.setElevation(dp(activity,24));
 
         Button pip=button(activity,"▣ 작은창");
         pip.setOnClickListener(new View.OnClickListener() {
@@ -96,6 +104,8 @@ public final class NativeHooks {
             }
         });
         controls.addView(rec);
+        controls.bringToFront();
+        controls.invalidate();
         if (Build.VERSION.SDK_INT>=33 &&
                 activity.checkSelfPermission("android.permission.POST_NOTIFICATIONS")
                     != android.content.pm.PackageManager.PERMISSION_GRANTED) {
