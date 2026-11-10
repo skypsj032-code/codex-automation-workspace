@@ -81,6 +81,11 @@ public final class RecordedMediaActivity extends Activity {
             finish();return;
         }
         saved=Uri.parse(raw);
+        // The user selected a different recording from the notification.
+        // Pause the previous live video by this explicit action so two
+        // programs don't produce overlapping sound.
+        PlaybackSessionService session=PlaybackSessionService.get();
+        if(session!=null && session.isPlaying())session.userPause();
         build();
         startSavedMedia();
     }
