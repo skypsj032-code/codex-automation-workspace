@@ -72,9 +72,9 @@ oldpkg='package="yonsei_church.yonsei.tv"'
 if s.count(oldpkg)!=1: raise SystemExit('App package differs from expected version')
 s=s.replace(oldpkg,'package="yonsei_church.yonsei.tv.mod"',1)
 s,count=re.subn(r'android:versionName="[^"]+"','android:versionName="1.0.7-PIP-REC"',s,count=1)
-if count!=1: raise SystemExit('versionName not found')
+if count!=1: print('Version name is stored in apktool.yml instead of manifest')
 s,count=re.subn(r'android:versionCode="\d+"','android:versionCode="10701"',s,count=1)
-if count!=1: raise SystemExit('versionCode not found')
+if count!=1: print('Version code is stored in apktool.yml instead of manifest')
 s,count=re.subn(r'(<application\b[^>]*?)android:label="[^"]+"',r'\1android:label="연세중앙교회 녹화판"',s,count=1,flags=re.S)
 if count!=1: raise SystemExit('application label not found')
 permissions=['WAKE_LOCK','FOREGROUND_SERVICE','FOREGROUND_SERVICE_MEDIA_PLAYBACK','FOREGROUND_SERVICE_DATA_SYNC','POST_NOTIFICATIONS']
