@@ -23,6 +23,7 @@ public final class NativeHooks {
     private static boolean autoAudioStarted;
     private static boolean manualAudio;
     private static boolean pausedForBackground;
+    private static boolean openingSettings;
     private static String lastUrl;
     private static View controlOverlay;
 
@@ -135,7 +136,15 @@ public final class NativeHooks {
         Button settings=button(activity,"⚙ 설정");
         settings.setTextColor(Color.rgb(165,222,255));
         settings.setOnClickListener(new View.OnClickListener(){
-            @Override public void onClick(View v){AppSettings.open(activity);}
+            @Override public void onClick(View v){
+                openingSettings=true;
+                if(Build.VERSION.SDK_INT>=31){
+                    try{activity.setPictureInPictureParams(new PictureInPictureParams.Builder()
+                        .setAspectRatio(new Rational(16,9)).setAutoEnterEnabled(false).build());}
+                    catch(Exception ignored){}
+                }
+                AppSettings.open(activity);
+            }
         });
         second.addView(settings);
         if("off".equals(AppSettings.autoRecord(activity))==false){
@@ -209,6 +218,7 @@ public final class NativeHooks {
         enterPipInternal(a);
     }
     public static void enterAutoPip(Activity a) {
+        if(openingSettings){openingSettings=false;return;}
         if(!AppSettings.enabled(a,AppSettings.PIP_HOME))return;
         enterPipInternal(a);
     }
@@ -220,7 +230,7 @@ public final class NativeHooks {
             boolean ok=a.enterPictureInPictureMode(new PictureInPictureParams.Builder()
                      .setAspectRatio(a.getResources().getConfiguration().orientation==
                     android.content.res.Configuration.ORIENTATION_PORTRAIT?
-                    new Rational(9,16):new Rational(16,9)).build());
+                    new Rational(16,9):new Rational(16,9)).build());
             pipRequested=ok;
             if (!ok) toast(a,"작은창 전환이 거부됐습니다");
         } catch(Exception e){pipRequested=false;toast(a,"작은창 오류: "+e.getClass().getSimpleName());}
@@ -248,6 +258,7 @@ public final class NativeHooks {
         }
     }
     public static void onAppResume(Activity a) {
+        openingSettings=false;
         pipRequested=false;
         if(controlOverlay!=null)controlOverlay.setVisibility(View.VISIBLE);
         if(pausedForBackground){pausedForBackground=false;playGlue(a);}
@@ -257,7 +268,7 @@ public final class NativeHooks {
                 boolean portrait=a.getResources().getConfiguration().orientation==
                     android.content.res.Configuration.ORIENTATION_PORTRAIT;
                 a.setPictureInPictureParams(new PictureInPictureParams.Builder()
-                    .setAspectRatio(portrait?new Rational(9,16):new Rational(16,9))
+                    .setAspectRatio(new Rational(16,9))
                     .setAutoEnterEnabled(AppSettings.enabled(a,AppSettings.PIP_HOME)).build());
             }catch(Exception ignored){}
         }
@@ -268,7 +279,7 @@ public final class NativeHooks {
         }
     }
     public static void onAppDestroy(Activity a) {
-        pipRequested=false;autoAudioStarted=false;manualAudio=false;pausedForBackground=false;lastUrl=null;controlOverlay=null;
+        pipRequested=false;autoAudioStarted=false;manualAudio=false;pausedForBackground=false;openingSettings=false;lastUrl=null;controlOverlay=null;
     }
 
     private static void startAudio(Activity a,String url,int position) {
