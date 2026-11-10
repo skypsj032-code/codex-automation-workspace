@@ -618,6 +618,10 @@ public final class MobileHomeActivity extends Activity {
             intent.putExtra("liveUrl",url);
             intent.putExtra("liveTime",time);
             startActivity(intent);
+            // Changing to the legacy TV player is a user-selected engine
+            // switch, not lifecycle navigation. Avoid two audio sources.
+            if("tv".equals(AppSettings.get(this,AppSettings.PLAYBACK_ENGINE,"mobile")))
+                PlaybackSessionService.command(this,PlaybackSessionService.ACTION_STOP);
         }catch(Exception e){Toast.makeText(this,"라이브 재생 오류: "+e.getMessage(),Toast.LENGTH_LONG).show();}
     }
     private void openStream(String url){
@@ -625,6 +629,10 @@ public final class MobileHomeActivity extends Activity {
             Intent intent=new Intent(this,Class.forName(playbackActivityName()));
             intent.putExtra("bannerUrl",url);
             startActivity(intent);
+            // Changing to the legacy TV player is a user-selected engine
+            // switch, not lifecycle navigation. Avoid two audio sources.
+            if("tv".equals(AppSettings.get(this,AppSettings.PLAYBACK_ENGINE,"mobile")))
+                PlaybackSessionService.command(this,PlaybackSessionService.ACTION_STOP);
         }catch(Exception e){Toast.makeText(this,"영상 재생 오류",Toast.LENGTH_LONG).show();}
     }
     private void openVideo(JSONObject data,String key){
@@ -643,6 +651,10 @@ public final class MobileHomeActivity extends Activity {
             intent.putExtra("Video",(Serializable)obj);
             intent.putExtra("play_key",key);
             startActivity(intent);
+            // Changing to the legacy TV player is a user-selected engine
+            // switch, not lifecycle navigation. Avoid two audio sources.
+            if("tv".equals(AppSettings.get(this,AppSettings.PLAYBACK_ENGINE,"mobile")))
+                PlaybackSessionService.command(this,PlaybackSessionService.ACTION_STOP);
         }catch(Exception e){
             Toast.makeText(this,"영상을 열 수 없습니다: "+e.getMessage(),Toast.LENGTH_LONG).show();
         }
