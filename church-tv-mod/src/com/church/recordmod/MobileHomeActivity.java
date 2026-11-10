@@ -177,11 +177,11 @@ public final class MobileHomeActivity extends Activity {
     private void rebuildTabs(){
         tabs.removeAllViews();
         addTab("home","홈");
+        addTab("live","● 라이브");
         addTab("worship","예배");
         addTab("praise","찬양");
         addTab("prayer","기도음악");
         addTab("replay","다시보기");
-        addTab("live","● 라이브");
         addTab("search","검색");
     }
     private void addTab(String code,String title){
@@ -302,7 +302,11 @@ public final class MobileHomeActivity extends Activity {
         async("tv_home.php?mt="+encoded(userId)+"&pg=1&list_qty=50","최신 영상",
             value->{
                 JSONArray sections=new JSONArray(value);
-                pageHeading("최신 예배 · 찬양","휴대폰에 맞게 다시 구성한 영상 목록");
+                pageHeading("최신 예배 · 찬양","최근 설교와 찬양을 편하게 시청해 보세요");
+                Button liveShortcut=button("● 라이브 방송 바로가기");
+                liveShortcut.setTextColor(Color.rgb(255,190,190));
+                liveShortcut.setOnClickListener(v->choose("live"));
+                page.addView(liveShortcut,verticalSpace(2,12));
                 if(sections.length()==0){error("표시할 영상이 없어요.",this::loadHome);return;}
                 for(int i=0;i<sections.length();i++){
                     JSONObject section=sections.optJSONObject(i);
