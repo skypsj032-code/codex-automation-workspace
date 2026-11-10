@@ -17,7 +17,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p smoke-apk
-          gh run download 42774589881 \
+          gh run download 42781245525 \
             --repo "$GITHUB_REPOSITORY" \
             --name Church-TV-PIP-Background-Recording-APK \
             --dir smoke-apk
@@ -40,21 +40,34 @@ jobs:
           script: |
             set -e
             adb install -r smoke-apk/church_tv_mod_pip_background_recording.apk
-            adb shell am start -n 'yonsei_church.yonsei.tv.mod/yonsei_church.yonsei.tv.view.Intro.IntroActivity'
-            sleep 8
-            adb root || true
+            adb root
             adb wait-for-device
-            adb shell id
+            adb shell am start -n 'yonsei_church.yonsei.tv.mod/yonsei_church.yonsei.tv.view.Intro.IntroActivity'
+            sleep 5
+            adb shell am start -n 'yonsei_church.yonsei.tv.mod/yonsei_church.yonsei.tv.view.landing.activity.PageAndListRowActivity'
+            sleep 5
+            adb shell uiautomator dump /sdcard/main-view.xml
+            adb shell cat /sdcard/main-view.xml > main-ui.xml
+            grep '설정' main-ui.xml
+            adb shell am start -n 'yonsei_church.yonsei.tv.mod/com.church.recordmod.SettingsActivity'
+            sleep 5
+            adb shell uiautomator dump /sdcard/settings.xml
+            adb shell cat /sdcard/settings.xml > settings-ui.xml
+            grep '기본 화면 방향' settings-ui.xml
+            grep '세로 화면 (기본)' settings-ui.xml
+            grep '홈 버튼 누르면 PIP' settings-ui.xml
+            grep '방송 시작까지 자동 대기' settings-ui.xml
+            adb shell screencap -p /sdcard/settings.png
+            adb pull /sdcard/settings.png settings-screen.png
             adb shell am start -n 'yonsei_church.yonsei.tv.mod/yonsei_church.yonsei.tv.view.playback.activity.PlaybackActivity' --es liveUrl 'https://example.com/video.mp4'
-            sleep 7
-            adb shell uiautomator dump /sdcard/window.xml || true
-            adb shell cat /sdcard/window.xml > smoke-ui.xml || true
-            adb shell screencap -p /sdcard/screen.png || true
-            adb pull /sdcard/screen.png smoke-screen.png || true
+            sleep 5
+            adb shell uiautomator dump /sdcard/video-view.xml
+            adb shell cat /sdcard/video-view.xml > video-ui.xml
+            grep '설정' video-ui.xml
+            grep 'MP4 녹화' video-ui.xml
             adb logcat -d -v threadtime > smoke-logcat.txt
-            grep -o -E '녹화|작은창|음성만' smoke-ui.xml || echo 'BUTTON_TEXT_NOT_FOUND_IN_UI_DUMP'
             if grep -q 'FATAL EXCEPTION' smoke-logcat.txt; then echo 'CRASH_FOUND'; exit 1; fi
-            echo 'Emulator install and playback screen launch completed without FATAL EXCEPTION'
+            echo 'PASS: Settings menu accessible on main and playback; portrait/default controls present; no fatal crash'
       - name: Upload diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -62,7 +75,9 @@ jobs:
           name: Church-TV-Emulator-Smoke-Logs
           path: |
             smoke-logcat.txt
-            smoke-ui.xml
-            smoke-screen.png
+            main-ui.xml
+            settings-ui.xml
+            video-ui.xml
+            settings-screen.png
           if-no-files-found: ignore
           retention-days: 7
