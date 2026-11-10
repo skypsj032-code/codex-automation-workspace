@@ -26,6 +26,7 @@ public final class LauncherIconManager {
     }
     private static boolean switchTo(Context context,String value,boolean save){
         if(!RECORD.equals(value)&&!ORIGINAL.equals(value))return false;
+        android.util.Log.i("ChurchIcon","ICON_CHANGE_REQUEST "+value);
         PackageManager pm=context.getPackageManager();
         ComponentName rec=new ComponentName(context.getPackageName(),REC_ALIAS);
         ComponentName original=new ComponentName(context.getPackageName(),OLD_ALIAS);
@@ -59,6 +60,7 @@ public final class LauncherIconManager {
                         PackageManager.DONT_KILL_APP);
                 }
             }
+            android.util.Log.i("ChurchIcon","ICON_CHANGE_OK "+value+" saved="+save);
             if(save)AppSettings.prefs(context).edit()
                 .putString(AppSettings.ICON_STYLE,value).apply();
             return true;
