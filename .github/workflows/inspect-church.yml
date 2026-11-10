@@ -40,6 +40,10 @@ jobs:
           grep -A 50 -E '^\\.method.* onPause\\(\\)V' 'work/decoded/smali/yonsei_church/yonsei/tv/view/playback/fragment/PlaybackVideoFragment.smali' | head -60 || true
           echo '== Live inner fragment getLiveUrl method =='
           sed -n '/^\\.method.* getLiveUrl(Ljava\\/lang\\/String;)V/,/^\\.end method/p' 'work/decoded/smali/yonsei_church/yonsei/tv/view/landing/fragment/PageAndListRowFragment$LiveStreamingFragment.smali' | head -180 || true
+          echo '== Live getLiveUrl raw smali lines 120-210 =='
+          sed -n '120,220p' 'work/decoded/smali/yonsei_church/yonsei/tv/view/landing/fragment/PageAndListRowFragment$LiveStreamingFragment.smali'
+          echo '== Live method definitions =='
+          grep -n '^.method' 'work/decoded/smali/yonsei_church/yonsei/tv/view/landing/fragment/PageAndListRowFragment$LiveStreamingFragment.smali' | head -40 || true
           echo '== live getLiveUrl callers =='
           grep -R -n -- '->getLiveUrl(Ljava/lang/String;)V' work/decoded/smali/yonsei_church/yonsei/tv/view | head -35 || true
           echo '== Main activities =='
