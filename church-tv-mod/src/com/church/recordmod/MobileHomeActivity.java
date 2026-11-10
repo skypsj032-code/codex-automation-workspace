@@ -1,0 +1,665 @@
+package com.church.recordmod;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.inputmethod.InputMethodManager;
+import android.content.Context;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+import android.graphics.drawable.GradientDrawable;
+import android.util.LruCache;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.Serializable;
+import java.lang.reflect.Field;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Touch-first portrait home and live navigation, backed by the official APIs
+ * used by the stock Yonsei Church TV app.
+ * The original TV screen and original PlaybackActivity remain available.
+ */
+public final class MobileHomeActivity extends Activity {
+    private static final String API="http://app.yonsei.or.kr/pro/";
+    private static final int BACK=Color.rgb(10,17,28);
+    private static final int PANEL=Color.rgb(24,36,52);
+    private static final int ACCENT=Color.rgb(118,206,249);
+    private static final int WHITE=Color.rgb(247,250,253);
+    private static final int MUTED=Color.rgb(162,178,196);
+    private final Handler handler=new Handler(Looper.getMainLooper());
+    private final ExecutorService workers=Executors.newFixedThreadPool(3);
+    private final LruCache<String,Bitmap> imageCache=new LruCache<String,Bitmap>(16);
+    private LinearLayout page;
+    private LinearLayout tabs;
+    private ScrollView scroll;
+    private String current="home";
+    private String currentKey="";
+    private int currentPage=1;
+    private int generation=0;
+    private boolean foreground=false;
+    private boolean liveOpened=false;
+    private boolean liveFetching=false;
+    private String userId="";
+    private final Runnable liveTimer=new Runnable(){
+        @Override public void run(){
+            if(!foreground || !"live".equals(current) || liveOpened)return;
+            if(!AppSettings.enabled(MobileHomeActivity.this,AppSettings.LIVE_WAIT))return;
+            fetchLive();
+        }
+    };
+
+    @Override public void onCreate(Bundle state){
+        super.onCreate(state);
+        getWindow().setStatusBarColor(BACK);
+        getWindow().setNavigationBarColor(BACK);
+        AppSettings.base(this);
+        userId=getSavedUserId();
+        buildFrame();
+        choose("home");
+    }
+
+    @Override public void onResume(){
+        super.onResume();
+        foreground=true;
+        AppSettings.applyOrientation(this);
+        if("live".equals(current) && !liveOpened && !liveFetching)fetchLive();
+    }
+    @Override public void onPause(){
+        foreground=false;
+        handler.removeCallbacks(liveTimer);
+        super.onPause();
+    }
+    @Override public void onDestroy(){
+        generation++;
+        workers.shutdownNow();
+        handler.removeCallbacks(liveTimer);
+        imageCache.evictAll();
+        super.onDestroy();
+    }
+    private int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+0.5f);}
+    private TextView text(String msg,int sp,int color,boolean strong){
+        TextView t=new TextView(this);
+        t.setText(msg);t.setTextSize(sp);t.setTextColor(color);
+        if(strong)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        return t;
+    }
+    private LinearLayout column(){
+        LinearLayout l=new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        return l;
+    }
+    private LinearLayout row(){
+        LinearLayout l=new LinearLayout(this);
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        l.setOrientation(LinearLayout.HORIZONTAL);
+        return l;
+    }
+    private GradientDrawable bg(int color,int radius){
+        GradientDrawable d=new GradientDrawable();
+        d.setColor(color);d.setCornerRadius(dp(radius));
+        return d;
+    }
+    private Button button(String label){
+        Button b=new Button(this);
+        b.setAllCaps(false);
+        b.setText(label);
+        b.setTextSize(13);
+        b.setTextColor(WHITE);
+        b.setBackground(bg(PANEL,12));
+        b.setPadding(dp(10),0,dp(10),0);
+        b.setMinHeight(dp(44));
+        b.setMinimumHeight(dp(44));
+        return b;
+    }
+    private LinearLayout.LayoutParams verticalSpace(int top,int bottom){
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);
+        p.topMargin=dp(top);p.bottomMargin=dp(bottom);
+        return p;
+    }
+    private void buildFrame(){
+        LinearLayout all=column();
+        all.setBackgroundColor(BACK);
+        setContentView(all);
+        LinearLayout header=row();
+        header.setPadding(dp(18),dp(11),dp(12),dp(8));
+        TextView title=text("연세중앙교회",20,WHITE,true);
+        header.addView(title,new LinearLayout.LayoutParams(0,dp(48),1));
+        title.setGravity(Gravity.CENTER_VERTICAL);
+        Button settings=button("⚙ 설정");
+        settings.setOnClickListener(v->startActivity(new Intent(this,SettingsActivity.class)));
+        header.addView(settings,new LinearLayout.LayoutParams(dp(80),dp(43)));
+        all.addView(header,new LinearLayout.LayoutParams(-1,dp(68)));
+
+        HorizontalScrollView hscroll=new HorizontalScrollView(this);
+        hscroll.setHorizontalScrollBarEnabled(false);
+        hscroll.setFillViewport(false);
+        tabs=row();
+        tabs.setPadding(dp(12),0,dp(12),dp(6));
+        hscroll.addView(tabs,new HorizontalScrollView.LayoutParams(-2,dp(56)));
+        all.addView(hscroll,new LinearLayout.LayoutParams(-1,dp(56)));
+
+        View hairline=new View(this);
+        hairline.setBackgroundColor(Color.rgb(33,53,71));
+        all.addView(hairline,new LinearLayout.LayoutParams(-1,dp(1)));
+        scroll=new ScrollView(this);
+        scroll.setFillViewport(true);
+        page=column();
+        page.setPadding(dp(16),dp(15),dp(16),dp(32));
+        scroll.addView(page,new ScrollView.LayoutParams(-1,-2));
+        all.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        rebuildTabs();
+    }
+    private void rebuildTabs(){
+        tabs.removeAllViews();
+        addTab("home","홈");
+        addTab("worship","예배");
+        addTab("praise","찬양");
+        addTab("prayer","기도음악");
+        addTab("replay","다시보기");
+        addTab("live","● 라이브");
+        addTab("search","검색");
+    }
+    private void addTab(String code,String title){
+        Button b=button(title);
+        boolean on=code.equals(current) || ("category".equals(current)&&
+                (("B139".equals(currentKey)&&"worship".equals(code))||
+                ("B140".equals(currentKey)&&"praise".equals(code))||
+                ("B143".equals(currentKey)&&"replay".equals(code))));
+        if(on)b.setBackground(bg(Color.rgb(24,93,124),12));
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,dp(43));
+        p.leftMargin=dp(4);p.rightMargin=dp(4);
+        tabs.addView(b,p);
+        b.setOnClickListener(v->choose(code));
+    }
+    private void choose(String mode){
+        generation++;
+        current=mode;
+        currentPage=1;
+        liveOpened=false;
+        handler.removeCallbacks(liveTimer);
+        page.removeAllViews();
+        scroll.scrollTo(0,0);
+        rebuildTabs();
+        if("home".equals(mode))loadHome();
+        else if("worship".equals(mode))loadCategory("예배","B139",false);
+        else if("praise".equals(mode))loadCategory("찬양","B140",false);
+        else if("replay".equals(mode))loadCategory("다시보기","B143",false);
+        else if("prayer".equals(mode))loadPrayer();
+        else if("live".equals(mode))renderLiveWelcome();
+        else if("search".equals(mode))renderSearch();
+    }
+    private void pageHeading(String main,String desc){
+        TextView header=text(main,22,WHITE,true);
+        header.setPadding(0,dp(7),0,dp(7));
+        page.addView(header,verticalSpace(0,0));
+        if(desc!=null&&!desc.isEmpty()){
+            TextView note=text(desc,13,MUTED,false);
+            note.setPadding(0,0,0,dp(11));
+            page.addView(note,verticalSpace(0,3));
+        }
+    }
+    private void error(String msg,Runnable retry){
+        TextView details=text(msg,14,MUTED,false);
+        details.setGravity(Gravity.CENTER);
+        details.setPadding(dp(12),dp(30),dp(12),dp(16));
+        page.addView(details,verticalSpace(8,6));
+        if(retry!=null){
+            Button b=button("다시 시도");
+            page.addView(b,verticalSpace(2,8));
+            b.setOnClickListener(v->retry.run());
+        }
+    }
+    private void loading(String name){
+        TextView p=text(name+" 불러오는 중…",14,MUTED,false);
+        p.setGravity(Gravity.CENTER);
+        p.setPadding(0,dp(26),0,dp(24));
+        page.addView(p,verticalSpace(4,8));
+    }
+    private String encoded(String s){
+        try{return URLEncoder.encode(s==null?"":s,"UTF-8");}
+        catch(Exception ignored){return "";}
+    }
+    private String getSavedUserId(){
+        try{
+            Class<?> p=Class.forName("yonsei_church.yonsei.tv.utils.PreferenceManager");
+            Object prefs=p.getMethod("getInstance",Context.class).invoke(null,this);
+            Object id=p.getMethod("getString",String.class,String.class).invoke(prefs,"userId","");
+            return id instanceof String?(String)id:"";
+        }catch(Exception ignored){return "";}
+    }
+    private String request(String endpoint)throws Exception {
+        URL url=new URL(API+endpoint);
+        HttpURLConnection conn=(HttpURLConnection)url.openConnection();
+        conn.setInstanceFollowRedirects(true);
+        conn.setConnectTimeout(10000);conn.setReadTimeout(15000);
+        conn.setRequestProperty("User-Agent","YonseiChurchMobile/1.0 Android");
+        conn.setRequestProperty("Accept","application/json");
+        try{
+            int status=conn.getResponseCode();
+            if(status<200||status>=300)throw new Exception("서버 HTTP "+status);
+            InputStream in=conn.getInputStream();
+            ByteArrayOutputStream out=new ByteArrayOutputStream();
+            byte[] buffer=new byte[8192];
+            int n;
+            while((n=in.read(buffer))!=-1){
+                if(out.size()+n>3*1024*1024)throw new Exception("응답이 너무 큽니다");
+                out.write(buffer,0,n);
+            }
+            in.close();
+            return new String(out.toByteArray(),StandardCharsets.UTF_8);
+        }finally{conn.disconnect();}
+    }
+    private void async(String endpoint,String label,Consumer onData,Runnable onRetry){
+        final int job=generation;
+        loading(label);
+        workers.execute(()->{
+            try{
+                final String data=request(endpoint);
+                handler.post(()->{
+                    if(isFinishing()||job!=generation)return;
+                    page.removeAllViews();
+                    try{onData.got(data);}
+                    catch(Exception e){error("목록 처리 오류: "+e.getMessage(),onRetry);}
+                });
+            }catch(Exception e){
+                final String why=e.getMessage();
+                handler.post(()->{
+                    if(isFinishing()||job!=generation)return;
+                    page.removeAllViews();
+                    error("인터넷 연결 또는 방송 서버를 확인해 주세요.\n"+why,onRetry);
+                });
+            }
+        });
+    }
+    private interface Consumer{void got(String value)throws Exception;}
+
+    private void loadHome(){
+        async("tv_home.php?mt="+encoded(userId)+"&pg=1&list_qty=50","최신 영상",
+            value->{
+                JSONArray sections=new JSONArray(value);
+                pageHeading("최신 예배 · 찬양","휴대폰에 맞게 다시 구성한 영상 목록");
+                if(sections.length()==0){error("표시할 영상이 없어요.",this::loadHome);return;}
+                for(int i=0;i<sections.length();i++){
+                    JSONObject section=sections.optJSONObject(i);
+                    if(section==null)continue;
+                    String key=section.optString("key","");
+                    String title=section.optString("category","최근 영상");
+                    JSONArray banners=section.optJSONArray("bannerimg");
+                    if(i==0&&banners!=null&&banners.length()>0){
+                        JSONObject banner=banners.optJSONObject(0);
+                        if(banner!=null)showBanner(banner);
+                    }
+                    JSONArray groups=section.optJSONArray("items");
+                    if(groups==null)continue;
+                    JSONArray videos=flatten(groups);
+                    if(videos.length()==0)continue;
+                    sectionHeader(title,()->{
+                        String go=key.isEmpty()?keyForTitle(title):key;
+                        loadCategory(title,go,true);
+                    });
+                    for(int n=0;n<Math.min(5,videos.length());n++){
+                        JSONObject item=videos.optJSONObject(n);
+                        if(item!=null)addVideo(item,key.isEmpty()?keyForTitle(title):key);
+                    }
+                }
+            },this::loadHome);
+    }
+
+    private String keyForTitle(String category){
+        if(category.contains("찬양"))return "B140";
+        if(category.contains("다시"))return "B143";
+        return "B139";
+    }
+    private JSONArray flatten(JSONArray groups){
+        JSONArray result=new JSONArray();
+        for(int i=0;i<groups.length();i++){
+            JSONObject group=groups.optJSONObject(i);
+            if(group==null)continue;
+            JSONArray arr=group.optJSONArray("videos");
+            if(arr==null)continue;
+            for(int j=0;j<arr.length();j++){
+                JSONObject video=arr.optJSONObject(j);
+                if(video!=null)result.put(video);
+            }
+        }
+        return result;
+    }
+    private void showBanner(JSONObject banner){
+        String image=banner.optString("thumbnail","");
+        String url=banner.optString("url","");
+        if(image.isEmpty()||url.isEmpty())return;
+        LinearLayout panel=column();
+        panel.setBackground(bg(PANEL,14));
+        panel.setPadding(dp(10),dp(10),dp(10),dp(11));
+        ImageView cover=new ImageView(this);
+        cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        cover.setBackground(bg(Color.rgb(35,53,70),10));
+        panel.addView(cover,new LinearLayout.LayoutParams(-1,dp(170)));
+        loadImage(cover,image);
+        TextView desc=text("추천 영상 바로보기  ▶",14,WHITE,true);
+        desc.setPadding(dp(5),dp(10),0,0);
+        panel.addView(desc);
+        page.addView(panel,verticalSpace(5,15));
+        panel.setOnClickListener(v->openStream(url));
+    }
+    private void sectionHeader(String title,Runnable more){
+        LinearLayout bar=row();
+        TextView t=text(title,18,WHITE,true);
+        bar.addView(t,new LinearLayout.LayoutParams(0,-2,1));
+        if(more!=null){
+            Button b=button("더보기 ›");
+            b.setOnClickListener(v->more.run());
+            bar.addView(b,new LinearLayout.LayoutParams(dp(84),dp(42)));
+        }
+        page.addView(bar,verticalSpace(13,7));
+    }
+    private void addVideo(final JSONObject item,String key){
+        final String url=item.optString("url","");
+        final String name=item.optString("title","영상");
+        if(url.isEmpty())return;
+        LinearLayout card=row();
+        card.setPadding(dp(9),dp(10),dp(9),dp(10));
+        card.setBackground(bg(PANEL,12));
+        ImageView photo=new ImageView(this);
+        photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        photo.setBackground(bg(Color.rgb(33,55,75),9));
+        photo.setContentDescription(name+" 썸네일");
+        LinearLayout.LayoutParams imageSize=new LinearLayout.LayoutParams(dp(122),dp(78));
+        card.addView(photo,imageSize);
+        loadImage(photo,item.optString("thumbnail",""));
+        LinearLayout info=column();
+        info.setPadding(dp(12),0,0,0);
+        TextView title=text(name,14,WHITE,true);
+        title.setMaxLines(3);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        info.addView(title,new LinearLayout.LayoutParams(-1,-2));
+        TextView date=text(item.optString("date","")+"   ▶ 재생",12,MUTED,false);
+        date.setPadding(0,dp(8),0,0);
+        info.addView(date,new LinearLayout.LayoutParams(-1,-2));
+        card.addView(info,new LinearLayout.LayoutParams(0,-2,1));
+        page.addView(card,verticalSpace(2,8));
+        card.setOnClickListener(v->openVideo(item,key));
+    }
+    private void loadCategory(String title,String key,boolean fromHome){
+        generation++;
+        current="category";
+        currentKey=key;
+        currentPage=1;
+        page.removeAllViews();
+        scroll.scrollTo(0,0);
+        rebuildTabs();
+        fetchCategory(title,key,1,false);
+    }
+    private void fetchCategory(String title,String key,int number,boolean append){
+        final int requestId=generation;
+        if(!append){page.removeAllViews();loading(title);}
+        final String endpoint="tv_list.php?mt="+encoded(userId)+"&pg="+number+"&key="+encoded(key);
+        workers.execute(()->{
+            try{
+                final JSONArray items=new JSONArray(request(endpoint));
+                handler.post(()->{
+                    if(requestId!=generation||isFinishing())return;
+                    if(!append){page.removeAllViews();pageHeading(title,"설교·찬양 영상 목록");}
+                    if(items.length()==0 && number==1){error("이 분류에는 영상이 없어요.",()->loadCategory(title,key,false));return;}
+                    for(int i=0;i<items.length();i++){
+                        JSONObject v=items.optJSONObject(i);if(v!=null)addVideo(v,key);
+                    }
+                    if(items.length()>0){
+                        final Button more=button("영상 더 불러오기");
+                        page.addView(more,verticalSpace(9,14));
+                        more.setOnClickListener(v->{
+                            page.removeView(more);
+                            fetchCategory(title,key,number+1,true);
+                        });
+                    }
+                });
+            }catch(Exception error){
+                handler.post(()->{
+                    if(requestId!=generation||isFinishing())return;
+                    if(!append)page.removeAllViews();
+                    error("영상 목록을 불러오지 못했어요.\n"+error.getMessage(),()->fetchCategory(title,key,number,append));
+                });
+            }
+        });
+    }
+    private void loadPrayer(){
+        async("tv_review.php?mt="+encoded(userId)+"&pg=1&list_qty=30","기도음악",
+          value->{
+              pageHeading("기도음악","기도 중 듣기 좋은 찬양·연주");
+              JSONArray arr=new JSONArray(value);
+              JSONArray videos=new JSONArray();
+              for(int i=0;i<arr.length();i++){
+                  JSONObject group=arr.optJSONObject(i);
+                  if(group!=null){
+                      JSONArray found=flatten(group.optJSONArray("items")==null?
+                          new JSONArray():group.optJSONArray("items"));
+                      for(int j=0;j<found.length();j++)videos.put(found.optJSONObject(j));
+                  }
+              }
+              if(videos.length()==0)error("등록된 기도음악이 없어요.",this::loadPrayer);
+              for(int i=0;i<videos.length();i++){
+                  JSONObject item=videos.optJSONObject(i);
+                  if(item!=null)addVideo(item,"P000");
+              }
+          },this::loadPrayer);
+    }
+    private void renderSearch(){
+        pageHeading("영상 검색","설교 제목이나 키워드로 찾아보세요");
+        LinearLayout box=row();
+        EditText field=new EditText(this);
+        field.setSingleLine(true);
+        field.setTextColor(WHITE);
+        field.setHintTextColor(MUTED);
+        field.setTextSize(16);
+        field.setHint("검색어 입력");
+        field.setPadding(dp(10),0,dp(10),0);
+        field.setBackground(bg(PANEL,10));
+        field.setImeOptions(3);
+        box.addView(field,new LinearLayout.LayoutParams(0,dp(51),1));
+        Button go=button("검색");
+        LinearLayout.LayoutParams goParams=new LinearLayout.LayoutParams(dp(80),dp(51));
+        goParams.leftMargin=dp(7);
+        box.addView(go,goParams);
+        page.addView(box,verticalSpace(4,15));
+        Runnable search=()->{
+            String q=field.getText().toString().trim();
+            if(q.isEmpty()){Toast.makeText(this,"검색어를 입력해 주세요",Toast.LENGTH_SHORT).show();return;}
+            ((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE))
+                .hideSoftInputFromWindow(field.getWindowToken(),0);
+            searchResults(q);
+        };
+        go.setOnClickListener(v->search.run());
+        field.setOnEditorActionListener((v,action,event)->{search.run();return true;});
+    }
+    private void searchResults(String q){
+        async("tv_list.php?mt="+encoded(userId)+"&pg=1&key=&sw="+encoded(q)+"&list_qty=50",q,
+          value->{
+              pageHeading("'"+q+"' 검색 결과","검색 결과에서 영상을 선택하세요");
+              JSONArray items=new JSONArray(value);
+              if(items.length()==0)error("검색 결과가 없습니다.",this::renderSearch);
+              for(int i=0;i<items.length();i++){
+                  JSONObject video=items.optJSONObject(i);
+                  if(video!=null)addVideo(video,"B139");
+              }
+              Button again=button("다른 검색어로 검색");
+              page.addView(again,verticalSpace(15,6));
+              again.setOnClickListener(v->{page.removeAllViews();renderSearch();});
+          },()->searchResults(q));
+    }
+
+    private void renderLiveWelcome(){
+        pageHeading("● 라이브 생방송","방송 일정에 따라 서버가 영상을 열면 재생할 수 있어요");
+        TextView tip=text("실시간 방송 상태를 확인하고 있어요.\n"+
+            "자동 대기가 켜져 있으면 방송 시작 후 이 화면에서 바로 입장합니다.",15,WHITE,false);
+        tip.setPadding(dp(16),dp(16),dp(16),dp(16));
+        tip.setBackground(bg(PANEL,12));
+        page.addView(tip,verticalSpace(3,12));
+        Button refresh=button("지금 방송 확인");
+        page.addView(refresh,verticalSpace(0,8));
+        refresh.setOnClickListener(v->fetchLive());
+        fetchLive();
+    }
+    private void fetchLive(){
+        if(!"live".equals(current)||liveOpened||liveFetching)return;
+        liveFetching=true;
+        final int job=generation;
+        workers.execute(()->{
+            String data=null;String message=null;
+            try{data=request("liveurl.php?userid="+encoded(userId));}
+            catch(Exception error){message=error.getMessage();}
+            final String raw=data,why=message;
+            handler.post(()->{
+                liveFetching=false;
+                if(isFinishing()||job!=generation||!"live".equals(current))return;
+                if(raw==null){
+                    page.removeAllViews();pageHeading("라이브 연결 상태","방송 상태를 확인할 수 없습니다");
+                    error(why,()->{renderLiveWelcome();});
+                }else{
+                    try{handleLive(new JSONObject(raw));}
+                    catch(Exception error){error("방송 정보 처리 오류: "+error.getMessage(),this::fetchLive);}
+                }
+                handler.removeCallbacks(liveTimer);
+                if(foreground && !"off".equals(AppSettings.get(this,AppSettings.LIVE_AUTO_RECORD,"off"))
+                      && !liveOpened){
+                    // Automatic recording only begins after stream is available.
+                }
+                if(foreground&&!"live".equals(current)==false&&!liveOpened
+                        &&AppSettings.enabled(this,AppSettings.LIVE_WAIT)){
+                    handler.postDelayed(liveTimer,AppSettings.pollMs(this));
+                }
+            });
+        });
+    }
+    private void handleLive(JSONObject live){
+        String flag=live.optString("liveflag","");
+        String stream=live.optString("url","");
+        String notice=live.optString("livebr","");
+        page.removeAllViews();
+        if("Y".equals(flag)&&stream.startsWith("http")){
+            pageHeading("● 방송 중","현재 시청 가능한 라이브 방송이 있어요");
+            TextView ready=text("지금 방송 중입니다.  ▶",17,WHITE,true);
+            ready.setPadding(dp(17),dp(18),dp(17),dp(18));
+            ready.setBackground(bg(Color.rgb(21,92,111),12));
+            page.addView(ready,verticalSpace(8,10));
+            ready.setOnClickListener(v->openLive(stream,live.optString("finishTime","")));
+            if(AppSettings.enabled(this,AppSettings.LIVE_WAIT)&&foreground&&!liveOpened){
+                liveOpened=true;
+                openLive(stream,live.optString("finishTime",""));
+            }
+        }else{
+            pageHeading("방송 시작 대기 중","방송 가능 시각에는 자동으로 입장할 수 있어요");
+            TextView info=text(notice.isEmpty()?"현재 방송이 열리지 않았습니다.":notice,
+                15,WHITE,false);
+            info.setPadding(dp(14),dp(19),dp(14),dp(19));
+            info.setBackground(bg(PANEL,12));
+            page.addView(info,verticalSpace(9,14));
+            if(AppSettings.enabled(this,AppSettings.LIVE_WAIT)){
+                TextView poll=text("자동 확인 중 · "+(AppSettings.pollMs(this)/1000)+
+                    "초 간격 · 라이브 화면을 열어 두세요",12,ACCENT,false);
+                page.addView(poll,verticalSpace(2,6));
+            }else{
+                Button again=button("방송 다시 확인");
+                page.addView(again,verticalSpace(3,8));
+                again.setOnClickListener(v->fetchLive());
+            }
+        }
+    }
+
+    private void openLive(String url,String time){
+        try{
+            Intent intent=new Intent(this,Class.forName(
+                "yonsei_church.yonsei.tv.view.playback.activity.PlaybackActivity"));
+            intent.putExtra("liveUrl",url);
+            intent.putExtra("liveTime",time);
+            startActivity(intent);
+        }catch(Exception e){Toast.makeText(this,"라이브 재생 오류: "+e.getMessage(),Toast.LENGTH_LONG).show();}
+    }
+    private void openStream(String url){
+        try{
+            Intent intent=new Intent(this,Class.forName(
+                "yonsei_church.yonsei.tv.view.playback.activity.PlaybackActivity"));
+            intent.putExtra("bannerUrl",url);
+            startActivity(intent);
+        }catch(Exception e){Toast.makeText(this,"영상 재생 오류",Toast.LENGTH_LONG).show();}
+    }
+    private void openVideo(JSONObject data,String key){
+        try{
+            Class<?> cl=Class.forName("yonsei_church.yonsei.tv.api.vo.VideoItem");
+            Object obj=cl.newInstance();
+            String[] names={"date","nextseq","nexttitle","nexturl","seq","thumbnail","title","url"};
+            for(String name:names){
+                try{
+                    Field f=cl.getDeclaredField(name);
+                    f.setAccessible(true);
+                    if(f.getType()==String.class)f.set(obj,data.optString(name,""));
+                }catch(NoSuchFieldException ignored){}
+            }
+            Intent intent=new Intent(this,Class.forName(
+                "yonsei_church.yonsei.tv.view.playback.activity.PlaybackActivity"));
+            intent.putExtra("Video",(Serializable)obj);
+            intent.putExtra("play_key",key);
+            startActivity(intent);
+        }catch(Exception e){
+            Toast.makeText(this,"영상을 열 수 없습니다: "+e.getMessage(),Toast.LENGTH_LONG).show();
+        }
+    }
+    private void loadImage(ImageView image,String url){
+        if(url==null||(!url.startsWith("https://")&&!url.startsWith("http://")))return;
+        Bitmap cached=imageCache.get(url);
+        if(cached!=null){image.setImageBitmap(cached);return;}
+        workers.execute(()->{
+            HttpURLConnection conn=null;
+            try{
+                conn=(HttpURLConnection)new URL(url).openConnection();
+                conn.setConnectTimeout(7000);conn.setReadTimeout(7000);
+                if(conn.getResponseCode()!=200)return;
+                InputStream in=conn.getInputStream();
+                ByteArrayOutputStream out=new ByteArrayOutputStream();
+                byte[] buffer=new byte[8192];int n;
+                while((n=in.read(buffer))!=-1){
+                    if(out.size()+n>4*1024*1024)break;
+                    out.write(buffer,0,n);
+                }
+                in.close();
+                byte[] bytes=out.toByteArray();
+                BitmapFactory.Options options=new BitmapFactory.Options();
+                options.inJustDecodeBounds=true;
+                BitmapFactory.decodeByteArray(bytes,0,bytes.length,options);
+                options.inSampleSize=1;
+                while(options.outWidth/options.inSampleSize>650
+                   || options.outHeight/options.inSampleSize>650)options.inSampleSize*=2;
+                options.inJustDecodeBounds=false;
+                final Bitmap bmp=BitmapFactory.decodeByteArray(bytes,0,bytes.length,options);
+                if(bmp==null)return;
+                imageCache.put(url,bmp);
+                handler.post(()->{if(!isFinishing()&&image.getParent()!=null)image.setImageBitmap(bmp);});
+            }catch(Exception ignored){}
+            finally{if(conn!=null)conn.disconnect();}
+        });
+    }
+}
