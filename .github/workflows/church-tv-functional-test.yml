@@ -1,0 +1,92 @@
+name: Church TV Enhanced APK functional test
+on:
+  push:
+    paths: [".github/workflows/church-tv-functional-test.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  test-recorders:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Download enhanced APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          mkdir -p tested
+          gh run download 42778623669 --repo "$GITHUB_REPOSITORY" --name Church-TV-PIP-Background-Recording-APK --dir tested
+          test -s tested/church_tv_mod_pip_background_recording.apk
+      - name: Generate unencrypted H264 AAC HLS test stream
+        shell: bash
+        run: |
+          set -eux
+          mkdir -p hls
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc=size=320x180:rate=15 -f lavfi -i sine=frequency=440:sample_rate=44100 -t 10 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac -b:a 64k -hls_time 2 -hls_list_size 0 -hls_segment_filename 'hls/chunk%03d.ts' hls/live.m3u8
+          cat hls/live.m3u8
+          python3 -m http.server 8765 --bind 0.0.0.0 --directory hls > webserver.log 2>&1 &
+          sleep 1
+          curl -fsS http://127.0.0.1:8765/live.m3u8 | head
+      - name: Android 15 emulator inspect controls and record HLS
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          cores: 2
+          ram-size: 2048M
+          heap-size: 512M
+          disable-animations: true
+          emulator-boot-timeout: 600
+          script: |
+            set -eux
+            adb root
+            adb wait-for-device
+            adb install -r tested/church_tv_mod_pip_background_recording.apk
+            adb shell am start -n 'yonsei_church.yonsei.tv.mod/yonsei_church.yonsei.tv.view.Intro.IntroActivity'
+            sleep 4
+            adb shell am start -n 'yonsei_church.yonsei.tv.mod/yonsei_church.yonsei.tv.view.playback.activity.PlaybackActivity' --es liveUrl 'http://10.0.2.2:8765/live.m3u8'
+            sleep 5
+            adb shell uiautomator dump /sdcard/view.xml
+            adb shell cat /sdcard/view.xml > ui-enhanced.xml
+            grep -oE 'MP4 녹화|음성 녹음|세로/가로|작은창' ui-enhanced.xml
+            adb shell am start-foreground-service -n 'yonsei_church.yonsei.tv.mod/com.church.recordmod.RecordingService' -a 'com.church.recordmod.REC_START' --es record_url 'http://10.0.2.2:8765/live.m3u8' --es record_mode audio
+            adb shell input keyevent 26
+            sleep 14
+            adb shell input keyevent 26
+            adb shell ls -la '/sdcard/Music/연세중앙교회 녹음' || true
+            adb shell find /sdcard/Music -type f -name '*.m4a' > found-m4a.txt || true
+            cat found-m4a.txt
+            adb shell am start-foreground-service -n 'yonsei_church.yonsei.tv.mod/com.church.recordmod.RecordingService' -a 'com.church.recordmod.REC_START' --es record_url 'http://10.0.2.2:8765/live.m3u8' --es record_mode video
+            sleep 14
+            adb shell ls -la '/sdcard/Movies/연세중앙교회 녹화' || true
+            adb shell find /sdcard/Movies -type f -name '*.mp4' > found-mp4.txt || true
+            cat found-mp4.txt
+            adb logcat -d -v threadtime > android-functional-logcat.txt
+            if grep -q 'FATAL EXCEPTION' android-functional-logcat.txt; then echo 'Fatal app crash'; exit 1; fi
+            test -s found-m4a.txt
+            test -s found-mp4.txt
+            m4a_file="$(head -n1 found-m4a.txt | tr -d '\r')"
+            mp4_file="$(head -n1 found-mp4.txt | tr -d '\r')"
+            adb pull "$m4a_file" enhanced-test.m4a
+            adb pull "$mp4_file" enhanced-test.mp4
+            ffprobe -v error -show_entries stream=codec_name,codec_type -of compact enhanced-test.m4a
+            ffprobe -v error -show_entries stream=codec_name,codec_type -of compact enhanced-test.mp4
+            echo 'ALL_TESTS_PASSED'
+      - name: Upload functional test outputs
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Church-TV-Functional-Test-Logs
+          path: |
+            ui-enhanced.xml
+            found-m4a.txt
+            found-mp4.txt
+            enhanced-test.m4a
+            enhanced-test.mp4
+            android-functional-logcat.txt
+          if-no-files-found: ignore
+          retention-days: 7
