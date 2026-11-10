@@ -1,0 +1,44 @@
+name: Church TV Round2 API contract checks
+on:
+  push:
+    paths: [".github/workflows/church-tv-qa2-api.yml"]
+  workflow_dispatch:
+permissions: {contents: read}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Inspect public API category keys and response shapes
+        run: |
+          python3 - <<'PY'
+          import json,urllib.request,urllib.parse
+          base='http://app.yonsei.or.kr/pro/'
+          cases={
+            'menu':'tv_menu.php?mt=',
+            'home':'tv_home.php?mt=&pg=1&list_qty=5',
+            'worship_B139':'tv_list.php?mt=&pg=1&key=B139',
+            'praise_B140':'tv_list.php?mt=&pg=1&key=B140',
+            'replay_B143':'tv_list.php?mt=&pg=1&key=B143',
+            'prayer_P000':'tv_list.php?mt=&pg=1&key=P000',
+            'review':'tv_review.php?mt=&pg=1&list_qty=5',
+            'search_like_app':'tv_list.php?mt=&pg=1&key=&sw='+urllib.parse.quote('사랑')+'&list_qty=20',
+            'live':'liveurl.php?userid='
+          }
+          for name,endpoint in cases.items():
+            try:
+              req=urllib.request.Request(base+endpoint,headers={'User-Agent':'Mozilla/5.0'})
+              with urllib.request.urlopen(req,timeout=18) as r:content=r.read(600000)
+              obj=json.loads(content)
+              print('\n==',name,'==','kind',type(obj).__name__,'items',len(obj) if isinstance(obj,list) else '', 'bytes',len(content))
+              if isinstance(obj,list):
+                for x in obj[:7]:
+                  if isinstance(x,dict):
+                    fields={k:x.get(k) for k in ('category','key','title','date','url','livebr','seq') if k in x}
+                    print(' item',repr(fields))
+                    sub=x.get('items')
+                    if isinstance(sub,list):
+                      for z in sub[:2]:
+                        if isinstance(z,dict):print('  group',repr({k:z.get(k) for k in ('category','key','title') if k in z}), 'videos',len(z.get('videos',[])))
+              if isinstance(obj,dict):print(' object',repr({k:obj.get(k) for k in ('liveflag','livebr','finishTime','url') if k in obj}))
+            except Exception as e:print('ERR',name,type(e).__name__,str(e)[:200])
+          PY
