@@ -180,6 +180,10 @@ public final class MobileHomeActivity extends Activity {
         addTab("live","● 라이브");
         addTab("worship","예배");
         addTab("praise","찬양");
+        addTab("news","뉴스");
+        addTab("culture","문화·행사");
+        addTab("special","기획·특집");
+        addTab("kids","어린이");
         addTab("prayer","기도음악");
         addTab("replay","다시보기");
         addTab("search","검색");
@@ -208,8 +212,12 @@ public final class MobileHomeActivity extends Activity {
         if("home".equals(mode))loadHome();
         else if("worship".equals(mode))loadCategory("예배","B139",false);
         else if("praise".equals(mode))loadCategory("찬양","B140",false);
-        else if("replay".equals(mode))loadCategory("다시보기","B143",false);
-        else if("prayer".equals(mode))loadPrayer();
+        else if("replay".equals(mode))loadReplay();
+        else if("news".equals(mode))loadCategory("뉴스","B141",false);
+        else if("culture".equals(mode))loadCategory("문화·행사","B142",false);
+        else if("special".equals(mode))loadCategory("기획·특집","B143",false);
+        else if("kids".equals(mode))loadCategory("어린이","B144",false);
+        else if("prayer".equals(mode))loadCategory("기도음악","P000",false);
         else if("live".equals(mode))renderLiveWelcome();
         else if("search".equals(mode))renderSearch();
     }
@@ -324,7 +332,8 @@ public final class MobileHomeActivity extends Activity {
                     if(videos.length()==0)continue;
                     sectionHeader(title,()->{
                         String go=key.isEmpty()?keyForTitle(title):key;
-                        loadCategory(title,go,true);
+                        if("R000".equals(go))choose("replay");
+                        else loadCategory(title,go,true);
                     });
                     for(int n=0;n<Math.min(5,videos.length());n++){
                         JSONObject item=videos.optJSONObject(n);
@@ -336,7 +345,7 @@ public final class MobileHomeActivity extends Activity {
 
     private String keyForTitle(String category){
         if(category.contains("찬양"))return "B140";
-        if(category.contains("다시"))return "B143";
+        if(category.contains("다시"))return "R000";
         return "B139";
     }
     private JSONArray flatten(JSONArray groups){
@@ -451,27 +460,26 @@ public final class MobileHomeActivity extends Activity {
             }
         });
     }
-    private void loadPrayer(){
-        async("tv_review.php?mt="+encoded(userId)+"&pg=1&list_qty=30","기도음악",
+    private void loadReplay(){
+        async("tv_review.php?mt="+encoded(userId)+"&pg=1&list_qty=50","다시보기",
           value->{
-              pageHeading("기도음악","기도 중 듣기 좋은 찬양·연주");
+              pageHeading("다시보기","놓친 방송과 예전 프로그램을 다시 볼 수 있어요");
               JSONArray arr=new JSONArray(value);
-              JSONArray videos=new JSONArray();
+              int count=0;
               for(int i=0;i<arr.length();i++){
                   JSONObject group=arr.optJSONObject(i);
-                  if(group!=null){
-                      JSONArray found=flatten(group.optJSONArray("items")==null?
-                          new JSONArray():group.optJSONArray("items"));
-                      for(int j=0;j<found.length();j++)videos.put(found.optJSONObject(j));
+                  if(group==null)continue;
+                  JSONArray videos=flatten(group.optJSONArray("items")==null?
+                      new JSONArray():group.optJSONArray("items"));
+                  for(int j=0;j<videos.length();j++){
+                      JSONObject item=videos.optJSONObject(j);
+                      if(item!=null){addVideo(item,"R000");count++;}
                   }
               }
-              if(videos.length()==0)error("등록된 기도음악이 없어요.",this::loadPrayer);
-              for(int i=0;i<videos.length();i++){
-                  JSONObject item=videos.optJSONObject(i);
-                  if(item!=null)addVideo(item,"P000");
-              }
-          },this::loadPrayer);
+              if(count==0)error("다시보기 영상이 없습니다.",this::loadReplay);
+          },this::loadReplay);
     }
+
     private void renderSearch(){
         pageHeading("영상 검색","설교 제목이나 키워드로 찾아보세요");
         LinearLayout box=row();
@@ -501,14 +509,14 @@ public final class MobileHomeActivity extends Activity {
         field.setOnEditorActionListener((v,action,event)->{search.run();return true;});
     }
     private void searchResults(String q){
-        async("tv_list.php?mt="+encoded(userId)+"&pg=1&key=&sw="+encoded(q)+"&list_qty=50",q,
+        async("tv_list.php?mt="+encoded(userId)+"&pg=1&key=S000&sw="+encoded(q)+"&list_qty=50",q,
           value->{
               pageHeading("'"+q+"' 검색 결과","검색 결과에서 영상을 선택하세요");
               JSONArray items=new JSONArray(value);
               if(items.length()==0)error("검색 결과가 없습니다.",this::renderSearch);
               for(int i=0;i<items.length();i++){
                   JSONObject video=items.optJSONObject(i);
-                  if(video!=null)addVideo(video,"B139");
+                  if(video!=null)addVideo(video,"S000");
               }
               Button again=button("다른 검색어로 검색");
               page.addView(again,verticalSpace(15,6));
