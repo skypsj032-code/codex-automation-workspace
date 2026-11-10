@@ -246,6 +246,26 @@ public final class RecordedMediaActivity extends Activity {
         if(video!=null)try{video.stopPlayback();}catch(Exception ignored){}
         if(audio!=null){try{audio.reset();audio.release();}catch(Exception ignored){}audio=null;}
     }
+    @Override public void onBackPressed(){
+        // Back is a navigation action, not an implicit "stop playback".
+        // Keep a completed recording visible while browsing the app.
+        if(!audioFile && Build.VERSION.SDK_INT>=26 && !pip){
+            try{
+                boolean entered=enterPictureInPictureMode(
+                    new PictureInPictureParams.Builder()
+                        .setAspectRatio(new Rational(16,9)).build());
+                if(entered){
+                    Intent home=new Intent(this,MobileHomeActivity.class);
+                    home.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT|
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                    startActivity(home);
+                    return;
+                }
+            }catch(Exception ignored){}
+        }
+        super.onBackPressed();
+    }
+
     @Override public void onResume(){
         super.onResume();
         if(Build.VERSION.SDK_INT>=31&&!audioFile){
