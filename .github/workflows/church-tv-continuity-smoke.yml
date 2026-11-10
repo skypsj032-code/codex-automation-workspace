@@ -1,0 +1,74 @@
+name: Church TV QA3 Continuity & PiP Smoke
+on:
+  push:
+    paths: [".github/workflows/church-tv-continuity-smoke.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    steps:
+      - name: Retrieve signed continuous playback build
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p testapk
+          for i in 1 2 3 4 5 6 7 8; do
+            if gh run download 42801709153 --repo "$GITHUB_REPOSITORY" --name Church-TV-PIP-Background-Recording-APK --dir testapk; then break; fi
+            sleep 10
+          done
+          test -s testapk/church_tv_mod_pip_background_recording.apk
+      - name: Android 15 test app-to-app PiP and uninterrupted MediaSession
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          cores: 2
+          ram-size: 2048M
+          heap-size: 512M
+          disable-animations: true
+          emulator-boot-timeout: 900
+          script: |
+            set -e
+            adb root || true
+            adb wait-for-device
+            adb install -r testapk/church_tv_mod_pip_background_recording.apk
+            adb shell pm grant yonsei_church.yonsei.tv.mod android.permission.POST_NOTIFICATIONS || true
+            adb logcat -c
+            adb shell am start -n 'yonsei_church.yonsei.tv.mod/com.church.recordmod.MobilePlayerActivity' --es bannerUrl 'https://ybsvod.vcast.im/vod/se20261025-sun5.mp4/index.m3u8'
+            sleep 15
+            adb exec-out screencap -p > qa3-playing.png
+            adb shell input keyevent 4
+            sleep 5
+            adb shell dumpsys activity activities > qa3-activity-pip.txt
+            adb exec-out screencap -p > qa3-mini-home.png
+            adb shell am start -a android.settings.SETTINGS
+            sleep 4
+            adb exec-out screencap -p > qa3-mini-another-app.png
+            adb shell dumpsys activity services > qa3-service.txt
+            adb logcat -d -v brief > qa3-session.txt
+            grep -E 'ChurchSession.*(SESSION_|USER_)' qa3-session.txt | tail -25 || true
+            grep -E 'PlaybackSessionService' qa3-service.txt
+            python3 -c "from pathlib import Path; t=Path('qa3-session.txt').read_text(errors='replace'); starts=t.count('SESSION_START one foreground media player'); pauses=t.count('USER_PAUSE pressed'); print('REUSE_CONTINUITY',starts,pauses); assert starts==1 and pauses==0"
+            adb shell am start -n 'yonsei_church.yonsei.tv.mod/com.church.recordmod.MobilePlayerActivity' --es bannerUrl 'https://ybsvod.vcast.im/vod/se20261025-sun5.mp4/index.m3u8'
+            sleep 4
+            adb logcat -d -v brief > qa3-session-reopen.txt
+            python3 -c "from pathlib import Path; t=Path('qa3-session-reopen.txt').read_text(errors='replace'); print('REOPEN_SESSION_START_COUNT',t.count('SESSION_START one foreground media player')); assert t.count('SESSION_START one foreground media player')==1"
+            echo 'QA3_UNINTERRUPTED_MEDIA_SESSION_PASS'
+      - name: Upload screenshots and playback state
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Church-TV-QA3-PiP-Continuity-Screens
+          path: |
+            qa3-*.png
+            qa3-*.txt
+          if-no-files-found: ignore
+          retention-days: 7
