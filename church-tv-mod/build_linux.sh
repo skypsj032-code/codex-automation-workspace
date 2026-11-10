@@ -14,6 +14,11 @@ echo "$EXPECTED_APK  $APP" | sha256sum -c -
 echo "$EXPECTED_APKTOOL  $APKTOOL" | sha256sum -c -
 java -jar "$APKTOOL" d -f -o "$DECODE" "$APP"
 python3 "$ROOT/patch.py" "$DECODE"
+if [[ -x "$BASE/iconenv/bin/python" ]]; then
+  "$BASE/iconenv/bin/python" "$ROOT/render_icons.py" "$DECODE"
+else
+  python3 "$ROOT/render_icons.py" "$DECODE"
+fi
 SDK="$ANDROID_HOME"
 if [[ ! -d "$SDK/build-tools" ]]; then echo "SDK missing at $SDK" >&2;exit 1;fi
 BUILD_TOOLS="$(find "$SDK/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
