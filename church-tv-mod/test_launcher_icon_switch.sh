@@ -5,17 +5,29 @@ APK='testapk/church_tv_mod_pip_background_recording.apk'
 adb root || true
 adb wait-for-device
 adb install -r "$APK"
-# Launch mobile home directly: original splash starts asynchronously and
-# would otherwise cover Settings during the screenshot capture.
-adb shell am start -n "$PKG/com.church.recordmod.MobileHomeActivity"
-sleep 3
-for attempt in 1 2 3 4; do
-  adb shell am start -n "$PKG/com.church.recordmod.SettingsActivity"
-  sleep 4
-  adb shell dumpsys activity activities | grep -E 'topResumedActivity|ResumedActivity' | tail -4 || true
-  adb shell uiautomator dump /sdcard/icon-settings.xml >/dev/null || true
-  adb exec-out cat /sdcard/icon-settings.xml > icon-settings.xml || true
-  if grep -q '녹화 표시' icon-settings.xml; then break; fi
+# Start the settings component directly and inspect the screen before any
+# assertions so a test failure cannot hide the actual Android UI state.
+adb shell am force-stop "$PKG" || true
+adb shell am start -n "$PKG/com.church.recordmod.SettingsActivity"
+sleep 8
+adb shell dumpsys activity activities | grep -E 'topResumedActivity|ResumedActivity' | tail -4 || true
+adb shell uiautomator dump /sdcard/icon-settings.xml >/dev/null || true
+adb exec-out cat /sdcard/icon-settings.xml > icon-settings.xml || true
+adb exec-out screencap -p > icon-settings.png
+adb logcat -d -v threadtime > icon-initial-logcat.txt
+python3 - <<'PY'
+from pathlib import Path
+from xml.etree import ElementTree as ET
+p=Path('icon-settings.xml')
+print('INITIAL_ICON_UI_XML_BYTES',p.stat().st_size)
+try:
+ root=ET.parse(p).getroot()
+ texts=[v.attrib.get('text','') for v in root.iter('node')]
+ print('INITIAL_ICON_UI_TEXTS',texts[:60])
+except Exception as ex:
+ print('ICON_UI_XML_ERROR',repr(ex))
+PY
+grep -q '녹화 표시' icon-settings.xml; then break; fi
   echo "Settings was not ready; trying again" >&2
 done
 adb exec-out screencap -p > icon-settings.png
