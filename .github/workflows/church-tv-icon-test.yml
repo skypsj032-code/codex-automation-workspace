@@ -36,6 +36,8 @@ jobs:
               assert all(len(z.read(n))>3000 for n in icons)
           print('PNG_ICONS_IN_SIGNED_APK_PASS')
           PY
+      - name: Check icon test script syntax
+        run: bash -n church-tv-mod/test_launcher_icon_switch.sh
       - name: Enable KVM
         run: sudo chmod 666 /dev/kvm || true
       - name: Test launcher icon choice and persistence on Android 15
