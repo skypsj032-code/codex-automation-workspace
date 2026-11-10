@@ -165,7 +165,8 @@ public class SettingsActivity extends Activity {
             LinearLayout.LayoutParams width=new LinearLayout.LayoutParams(0,dp(145),1);
             width.leftMargin=dp(4);width.rightMargin=dp(4);
             pair.addView(card,width);
-            card.setOnClickListener(v->{
+            View.OnClickListener switcher=v->{
+                android.util.Log.i("ChurchIcon","ICON_UI_CLICK "+id);
                 if(LauncherIconManager.choose(this,id)){
                     Toast.makeText(this,"홈 화면 앱 아이콘을 변경했어요",Toast.LENGTH_SHORT).show();
                     showMenu();
@@ -173,7 +174,10 @@ public class SettingsActivity extends Activity {
                     Toast.makeText(this,"아이콘 변경이 실패했어요. 홈 화면 설정을 확인해 주세요.",
                         Toast.LENGTH_LONG).show();
                 }
-            });
+            };
+            card.setOnClickListener(switcher);
+            preview.setOnClickListener(switcher);
+            label.setOnClickListener(switcher);
         }
         root.addView(pair,full());
     }
