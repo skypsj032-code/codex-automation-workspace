@@ -381,6 +381,8 @@ public final class PlaybackSessionService extends Service {
                           "영상 재생 유지 중 · 눌러 작은창 복귀")
          .setOngoing(!manuallyPaused)
          .setOnlyAlertOnce(true)
+         .setGroup("church_active_media_playback")
+         .setCategory(Notification.CATEGORY_TRANSPORT)
          .setContentIntent(playerIntent());
         if(mediaSession!=null){
             mediaSession.setSessionActivity(playerIntent());
