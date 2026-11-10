@@ -1,0 +1,63 @@
+name: Android Emulator Smoke Test - Church TV Mod
+on:
+  push:
+    paths: [".github/workflows/church-tv-smoke-test.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  emulator-smoke-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Download built signed APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p smoke-apk
+          gh run download 42772480413 \
+            --repo "$GITHUB_REPOSITORY" \
+            --name Church-TV-PIP-Background-Recording-APK \
+            --dir smoke-apk
+          test -s smoke-apk/church_tv_mod_pip_background_recording.apk
+      - name: Enable emulator KVM access
+        run: |
+          sudo chmod 666 /dev/kvm || true
+      - name: Android 15 emulator install and start
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          cores: 2
+          ram-size: 2048M
+          heap-size: 512M
+          disable-animations: true
+          emulator-boot-timeout: 600
+          script: |
+            set -e
+            adb install -r smoke-apk/church_tv_mod_pip_background_recording.apk
+            adb shell am start -n 'yonsei_church.yonsei.tv.mod/yonsei_church.yonsei.tv.view.Intro.IntroActivity'
+            sleep 15
+            adb logcat -d -v threadtime > smoke-logcat.txt
+            if grep -A 32 -E 'FATAL EXCEPTION|AndroidRuntime.*Process: yonsei_church\.yonsei\.tv\.mod' smoke-logcat.txt > crashes.txt; then
+              echo 'FATAL ERROR FOUND:'
+              cat crashes.txt
+              exit 1
+            fi
+            echo 'No FATAL EXCEPTION found'
+            adb shell dumpsys package yonsei_church.yonsei.tv.mod | grep -E 'versionCode|versionName' | head -n 5
+            echo 'Install and launch smoke test passed'
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Church-TV-Emulator-Smoke-Logs
+          path: |
+            smoke-logcat.txt
+            crashes.txt
+          if-no-files-found: ignore
+          retention-days: 7
