@@ -48,6 +48,7 @@ public final class MobilePlayerActivity extends Activity {
     private TextView status;
     private TextView playbackTitle;
     private Button recordVideo;
+    private Button audioOnlyButton;
     private Button recordAudio;
     private String uri="";
     private String title="연세중앙교회 영상";
@@ -225,6 +226,7 @@ public final class MobilePlayerActivity extends Activity {
         LinearLayout other=row();
         additionalActions=other;
         Button background=button("♫ 음성만 듣기");
+        audioOnlyButton=background;
         background.setOnClickListener(v->toggleAudio());
         addSpacedButton(other,background);
         Button rotate=button("↕ 화면 회전");
@@ -327,6 +329,7 @@ public final class MobilePlayerActivity extends Activity {
     private void toggleAudio(){
         if(audioOnly){
             audioOnly=false;stopBackgroundAudio();
+            if(audioOnlyButton!=null)audioOnlyButton.setText("♫ 음성만 듣기");
             video.seekTo(pausedPosition);video.start();
             status.setText("영상 재생 중");return;
         }
@@ -334,6 +337,7 @@ public final class MobilePlayerActivity extends Activity {
             toast("설정에서 화면 꺼짐 음성 재생이 꺼져 있습니다");return;
         }
         audioOnly=true;
+        if(audioOnlyButton!=null)audioOnlyButton.setText("■ 음성만 종료");
         pausedPosition=video.getCurrentPosition();
         video.pause();
         startBackgroundAudio(pausedPosition);
@@ -404,6 +408,12 @@ public final class MobilePlayerActivity extends Activity {
         openingSettings=false;
         pipTransition=false;
         AppSettings.applyOrientation(this);
+        if(recordVideo!=null)recordVideo.setText(
+            RecordingService.activeNow&&!RecordingService.recordingAudioNow?
+            "■ 영상 종료":"● 영상 녹화");
+        if(recordAudio!=null)recordAudio.setText(
+            RecordingService.activeNow&&RecordingService.recordingAudioNow?
+            "■ 음성 종료":"♪ 음성 녹음");
         if(Build.VERSION.SDK_INT>=31){
             try{setPictureInPictureParams(new PictureInPictureParams.Builder()
                 .setAspectRatio(new Rational(16,9))
@@ -420,7 +430,7 @@ public final class MobilePlayerActivity extends Activity {
         appPaused=true;
         if(!pipTransition && !inPip && !(Build.VERSION.SDK_INT>=26&&isInPictureInPictureMode())){
             if(!audioOnly && AppSettings.enabled(this,AppSettings.BACKGROUND_AUDIO)
-                    &&!openingSettings && video!=null && video.isPlaying()){
+                    && video!=null && video.isPlaying()){
                 pausedPosition=video.getCurrentPosition();
                 video.pause();
                 try{startBackgroundAudio(pausedPosition);}catch(Exception ignored){}
