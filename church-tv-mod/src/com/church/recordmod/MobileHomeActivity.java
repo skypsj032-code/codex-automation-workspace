@@ -590,10 +590,15 @@ public final class MobileHomeActivity extends Activity {
         }
     }
 
+    private String playbackActivityName(){
+        if("tv".equals(AppSettings.get(this,AppSettings.PLAYBACK_ENGINE,"mobile")))
+            return "yonsei_church.yonsei.tv.view.playback.activity.PlaybackActivity";
+        return "com.church.recordmod.MobilePlayerActivity";
+    }
+
     private void openLive(String url,String time){
         try{
-            Intent intent=new Intent(this,Class.forName(
-                "yonsei_church.yonsei.tv.view.playback.activity.PlaybackActivity"));
+            Intent intent=new Intent(this,Class.forName(playbackActivityName()));
             intent.putExtra("liveUrl",url);
             intent.putExtra("liveTime",time);
             startActivity(intent);
@@ -601,8 +606,7 @@ public final class MobileHomeActivity extends Activity {
     }
     private void openStream(String url){
         try{
-            Intent intent=new Intent(this,Class.forName(
-                "yonsei_church.yonsei.tv.view.playback.activity.PlaybackActivity"));
+            Intent intent=new Intent(this,Class.forName(playbackActivityName()));
             intent.putExtra("bannerUrl",url);
             startActivity(intent);
         }catch(Exception e){Toast.makeText(this,"영상 재생 오류",Toast.LENGTH_LONG).show();}
@@ -619,8 +623,7 @@ public final class MobileHomeActivity extends Activity {
                     if(f.getType()==String.class)f.set(obj,data.optString(name,""));
                 }catch(NoSuchFieldException ignored){}
             }
-            Intent intent=new Intent(this,Class.forName(
-                "yonsei_church.yonsei.tv.view.playback.activity.PlaybackActivity"));
+            Intent intent=new Intent(this,Class.forName(playbackActivityName()));
             intent.putExtra("Video",(Serializable)obj);
             intent.putExtra("play_key",key);
             startActivity(intent);
