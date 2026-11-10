@@ -193,7 +193,11 @@ public final class MobileHomeActivity extends Activity {
         boolean on=code.equals(current) || ("category".equals(current)&&
                 (("B139".equals(currentKey)&&"worship".equals(code))||
                 ("B140".equals(currentKey)&&"praise".equals(code))||
-                ("B143".equals(currentKey)&&"replay".equals(code))));
+                ("B141".equals(currentKey)&&"news".equals(code))||
+                ("B142".equals(currentKey)&&"culture".equals(code))||
+                ("B143".equals(currentKey)&&"special".equals(code))||
+                ("B144".equals(currentKey)&&"kids".equals(code))||
+                ("P000".equals(currentKey)&&"prayer".equals(code))));
         if(on)b.setBackground(bg(Color.rgb(24,93,124),12));
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,dp(43));
         p.leftMargin=dp(4);p.rightMargin=dp(4);
