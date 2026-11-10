@@ -1,0 +1,51 @@
+name: Church TV QA4 PiP task isolation and uninterrupted playback
+on:
+  push:
+    paths: [".github/workflows/church-tv-qa4-pip-task.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  task-isolation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch current signed 10780 APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p player-apk
+          for n in $(seq 1 15); do
+            if gh run download 42880584622 --repo "$GITHUB_REPOSITORY" --name Church-TV-PIP-Background-Recording-APK --dir player-apk; then break; fi
+            sleep 8
+          done
+          test -s player-apk/church_tv_mod_pip_background_recording.apk
+      - name: Enable KVM for reliable emulator
+        run: sudo chmod 666 /dev/kvm || true
+      - name: Check active player task stays pinned on home, settings and other apps
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          cores: 2
+          ram-size: 2048M
+          heap-size: 512M
+          emulator-boot-timeout: 900
+          disable-animations: true
+          script: bash church-tv-mod/qa4_player_task_test.sh
+      - name: Upload task diagrams, logs and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Church-TV-QA4-PiP-Task-Result
+          path: |
+            qa4-*.txt
+            qa4-*.png
+            qa4-*.xml
+          if-no-files-found: ignore
+          retention-days: 7
