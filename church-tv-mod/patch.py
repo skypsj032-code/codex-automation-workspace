@@ -77,6 +77,18 @@ s,count=re.subn(r'android:versionCode="\d+"','android:versionCode="10701"',s,cou
 if count!=1: print('Version code is stored in apktool.yml instead of manifest')
 s,count=re.subn(r'(<application\b[^>]*?)android:label="[^"]+"',r'\1android:label="연세중앙교회 녹화판"',s,count=1,flags=re.S)
 if count!=1: raise SystemExit('application label not found')
+# The launcher activity has its own app label, overriding <application>.
+# Change this too so users can distinguish the modified app from the original.
+intro_tag = r'<activity\\b[^>]*android:name="yonsei_church.yonsei.tv.view.Intro.IntroActivity"[^>]*>'
+def replace_intro_label(m):
+    tag = m.group()
+    updated, n = re.subn(r'android:label="[^"]+"',
+                         'android:label="연세중앙교회 녹화판"', tag, count=1)
+    if n != 1: raise SystemExit('Intro launcher label not found')
+    return updated
+s, changed = re.subn(intro_tag, replace_intro_label, s, count=1)
+if changed != 1: raise SystemExit('Intro launcher activity not found')
+
 permissions=['WAKE_LOCK','FOREGROUND_SERVICE','FOREGROUND_SERVICE_MEDIA_PLAYBACK','FOREGROUND_SERVICE_DATA_SYNC','POST_NOTIFICATIONS']
 addition='\n'.join('    <uses-permission android:name="android.permission.'+p+'" />' for p in permissions)
 if s.count('<application')!=1: raise SystemExit('application tag unexpected')
