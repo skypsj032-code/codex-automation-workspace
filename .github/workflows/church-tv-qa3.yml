@@ -1,0 +1,68 @@
+name: Church TV QA3 Uninterrupted Playback and Recording Notification
+on:
+  push:
+    paths: [".github/workflows/church-tv-qa3.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch newly signed QA3 Android APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p mobile-apk
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            if gh run download 42801022720 --repo "$GITHUB_REPOSITORY" --name Church-TV-PIP-Background-Recording-APK --dir mobile-apk; then break; fi
+            echo "APK build artifact not ready. Retrying."
+            sleep 8
+          done
+          test -s mobile-apk/church_tv_mod_pip_background_recording.apk
+      - name: Prepare unencrypted 28-second H264/AAC HLS test data
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg > /dev/null
+          mkdir -p hls
+          ffmpeg -hide_banner -loglevel error -y \
+            -f lavfi -i testsrc2=size=320x180:rate=20 \
+            -f lavfi -i sine=frequency=465:sample_rate=44100 \
+            -t 28 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 40 \
+            -c:a aac -b:a 80k -ar 44100 \
+            -hls_time 2 -hls_list_size 0 -hls_flags omit_endlist \
+            -hls_segment_filename 'hls/chunk%03d.ts' hls/live.m3u8
+          test -s hls/live.m3u8
+          ls -l hls | tail -10
+      - name: Android 15 PiP, continuity and recorder notification E2E
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: default
+          profile: pixel_6
+          cores: 2
+          ram-size: 2048M
+          heap-size: 512M
+          disable-animations: true
+          emulator-boot-timeout: 900
+          script: bash church-tv-mod/qa3_playback_record_test.sh
+      - name: Upload report, screenshots, recording and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Church-TV-QA3-Uninterrupted-Playback-Results
+          path: |
+            qa3-*.txt
+            qa3-*.xml
+            qa3-*.png
+            qa3-*.json
+            qa3-*.bin
+            qa3-http.log
+          if-no-files-found: ignore
+          retention-days: 7
