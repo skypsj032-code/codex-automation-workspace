@@ -5,10 +5,13 @@ APK='testapk/church_tv_mod_pip_background_recording.apk'
 adb root || true
 adb wait-for-device
 adb install -r "$APK"
-adb shell am start -n "$PKG/yonsei_church.yonsei.tv.view.Intro.IntroActivity"
-sleep 6
-adb shell am start -n "$PKG/com.church.recordmod.SettingsActivity"
+# Launch mobile home directly: original splash starts asynchronously and
+# would otherwise cover Settings during the screenshot capture.
+adb shell am start -n "$PKG/com.church.recordmod.MobileHomeActivity"
 sleep 3
+adb shell am start -n "$PKG/com.church.recordmod.SettingsActivity"
+sleep 5
+adb shell dumpsys activity activities | grep -E 'topResumedActivity=.*SettingsActivity'
 adb shell uiautomator dump /sdcard/icon-settings.xml >/dev/null
 adb exec-out cat /sdcard/icon-settings.xml > icon-settings.xml
 adb exec-out screencap -p > icon-settings.png
