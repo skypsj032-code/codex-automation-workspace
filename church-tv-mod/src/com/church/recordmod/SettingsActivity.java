@@ -51,6 +51,10 @@ public class SettingsActivity extends Activity {
         root.addView(desc,full());
 
         section("화면 · 재생");
+        selection("영상 재생 방식","playback_engine",
+                new String[]{"휴대폰 전용 플레이어 (권장)","기존 TV용 플레이어"},
+                new String[]{"mobile","tv"},
+                "기존 TV용은 세로 화면에서 조작이 불편할 수 있습니다.");
         selection("기본 화면 방향","orientation",new String[]{"세로 화면 (기본)","가로 화면","자동 회전"},new String[]{"portrait","landscape","auto"},
                 "앱 실행과 영상 재생 화면에 적용됩니다.");
         toggle("홈 버튼 누르면 PIP","pip_home",true,
