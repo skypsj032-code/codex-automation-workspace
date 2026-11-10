@@ -23,6 +23,8 @@ jobs:
             sleep 10
           done
           test -s testapk/church_tv_mod_pip_background_recording.apk
+      - name: Enable hardware virtualization for emulator
+        run: sudo chmod 666 /dev/kvm || true
       - name: Android 15 test app-to-app PiP and uninterrupted MediaSession
         uses: reactivecircus/android-emulator-runner@v2
         with:
