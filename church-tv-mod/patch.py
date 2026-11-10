@@ -166,6 +166,20 @@ def replace_intro_label(m):
 s, changed = re.subn(intro_tag, replace_intro_label, s, count=1)
 if changed != 1: raise SystemExit('Intro launcher activity not found')
 
+# Move the real MAIN/LAUNCHER entry from the original TV launcher activity
+# into two explicit icon aliases. Exactly one alias is enabled at any time.
+# Without this step, some launchers show a duplicate original icon.
+intro_section=re.search(
+    r'(?s)(<activity\b[^>]*android:name="yonsei_church\.yonsei\.tv\.view\.Intro\.IntroActivity"[^>]*>)(.*?)(</activity>)',s)
+if not intro_section:raise SystemExit('Cannot locate IntroActivity XML body')
+body=intro_section.group(2)
+main_filter=re.search(
+    r'(?s)<intent-filter\b[^>]*>.*?android\.intent\.action\.MAIN.*?android\.intent\.category\.LAUNCHER.*?</intent-filter>',body)
+if not main_filter:raise SystemExit('Expected single original LAUNCHER intent filter')
+body=body[:main_filter.start()]+body[main_filter.end():]
+s=s[:intro_section.start()]+intro_section.group(1)+body+intro_section.group(3)+s[intro_section.end():]
+
+
 permissions=['ACCESS_NETWORK_STATE','WAKE_LOCK','FOREGROUND_SERVICE','FOREGROUND_SERVICE_MEDIA_PLAYBACK','FOREGROUND_SERVICE_DATA_SYNC','POST_NOTIFICATIONS']
 addition='\n'.join('    <uses-permission android:name="android.permission.'+p+'" />' for p in permissions)
 if s.count('<application')!=1: raise SystemExit('application tag unexpected')
@@ -213,6 +227,32 @@ services+='''
                   android:theme="@android:style/Theme.Material.NoActionBar"
                   android:label="설정" />
 '''
+
+services+='''
+        <activity-alias android:name="com.church.recordmod.IconRecord"
+            android:targetActivity="yonsei_church.yonsei.tv.view.Intro.IntroActivity"
+            android:enabled="true" android:exported="true"
+            android:icon="@drawable/church_launcher_record"
+            android:label="연세중앙교회 녹화판">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name="com.church.recordmod.IconOriginal"
+            android:targetActivity="yonsei_church.yonsei.tv.view.Intro.IntroActivity"
+            android:enabled="false" android:exported="true"
+            android:icon="@drawable/church_launcher_original"
+            android:label="연세중앙교회 녹화판">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+'''
+
 if s.count('</application>')!=1: raise SystemExit('application closing tag unexpected')
 s=s.replace('</application>',services+'    </application>',1)
 import xml.etree.ElementTree as ET
@@ -222,9 +262,9 @@ manifest.write_text(s,encoding='utf8')
 # Bump version metadata saved in apktool.yml.
 meta=root/'apktool.yml'
 y=meta.read_text(encoding='utf8')
-y,n=re.subn(r'(?m)^(\s*versionCode:\s*)[^\n]+$',lambda m:m.group(1)+"10780",y,count=1)
+y,n=re.subn(r'(?m)^(\s*versionCode:\s*)[^\n]+$',lambda m:m.group(1)+"10790",y,count=1)
 if n!=1:raise SystemExit('apktool.yml versionCode not found')
-y,n=re.subn(r'(?m)^(\s*versionName:\s*)[^\n]+$',lambda m:m.group(1)+"1.0.7-PIP-TASK-FIX",y,count=1)
+y,n=re.subn(r'(?m)^(\s*versionName:\s*)[^\n]+$',lambda m:m.group(1)+"1.0.7-ICON-CHOICE",y,count=1)
 if n!=1:raise SystemExit('apktool.yml versionName not found')
 meta.write_text(y,encoding='utf8')
 
