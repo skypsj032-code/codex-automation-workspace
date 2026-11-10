@@ -24,5 +24,11 @@ jobs:
           sed -n '/^\.method.* onCreate(Landroid\/os\/Bundle;)V/,/^\.end method/p' work/decoded/smali/yonsei_church/yonsei/tv/view/playback/activity/PlaybackActivity.smali | head -220
           echo '== Player Activity fragment launcher grep =='
           grep -R -n -E 'PlaybackActivity' work/decoded/smali/yonsei_church/yonsei/tv/view | head -70 || true
+          echo '== Player Fragment fields, getters, stream intents =='
+          grep -n -E '^\.field|->get.*Url|->getSerializableExtra|->getStringExtra|mTransportControlGlue|->setDataSource|mMediaSourceUri' work/decoded/smali/yonsei_church/yonsei/tv/view/playback/fragment/PlaybackVideoFragment.smali | head -110 || true
+          echo '== Video domain object names =='
+          find work/decoded/smali -iname '*video*.smali' | head -70
+          echo '== Model getUrl methods =='
+          grep -R -n ' getUrl()Ljava/lang/String;' work/decoded/smali/yonsei_church | head -50 || true
           echo '== Main activities =='
           find work/decoded/smali/yonsei_church/yonsei/tv/view -name '*Activity.smali' -print | head -80
