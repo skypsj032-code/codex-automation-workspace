@@ -408,6 +408,7 @@ public final class MobilePlayerActivity extends Activity {
         pipTransition=false;
         if(nativeController!=null)nativeController.hide();
         if(scroller!=null)scroller.setVisibility(pip?View.GONE:View.VISIBLE);
+        syncOptionalControls();
         if(video!=null){
             if(pip) {
                 FrameLayout.LayoutParams full=new FrameLayout.LayoutParams(-1,-1);
@@ -419,12 +420,27 @@ public final class MobilePlayerActivity extends Activity {
             }
         }
     }
+    /** The SHOW_CONTROLS setting must affect the actual mobile player. */
+    private void syncOptionalControls(){
+        boolean show=AppSettings.enabled(this,AppSettings.SHOW_CONTROLS)&&!inPip;
+        int display=show?View.VISIBLE:View.GONE;
+        if(playbackActions!=null)playbackActions.setVisibility(display);
+        if(recorderActions!=null)recorderActions.setVisibility(display);
+        if(additionalActions!=null)additionalActions.setVisibility(display);
+        if(originalFallback!=null)originalFallback.setVisibility(display);
+        // The video itself and the settings button remain reachable.
+        if(audioOnlyButton!=null && show){
+            audioOnlyButton.setEnabled(AppSettings.enabled(this,AppSettings.BACKGROUND_AUDIO));
+        }
+    }
+
     @Override public void onResume(){
         super.onResume();
         appPaused=false;
         openingSettings=false;
         pipTransition=false;
         AppSettings.applyOrientation(this);
+        syncOptionalControls();
         if(recordVideo!=null)recordVideo.setText(
             RecordingService.activeNow&&!RecordingService.recordingAudioNow?
             "■ 영상 종료":"● 영상 녹화");
