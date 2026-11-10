@@ -82,8 +82,8 @@ addition='\n'.join('    <uses-permission android:name="android.permission.'+p+'"
 if s.count('<application')!=1: raise SystemExit('application tag unexpected')
 s=s.replace('<application',addition+'\n    <application',1)
 actname='yonsei_church.yonsei.tv.view.playback.activity.PlaybackActivity'
-pattern=r'(<activity\b[^>]*android:name="'+re.escape(actname)+r'"[^>]*)(>)'
-s,count=re.subn(pattern,r'\1 android:supportsPictureInPicture="true" android:resizeableActivity="true" android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"\2',s,count=1)
+pattern=r'(<activity\b[^>]*android:name="'+re.escape(actname)+r'"[^>]*?)(\s*/?>)'
+s,count=re.subn(pattern,lambda m: m.group(1)+' android:supportsPictureInPicture="true" android:resizeableActivity="true" android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"'+m.group(2),s,count=1)
 if count!=1: raise SystemExit('PlaybackActivity manifest entry not found')
 services='''
         <service android:name="com.church.recordmod.RecordingService"
@@ -93,5 +93,7 @@ services='''
 '''
 if s.count('</application>')!=1: raise SystemExit('application closing tag unexpected')
 s=s.replace('</application>',services+'    </application>',1)
+import xml.etree.ElementTree as ET
+ET.fromstring(s)
 manifest.write_text(s,encoding='utf8')
 print('Patched original Activity, Fragment and Manifest')
