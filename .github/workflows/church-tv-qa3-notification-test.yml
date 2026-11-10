@@ -18,7 +18,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p qa3-apk
-          gh run download 42802347204 --repo "$GITHUB_REPOSITORY" --name Church-TV-PIP-Background-Recording-APK --dir qa3-apk
+          gh run download 42880584622 --repo "$GITHUB_REPOSITORY" --name Church-TV-PIP-Background-Recording-APK --dir qa3-apk
           test -s qa3-apk/church_tv_mod_pip_background_recording.apk
       - name: Verify public unencrypted test video playlist is reachable
         run: |
@@ -39,7 +39,22 @@ jobs:
           heap-size: 512M
           disable-animations: true
           emulator-boot-timeout: 900
-          script: bash church-tv-mod/qa3_recording_direct_test.sh
+          script: |
+            bash church-tv-mod/qa3_recording_direct_test.sh
+            python3 - <<'PY'
+            from pathlib import Path
+            import re
+            result=Path('qa3-result-activity.txt')
+            notification=Path('qa3-notif-final.txt')
+            screenshot=Path('qa3-recorded-open.png')
+            assert result.exists(), 'No activity state after notification tap'
+            text=result.read_text(errors='replace')
+            assert re.search(r'topResumedActivity=.*RecordedMediaActivity',text), 'Recording notification did not open saved video'
+            assert notification.exists() and '녹화 저장 완료' in notification.read_text(errors='replace'), 'Saved-file completion notification missing'
+            assert screenshot.exists() and screenshot.stat().st_size>25000, 'Recorded playback screen was not captured'
+            print('QA4_FINISHED_NOTIFICATION_OPENS_RECORDED_VIDEO_PASS',screenshot.stat().st_size)
+            PY
+
       - name: Upload diagnostics
         if: always()
         uses: actions/upload-artifact@v4
