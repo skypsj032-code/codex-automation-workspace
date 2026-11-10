@@ -23,6 +23,7 @@ public final class NativeHooks {
     private static boolean autoAudioStarted;
     private static boolean manualAudio;
     private static String lastUrl;
+    private static View controlOverlay;
 
     private NativeHooks() {}
 
@@ -43,6 +44,7 @@ public final class NativeHooks {
         params.rightMargin=dp(activity,6);
         root.addView(controls,params);
         controls.setElevation(dp(activity,25));
+        controlOverlay=controls;
         LinearLayout first=new LinearLayout(activity);
         first.setOrientation(LinearLayout.HORIZONTAL);
         controls.addView(first);
@@ -190,7 +192,11 @@ public final class NativeHooks {
     }
 
     public static void onAppPause(Activity a) {
-        if(pipRequested || (Build.VERSION.SDK_INT>=26 && a.isInPictureInPictureMode()) || manualAudio) return;
+        if(pipRequested || (Build.VERSION.SDK_INT>=26 && a.isInPictureInPictureMode())) {
+            if(controlOverlay!=null)controlOverlay.setVisibility(View.GONE);
+            return;
+        }
+        if(manualAudio)return;
         String url=resolveCurrentUrl(a);
         if(url!=null) {
             autoAudioStarted=true;
@@ -201,6 +207,17 @@ public final class NativeHooks {
     }
     public static void onAppResume(Activity a) {
         pipRequested=false;
+        if(controlOverlay!=null)controlOverlay.setVisibility(View.VISIBLE);
+        // Android 12+ uses automatic PIP when Home/gesture navigation is used.
+        if(Build.VERSION.SDK_INT>=31 && !manualAudio){
+            try{
+                boolean portrait=a.getResources().getConfiguration().orientation==
+                    android.content.res.Configuration.ORIENTATION_PORTRAIT;
+                a.setPictureInPictureParams(new PictureInPictureParams.Builder()
+                    .setAspectRatio(portrait?new Rational(9,16):new Rational(16,9))
+                    .setAutoEnterEnabled(true).build());
+            }catch(Exception ignored){}
+        }
         if(autoAudioStarted && !manualAudio) {
             stopAudio(a);
             autoAudioStarted=false;
@@ -208,7 +225,7 @@ public final class NativeHooks {
         }
     }
     public static void onAppDestroy(Activity a) {
-        pipRequested=false;autoAudioStarted=false;manualAudio=false;lastUrl=null;
+        pipRequested=false;autoAudioStarted=false;manualAudio=false;lastUrl=null;controlOverlay=null;
     }
 
     private static void startAudio(Activity a,String url,int position) {
