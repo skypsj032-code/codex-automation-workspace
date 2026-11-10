@@ -39,6 +39,8 @@ jobs:
             -hls_segment_filename 'hls/chunk%03d.ts' hls/live.m3u8
           test -s hls/live.m3u8
           ls -l hls | tail -10
+      - name: Enable hardware virtualization for emulator
+        run: sudo chmod 666 /dev/kvm || true
       - name: Android 15 PiP, continuity and recorder notification E2E
         uses: reactivecircus/android-emulator-runner@v2
         with:
