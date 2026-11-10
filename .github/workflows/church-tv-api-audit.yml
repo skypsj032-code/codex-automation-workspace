@@ -1,0 +1,31 @@
+name: Probe official public app API compatibility
+on:
+  push:
+    paths: [".github/workflows/church-tv-api-audit.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Test app's original public endpoints
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import urllib.request
+          endpoints={
+            'home':'http://app.yonsei.or.kr/pro/tv_home.php?mt=&pg=1&list_qty=3',
+            'live':'http://app.yonsei.or.kr/pro/liveurl.php?userid=',
+            'list':'http://app.yonsei.or.kr/pro/tv_list.php?mt=&pg=1&key=B139'
+          }
+          for name,url in endpoints.items():
+              try:
+                  req=urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0'})
+                  with urllib.request.urlopen(req,timeout=12) as resp:
+                      data=resp.read(2500)
+                      print(name,'HTTP',resp.status,'content_type',resp.headers.get('content-type'),
+                            'sample',repr(data.decode('utf-8','replace')[:1400]))
+              except Exception as ex:print(name,'ERR',str(ex)[:300])
+          PY
