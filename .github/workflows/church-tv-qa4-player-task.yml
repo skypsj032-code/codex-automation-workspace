@@ -1,0 +1,48 @@
+name: Church TV QA4 Video-Only PiP Task and Playback Continuity
+on:
+  push:
+    paths: [".github/workflows/church-tv-qa4-player-task.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 27
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download signed multi-task PiP APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p player-apk
+          gh run download 42880384082 --repo "$GITHUB_REPOSITORY" --name Church-TV-PIP-Background-Recording-APK --dir player-apk
+          test -s player-apk/church_tv_mod_pip_background_recording.apk
+      - name: Allow accelerated emulator
+        run: sudo chmod 666 /dev/kvm || true
+      - name: Android 15 verify player owns PiP rather than home
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          cores: 2
+          ram-size: 2048M
+          heap-size: 512M
+          disable-animations: true
+          emulator-boot-timeout: 900
+          script: bash church-tv-mod/qa4_player_task_test.sh
+      - name: Upload real UI and task stack evidence
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Church-TV-QA4-VideoOnly-PiP-Results
+          path: |
+            qa4-*.png
+            qa4-*.txt
+            qa4-*.xml
+          if-no-files-found: ignore
+          retention-days: 7
