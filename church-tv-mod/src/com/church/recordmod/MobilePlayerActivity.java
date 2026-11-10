@@ -23,7 +23,7 @@ import android.widget.MediaController;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
-import android.widget.VideoView;
+
 import java.lang.reflect.Method;
 
 /** Touch-friendly video screen for phone, with original TV player as fallback. */
@@ -46,7 +46,9 @@ public final class MobilePlayerActivity extends Activity {
     private TextView hintView;
     private boolean pipTransition=false;
     private int originalVideoHeight=0;
-    private VideoView video;
+    private PersistentVideoSurface video;
+    private boolean userStopped=false;
+    private boolean userPaused=false;
     private TextView status;
     private TextView playbackTitle;
     private Button recordVideo;
@@ -71,6 +73,7 @@ public final class MobilePlayerActivity extends Activity {
         if(state!=null)pausedPosition=Math.max(0,state.getInt("last_video_position",0));
         identifyVideo();
         build();
+        requestNotificationPermission();
         startVideo();
     }
 
@@ -147,21 +150,14 @@ public final class MobilePlayerActivity extends Activity {
         topBar=bar;
         Button back=button("‹ 뒤로");
         bar.addView(back,new LinearLayout.LayoutParams(dp(75),dp(43)));
-        back.setOnClickListener(v->finish());
+        back.setOnClickListener(v->minimizeTo(new Intent(this,MobileHomeActivity.class)));
         TextView heading=text("연세중앙교회",17,WHITE,true);
         heading.setGravity(Gravity.CENTER);
         bar.addView(heading,new LinearLayout.LayoutParams(0,dp(43),1));
         Button settings=button("⚙");
         bar.addView(settings,new LinearLayout.LayoutParams(dp(53),dp(43)));
-        settings.setOnClickListener(v->{
-            openingSettings=true;
-            if(Build.VERSION.SDK_INT>=31){
-                try{setPictureInPictureParams(new PictureInPictureParams.Builder()
-                    .setAspectRatio(new Rational(16,9)).setAutoEnterEnabled(false).build());}
-                catch(Exception ignored){}
-            }
-            startActivity(new Intent(this,SettingsActivity.class));
-        });
+        settings.setOnClickListener(v->
+            minimizeTo(new Intent(this,SettingsActivity.class)));
         root.addView(bar,new LinearLayout.LayoutParams(-1,dp(49)));
 
         playbackTitle=text(title,16,WHITE,true);
@@ -172,7 +168,8 @@ public final class MobilePlayerActivity extends Activity {
         FrameLayout area=new FrameLayout(this);
         videoFrame=area;
         area.setBackgroundColor(Color.BLACK);
-        video=new VideoView(this);
+        video=new PersistentVideoSurface(this);
+        video.setSessionDetails(title,live);
         video.setKeepScreenOn(true);
         // Render media in a stable top-level layer. The scrollable phone UI is
         // hidden in PiP, while video retains its SurfaceView and fills PiP.
@@ -203,7 +200,11 @@ public final class MobilePlayerActivity extends Activity {
         Button toggle=button("⏯ 재생/정지");
         toggle.setOnClickListener(v->{
             if(!prepared)return;
-            if(video.isPlaying())video.pause();else video.start();
+            if(video.isPlaying()){
+                userPaused=true;video.pause();
+            }else{
+                userPaused=false;video.start();
+            }
         });
         addSpacedButton(playbackControls,toggle);
         Button pip=button("▣ 작은창");
@@ -242,6 +243,17 @@ public final class MobilePlayerActivity extends Activity {
         rotate.setOnClickListener(v->AppSettings.switchOrientation(this));
         addSpacedButton(other,rotate);
         addRow(root,other,8);
+        Button stopVideo=button("■ 영상 완전히 종료");
+        stopVideo.setTextColor(Color.rgb(255,179,179));
+        LinearLayout.LayoutParams stopParams=new LinearLayout.LayoutParams(-1,dp(47));
+        stopParams.topMargin=dp(7);
+        root.addView(stopVideo,stopParams);
+        stopVideo.setOnClickListener(v->{
+            userStopped=true;
+            userPaused=true;
+            if(video!=null)video.stopPlayback();
+            finish();
+        });
 
         Button original=button("원본 TV 플레이어로 재생");
         originalFallback=original;
@@ -282,25 +294,35 @@ public final class MobilePlayerActivity extends Activity {
             return;
         }
         try{
-            video.setVideoURI(Uri.parse(uri));
+            video.setSessionDetails(title,live);
             video.setOnPreparedListener(mp->{
                 prepared=true;
-                status.setText(live?"● 라이브 재생 중":"재생 준비 완료");
-                mp.setOnVideoSizeChangedListener((player,w,h)->{
-                    if(w>0 && h>0 && !isInPictureInPictureMode()){
-                        // VideoView fits inside the 16:9 container without cropping.
-                    }
-                });
-                if(pausedPosition>0){video.seekTo(pausedPosition);pausedPosition=0;}
-                video.start();
+                PlaybackSessionService service=PlaybackSessionService.get();
+                userPaused=service!=null&&service.isPausedByUser();
+                status.setText(userPaused?"사용자가 일시정지함":
+                    (live?"● 라이브 계속 재생 중":"영상 계속 재생 중"));
+                // PlaybackSessionService started the stream. Do not call
+                // start()/seekTo() here: returning from PIP must not rewind.
             });
             video.setOnErrorListener((mp,what,extra)->{
                 prepared=false;
-                status.setText("재생할 수 없습니다. 원본 TV 플레이어를 이용해 주세요.");
+                status.setText("연결을 다시 시도하고 있어요… 재생은 자동 복구됩니다");
                 return true;
             });
+            video.setOnCompletionListener(mp->{
+                status.setText(live?"라이브 연결 재시도 중…":"영상 재생이 끝났습니다");
+            });
+            video.setVideoURI(Uri.parse(uri));
         }catch(Exception e){status.setText("영상 재생 오류: "+e.getMessage());}
     }
+    private void requestNotificationPermission(){
+        if(Build.VERSION.SDK_INT>=33 &&
+            checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=
+                android.content.pm.PackageManager.PERMISSION_GRANTED){
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},5005);
+        }
+    }
+
     private void openOriginalPlayer(){
         try{
             Intent original=new Intent(this,Class.forName(
@@ -349,40 +371,76 @@ public final class MobilePlayerActivity extends Activity {
         }
         startRecord(voice);
     }
+    /**
+     * "Audio only" is just a view-mode switch. The same MediaPlayer service
+     * keeps decoding audio: no teardown, duplicate player or restart.
+     */
     private void toggleAudio(){
-        if(audioOnly){
-            audioOnly=false;stopBackgroundAudio();
-            if(audioOnlyButton!=null)audioOnlyButton.setText("♫ 음성만 듣기");
-            video.seekTo(pausedPosition);video.start();
-            status.setText("영상 재생 중");return;
-        }
         if(!AppSettings.enabled(this,AppSettings.BACKGROUND_AUDIO)){
-            toast("설정에서 화면 꺼짐 음성 재생이 꺼져 있습니다");return;
+            toast("설정에서 화면 꺼짐 음성 재생이 꺼져 있습니다");
+            return;
         }
-        audioOnly=true;
-        if(audioOnlyButton!=null)audioOnlyButton.setText("■ 음성만 종료");
-        pausedPosition=video.getCurrentPosition();
-        video.pause();
-        startBackgroundAudio(pausedPosition);
-        status.setText("음성만 재생 중 · 화면을 잠가도 됩니다");
-    }
-    private void startBackgroundAudio(int position){
-        if(!uri.startsWith("http"))return;
-        Intent intent=new Intent(this,BackgroundAudioService.class);
-        intent.setAction(BackgroundAudioService.ACTION_PLAY);
-        intent.putExtra(BackgroundAudioService.EXTRA_URL,uri);
-        intent.putExtra(BackgroundAudioService.EXTRA_POSITION,position);
-        if(Build.VERSION.SDK_INT>=26)startForegroundService(intent);
-        else startService(intent);
-        resumeFromAudio=true;
-    }
-    private void stopBackgroundAudio(){
-        if(!resumeFromAudio)return;
-        Intent stop=new Intent(this,BackgroundAudioService.class);
-        stop.setAction(BackgroundAudioService.ACTION_STOP);
-        startService(stop);resumeFromAudio=false;
+        audioOnly=!audioOnly;
+        if(audioOnlyButton!=null)
+            audioOnlyButton.setText(audioOnly?"■ 영상 화면으로":"♫ 음성만 듣기");
+        if(video!=null)video.setVisibility(audioOnly?View.INVISIBLE:View.VISIBLE);
+        status.setText(audioOnly?"음성만 재생 중 · 화면을 꺼도 계속됩니다":
+            "기존 영상 재생으로 돌아왔습니다");
     }
     private void toast(String msg){Toast.makeText(this,msg,Toast.LENGTH_SHORT).show();}
+    /** Move the same, still-playing activity to PiP before opening a screen. */
+    private void minimizeTo(Intent target){
+        if(target.getComponent()!=null &&
+           target.getComponent().getClassName().equals(MobileHomeActivity.class.getName())){
+            target.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        }
+        openingSettings=target.getComponent()!=null &&
+            target.getComponent().getClassName().equals(SettingsActivity.class.getName());
+        boolean entered=false;
+        if(Build.VERSION.SDK_INT>=26 && !audioOnly &&
+                AppSettings.enabled(this,AppSettings.PIP_HOME)){
+            try{
+                pipTransition=true;
+                // A user navigating within the app should get the same mini
+                // video overlay as when leaving for any other app.
+                entered=enterPictureInPictureMode(new PictureInPictureParams.Builder()
+                    .setAspectRatio(new Rational(16,9)).build());
+                pipTransition=entered;
+            }catch(Exception ignored){pipTransition=false;}
+        }
+        if(!entered && !AppSettings.enabled(this,AppSettings.PIP_HOME)){
+            toast("PIP가 꺼져 있어요. 영상 소리는 계속 재생됩니다");
+        }else if(!entered) {
+            toast("휴대폰 설정에서 PIP 허용이 필요합니다. 음성은 계속 재생됩니다");
+        }
+        try{startActivity(target);}
+        catch(Exception e){toast("화면 이동 오류: "+e.getMessage());}
+    }
+
+    @Override public void onBackPressed(){
+        if(userStopped){super.onBackPressed();return;}
+        minimizeTo(new Intent(this,MobileHomeActivity.class));
+    }
+
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);
+        if(intent==null)return;
+        String was=uri;
+        setIntent(intent);
+        identifyVideo();
+        if(!uri.equals(was)){
+            userStopped=false;
+            userPaused=false;
+            audioOnly=false;
+            if(video!=null)video.setVisibility(View.VISIBLE);
+            if(playbackTitle!=null)playbackTitle.setText(title);
+            startVideo();
+        }else{
+            PlaybackSessionService session=PlaybackSessionService.get();
+            if(session!=null)userPaused=session.isPausedByUser();
+        }
+    }
+
     private void enterPip(){
         if(Build.VERSION.SDK_INT<26||!AppSettings.enabled(this,AppSettings.PIP_BUTTON))return;
         try{
@@ -453,22 +511,16 @@ public final class MobilePlayerActivity extends Activity {
                 .setAutoEnterEnabled(AppSettings.enabled(this,AppSettings.PIP_HOME)).build());
             }catch(Exception ignored){}
         }
-        if(resumeFromAudio&&!audioOnly){
-            stopBackgroundAudio();
-            video.seekTo(pausedPosition);
-            video.start();
-        }
+        // No audio-only player switch on resume: the foreground stream
+        // remains the same object and preserves timestamp automatically.
+        PlaybackSessionService session=PlaybackSessionService.get();
+        if(session!=null)userPaused=session.isPausedByUser();
     }
     @Override public void onPause(){
         appPaused=true;
-        if(!pipTransition && !inPip && !(Build.VERSION.SDK_INT>=26&&isInPictureInPictureMode())){
-            if(!audioOnly && AppSettings.enabled(this,AppSettings.BACKGROUND_AUDIO)
-                    && video!=null && video.isPlaying()){
-                pausedPosition=video.getCurrentPosition();
-                video.pause();
-                try{startBackgroundAudio(pausedPosition);}catch(Exception ignored){}
-            }else if(video!=null && video.isPlaying())video.pause();
-        }
+        // Never pause() in a lifecycle method: a single foreground MediaPlayer
+        // continues through launcher, other apps, settings and screen lock.
+        // A user pause or "video end" command is the only explicit pause/stop.
         if(!AppSettings.enabled(this,AppSettings.BACKGROUND_RECORD)&&RecordingService.activeNow){
             Intent stop=new Intent(this,RecordingService.class);
             stop.setAction(RecordingService.ACTION_STOP);
@@ -496,8 +548,9 @@ public final class MobilePlayerActivity extends Activity {
     }
 
     @Override public void onDestroy(){
-        stopBackgroundAudio();
-        if(video!=null)video.stopPlayback();
+        // Detaching the video surface must NOT destroy the foreground player.
+        // The user may be in PiP or returning to the home/settings screen.
+        if(video!=null)video.disposeSurface();
         handler.removeCallbacksAndMessages(null);
         super.onDestroy();
     }
