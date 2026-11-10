@@ -86,3 +86,5 @@ jobs:
             settings-screen.png
           if-no-files-found: ignore
           retention-days: 7
+
+# Validation for signed portrait/settings build 42782004715.
