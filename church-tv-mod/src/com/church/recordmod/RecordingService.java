@@ -18,6 +18,7 @@ import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -39,6 +40,10 @@ public class RecordingService extends Service {
     public static final String ACTION_START="com.church.recordmod.REC_START";
     public static final String ACTION_STOP="com.church.recordmod.REC_STOP";
     public static final String EXTRA_URL="record_url";
+    public static final String EXTRA_MODE="record_mode";
+    public static final String MODE_AUDIO="audio";
+    public static volatile boolean activeNow=false;
+    public static volatile boolean recordingAudioNow=false;
     private static final String CHANNEL="church_recording_v1";
     private static final int ID=9212;
     private static final int PLAYLIST_LIMIT=2*1024*1024;
@@ -72,7 +77,8 @@ public class RecordingService extends Service {
         if(url==null||!(url.startsWith("https://")||url.startsWith("http://"))) {
             stopSelf();return START_NOT_STICKY;
         }
-        running=true;written=0;state="방송 연결 중";destination=null;
+        recordingAudioNow=MODE_AUDIO.equals(intent.getStringExtra(EXTRA_MODE));
+        running=true;activeNow=true;written=0;state=recordingAudioNow?"음성 녹음 연결 중":"영상 녹화 연결 중";destination=null;
         startForeground(ID,notifyBuild(state,true));
         task=new Thread(new Runnable(){
             @Override public void run(){record(url);}
@@ -81,38 +87,101 @@ public class RecordingService extends Service {
         return START_NOT_STICKY;
     }
 
+    /** Network streaming is independent of any Activity or screen visibility. */
     private void record(String url) {
-        OutputStream out=null;
+        File captured=null;
+        File converted=null;
         PowerManager.WakeLock cpu=null;
-        boolean created=false;
-        String outcome="녹화 중지됨";
+        OutputStream destStream=null;
+        boolean published=false;
+        boolean audio=recordingAudioNow;
+        String outcome="녹화 종료";
         try {
             PowerManager pm=(PowerManager)getSystemService(POWER_SERVICE);
             if(pm!=null){
-                cpu=pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"ChurchMod:VideoRecording");
+                cpu=pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"ChurchMod:Recording");
                 cpu.acquire();
             }
+            File cache=getExternalCacheDir();
+            if(cache==null)cache=getCacheDir();
             boolean hls=isHls(url);
-            if(!running)throw new InterruptedException();
-            String name="연세중앙교회_"+new SimpleDateFormat("yyyyMMdd_HHmmss",Locale.KOREA)
-                         .format(new Date())+(hls?".ts":".mp4");
-            out=openOutput(name,hls?"video/mp2t":"video/mp4");
-            created=true;state="녹화 중: "+name;updateStatus();
-            if(hls)recordHls(url,out);else copy(url,out);
-            outcome=running?"녹화 완료":"녹화 종료";
-        }catch(InterruptedException e) {
-            Thread.currentThread().interrupt();outcome="녹화 종료";
-        }catch(Exception e) {
-            outcome=running?"녹화 오류: "+(e.getMessage()==null?
-                    e.getClass().getSimpleName():e.getMessage()):"녹화 종료";
+            captured=File.createTempFile("church_capture_",hls?".ts":".mp4",cache);
+            state=audio?"음성 녹음 중":"영상 녹화 중";
+            updateStatus();
+            String captureError=null;
+            OutputStream raw=null;
+            try {
+                raw=new FileOutputStream(captured);
+                if(hls)recordHls(url,raw);else copy(url,raw);
+            }catch(InterruptedException stop){
+                outcome="사용자가 녹화를 중지했습니다";
+                Thread.interrupted(); // clear interrupt so we can finalize the file
+            }catch(Exception error){
+                captureError=error.getMessage();
+                if(!running) outcome="녹화 중지";
+                else outcome="연결 오류: "+captureError;
+                Thread.interrupted();
+            }finally{
+                if(raw!=null)try{raw.flush();raw.close();}catch(IOException ignored){}
+                HttpURLConnection c=current;if(c!=null)c.disconnect();
+                current=null;
+            }
+            if(captured.length()<512){
+                if(captureError!=null)throw new IOException("저장할 데이터가 없습니다: "+captureError);
+                throw new IOException("저장할 영상 데이터가 없습니다");
+            }
+            state=audio?"M4A 음성 파일 생성 중":"MP4 파일 생성 중";
+            updateStatus();
+            File finished=captured;
+            String ext=hls?".ts":".mp4";
+            String mime=hls?"video/mp2t":"video/mp4";
+            String conversionError=null;
+            if(hls || audio) {
+                converted=File.createTempFile("church_final_",audio?".m4a":".mp4",cache);
+                try {
+                    StreamFinalizer.remux(captured,converted,audio);
+                    finished=converted;
+                    ext=audio?".m4a":".mp4";
+                    mime=audio?"audio/mp4":"video/mp4";
+                }catch(Exception error){
+                    conversionError=error.getMessage();
+                    if(audio)throw new IOException("M4A 변환 불가: "+conversionError);
+                    // Never mislabel transport stream as MP4.
+                    if(!hls)throw new IOException("MP4 변환 불가: "+conversionError);
+                    ext=".ts";mime="video/mp2t";finished=captured;
+                }
+            }
+            String stamp=new SimpleDateFormat("yyyyMMdd_HHmmss",Locale.KOREA).format(new Date());
+            String name=(audio?"연세중앙교회_음성_":"연세중앙교회_영상_")+stamp+ext;
+            state="저장 중: "+name;
+            updateStatus();
+            destStream=openOutput(name,mime);
+            FileInputStream input=new FileInputStream(finished);
+            try {
+                byte[] buffer=new byte[65536];int n;
+                while((n=input.read(buffer))!=-1)destStream.write(buffer,0,n);
+                destStream.flush();
+            }finally{
+                try{input.close();}catch(IOException ignored){}
+                try{destStream.close();}catch(IOException ignored){}
+                destStream=null;
+            }
+            finishOutput(true);
+            published=true;
+            outcome=audio?"음성 저장 완료: "+name:
+                (conversionError==null?"MP4 저장 완료: ":"TS 저장 완료(MP4 미지원): ")+name;
+        }catch(Exception ex){
+            outcome="녹화 저장 오류: "+ex.getMessage();
+            if(!published)finishOutput(false);
         }finally{
-            running=false;
+            running=false;activeNow=false;recordingAudioNow=false;
             HttpURLConnection c=current;if(c!=null)c.disconnect();
             current=null;
-            if(out!=null)try{out.flush();out.close();}catch(IOException ignored){}
-            if(created)finishOutput(written>0);
+            if(destStream!=null)try{destStream.close();}catch(IOException ignored){}
+            if(captured!=null)captured.delete();
+            if(converted!=null)converted.delete();
             if(cpu!=null&&cpu.isHeld())cpu.release();
-            state=outcome+" / "+String.format(Locale.US,"%.1f MB",written/1048576.0);
+            state=outcome;
             NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
             nm.notify(ID+1,notifyBuild(state,false));
             task=null;
@@ -124,13 +193,16 @@ public class RecordingService extends Service {
     private OutputStream openOutput(String name,String type) throws IOException {
         if(Build.VERSION.SDK_INT>=29) {
             ContentValues v=new ContentValues();
-            v.put(MediaStore.Video.Media.DISPLAY_NAME,name);
-            v.put(MediaStore.Video.Media.MIME_TYPE,type);
-            v.put(MediaStore.Video.Media.RELATIVE_PATH,
-                  Environment.DIRECTORY_MOVIES+"/연세중앙교회 녹화");
-            v.put(MediaStore.Video.Media.IS_PENDING,1);
+            boolean audio=type.startsWith("audio/");
+            v.put(MediaStore.MediaColumns.DISPLAY_NAME,name);
+            v.put(MediaStore.MediaColumns.MIME_TYPE,type);
+            v.put(MediaStore.MediaColumns.RELATIVE_PATH,
+                  (audio?Environment.DIRECTORY_MUSIC:Environment.DIRECTORY_MOVIES)
+                     +(audio?"/연세중앙교회 녹음":"/연세중앙교회 녹화"));
+            v.put(MediaStore.MediaColumns.IS_PENDING,1);
             ContentResolver cr=getContentResolver();
-            destination=cr.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,v);
+            destination=cr.insert(audio?MediaStore.Audio.Media.EXTERNAL_CONTENT_URI:
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI,v);
             if(destination==null)throw new IOException("미디어 저장 위치 생성 실패");
             OutputStream stream=cr.openOutputStream(destination);
             if(stream==null)throw new IOException("저장소 열기 실패");
@@ -277,7 +349,7 @@ public class RecordingService extends Service {
         Notification.Builder b=Build.VERSION.SDK_INT>=26?
               new Notification.Builder(this,CHANNEL):new Notification.Builder(this);
         b.setSmallIcon(android.R.drawable.stat_sys_download)
-         .setContentTitle(ongoing?"연세중앙교회 녹화 중":"연세중앙교회 녹화 결과")
+         .setContentTitle(ongoing?(recordingAudioNow?"연세중앙교회 음성 녹음 중":"연세중앙교회 영상 녹화 중"):"연세중앙교회 저장 결과")
          .setContentText(message).setOnlyAlertOnce(true).setOngoing(ongoing)
          .setStyle(new Notification.BigTextStyle().bigText(message));
         if(ongoing){
