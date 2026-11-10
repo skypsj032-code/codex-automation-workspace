@@ -392,7 +392,7 @@ public final class MobilePlayerActivity extends Activity {
     private void minimizeTo(Intent target){
         if(target.getComponent()!=null &&
            target.getComponent().getClassName().equals(MobileHomeActivity.class.getName())){
-            target.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            target.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT|Intent.FLAG_ACTIVITY_SINGLE_TOP);
         }
         openingSettings=target.getComponent()!=null &&
             target.getComponent().getClassName().equals(SettingsActivity.class.getName());
@@ -452,6 +452,7 @@ public final class MobilePlayerActivity extends Activity {
     @Override protected void onUserLeaveHint(){
         super.onUserLeaveHint();
         if(openingSettings){openingSettings=false;return;}
+        if(inPip || (Build.VERSION.SDK_INT>=26 && isInPictureInPictureMode()))return;
         if(AppSettings.enabled(this,AppSettings.PIP_HOME))pipTransition=true;
         if(Build.VERSION.SDK_INT>=26&&Build.VERSION.SDK_INT<31 &&
             AppSettings.enabled(this,AppSettings.PIP_HOME)){
