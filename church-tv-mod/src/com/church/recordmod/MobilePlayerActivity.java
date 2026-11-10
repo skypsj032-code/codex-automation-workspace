@@ -36,6 +36,8 @@ public final class MobilePlayerActivity extends Activity {
     private LinearLayout root;
     private ScrollView scroller;
     private FrameLayout videoFrame;
+    private FrameLayout displayRoot;
+    private MediaController nativeController;
     private LinearLayout topBar;
     private LinearLayout playbackActions;
     private LinearLayout recorderActions;
@@ -130,6 +132,7 @@ public final class MobilePlayerActivity extends Activity {
     }
     private void build(){
         FrameLayout frame=new FrameLayout(this);
+        displayRoot=frame;
         frame.setBackgroundColor(BG);
         setContentView(frame);
         ScrollView sc=new ScrollView(this);
@@ -171,7 +174,11 @@ public final class MobilePlayerActivity extends Activity {
         area.setBackgroundColor(Color.BLACK);
         video=new VideoView(this);
         video.setKeepScreenOn(true);
-        area.addView(video,new FrameLayout.LayoutParams(-1,-1));
+        // Render media in a stable top-level layer. The scrollable phone UI is
+        // hidden in PiP, while video retains its SurfaceView and fills PiP.
+        frame.addView(video,new FrameLayout.LayoutParams(-1,dp(220)));
+        area.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,oright,obottom)->positionVideo());
+        if(Build.VERSION.SDK_INT>=23)sc.setOnScrollChangeListener((v,x,y,oldX,oldY)->positionVideo());
         int width=getResources().getDisplayMetrics().widthPixels-dp(24);
         int height=getResources().getConfiguration().orientation==Configuration.ORIENTATION_LANDSCAPE
             ?Math.min(dp(390),getResources().getDisplayMetrics().heightPixels-dp(105))
@@ -180,9 +187,11 @@ public final class MobilePlayerActivity extends Activity {
         originalVideoHeight=height;
         root.addView(area,new LinearLayout.LayoutParams(-1,height));
         MediaController mediaController=new MediaController(this);
-        mediaController.setAnchorView(area);
+        nativeController=mediaController;
+        mediaController.setAnchorView(video);
         video.setMediaController(mediaController);
-        area.setOnClickListener(v->mediaController.show(4000));
+        video.setOnClickListener(v->mediaController.show(4000));
+        area.post(this::positionVideo);
 
         status=text("영상 연결 중…",13,SOFT,false);
         status.setGravity(Gravity.CENTER);
@@ -253,6 +262,20 @@ public final class MobilePlayerActivity extends Activity {
             },1700);
         }
     }
+    /** Position the continuously mounted video surface over its phone layout slot. */
+    private void positionVideo(){
+        if(inPip || displayRoot==null || videoFrame==null || video==null)return;
+        if(videoFrame.getWidth()<=0 || videoFrame.getHeight()<=0)return;
+        int[] framePos=new int[2],areaPos=new int[2];
+        displayRoot.getLocationInWindow(framePos);
+        videoFrame.getLocationInWindow(areaPos);
+        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(
+            videoFrame.getWidth(),videoFrame.getHeight());
+        lp.leftMargin=areaPos[0]-framePos[0];
+        lp.topMargin=areaPos[1]-framePos[1];
+        video.setLayoutParams(lp);
+    }
+
     private void startVideo(){
         if(!uri.startsWith("http://")&&!uri.startsWith("https://")){
             status.setText("영상 주소가 없습니다. 원본 플레이어로 시도해 주세요.");
@@ -383,23 +406,17 @@ public final class MobilePlayerActivity extends Activity {
         super.onPictureInPictureModeChanged(pip,conf);
         inPip=pip;
         pipTransition=false;
-        if(root!=null){
-            root.setPadding(pip?0:dp(12),pip?0:dp(8),pip?0:dp(12),pip?0:dp(24));
-            if(topBar!=null)topBar.setVisibility(pip?View.GONE:View.VISIBLE);
-            if(playbackTitle!=null)playbackTitle.setVisibility(pip?View.GONE:View.VISIBLE);
-            if(status!=null)status.setVisibility(pip?View.GONE:View.VISIBLE);
-            if(playbackActions!=null)playbackActions.setVisibility(pip?View.GONE:View.VISIBLE);
-            if(recorderActions!=null)recorderActions.setVisibility(pip?View.GONE:View.VISIBLE);
-            if(additionalActions!=null)additionalActions.setVisibility(pip?View.GONE:View.VISIBLE);
-            if(originalFallback!=null)originalFallback.setVisibility(pip?View.GONE:View.VISIBLE);
-            if(hintView!=null)hintView.setVisibility(pip?View.GONE:View.VISIBLE);
-            if(videoFrame!=null){
-                ViewGroup.LayoutParams params=videoFrame.getLayoutParams();
-                params.height=pip?Math.max(dp(130),
-                    getResources().getDisplayMetrics().heightPixels):originalVideoHeight;
-                videoFrame.setLayoutParams(params);
+        if(nativeController!=null)nativeController.hide();
+        if(scroller!=null)scroller.setVisibility(pip?View.GONE:View.VISIBLE);
+        if(video!=null){
+            if(pip) {
+                FrameLayout.LayoutParams full=new FrameLayout.LayoutParams(-1,-1);
+                full.gravity=Gravity.FILL;
+                video.setLayoutParams(full);
+            }else{
+                if(scroller!=null)scroller.post(this::positionVideo);
+                else positionVideo();
             }
-            if(scroller!=null)scroller.scrollTo(0,0);
         }
     }
     @Override public void onResume(){
@@ -458,6 +475,7 @@ public final class MobilePlayerActivity extends Activity {
             ViewGroup.LayoutParams params=videoFrame.getLayoutParams();
             params.height=originalVideoHeight;
             videoFrame.setLayoutParams(params);
+            videoFrame.post(this::positionVideo);
         }
     }
 
