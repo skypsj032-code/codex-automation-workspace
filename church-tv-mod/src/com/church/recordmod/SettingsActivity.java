@@ -11,6 +11,8 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.CompoundButton;
 import android.widget.LinearLayout;
+import android.widget.ImageView;
+import android.widget.Toast;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -49,6 +51,9 @@ public class SettingsActivity extends Activity {
         TextView desc=makeText("모든 변경사항은 자동 저장돼요. 일부 재생 화면 설정은 영상을 다시 열 때 적용됩니다.",12,SUB);
         desc.setPadding(0,dp(8),0,dp(6));
         root.addView(desc,full());
+
+        section("앱 아이콘");
+        iconChooser();
 
         section("화면 · 재생");
         selection("영상 재생 방식","playback_engine",
@@ -103,6 +108,7 @@ public class SettingsActivity extends Activity {
             .setNegativeButton("취소",null)
             .setPositiveButton("초기화",(dialog,which)->{
                 AppSettings.prefs(this).edit().clear().apply();
+                LauncherIconManager.ensure(this);
                 AppSettings.applyOrientation(this);
                 showMenu();
             }).show());
@@ -119,6 +125,59 @@ public class SettingsActivity extends Activity {
         close.setOnClickListener(v->finish());
         root.addView(close,full());
     }
+    /**
+     * Launcher icon selector: each row is a real Android activity-alias switch,
+     * not an in-app preview-only preference.
+     */
+    private void iconChooser(){
+        TextView explanation=makeText(
+            "홈 화면 앱 아이콘을 선택하세요. 선택하면 자동 저장되며, 삼성 홈 화면에 반영되기까지 잠시 걸릴 수 있어요.",
+            12,SUB);
+        explanation.setPadding(dp(2),0,dp(2),dp(10));
+        root.addView(explanation,full());
+        String chosen=LauncherIconManager.selected(this);
+        LinearLayout pair=new LinearLayout(this);
+        pair.setOrientation(LinearLayout.HORIZONTAL);
+        for(final String id:new String[]{LauncherIconManager.RECORD,LauncherIconManager.ORIGINAL}){
+            boolean selected=id.equals(chosen);
+            LinearLayout card=new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setGravity(Gravity.CENTER);
+            card.setBackgroundColor(selected?Color.rgb(30,80,107):CARD);
+            card.setPadding(dp(8),dp(8),dp(8),dp(10));
+            ImageView preview=new ImageView(this);
+            String asset=LauncherIconManager.RECORD.equals(id)?
+                "church_launcher_record":"church_launcher_original";
+            int resource=getResources().getIdentifier(asset,"drawable",getPackageName());
+            if(resource!=0)preview.setImageResource(resource);
+            preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            card.addView(preview,new LinearLayout.LayoutParams(dp(78),dp(78)));
+            TextView label=makeText(LauncherIconManager.RECORD.equals(id)?
+                "● 녹화 표시 (기본)":"원본 스타일",12,Color.WHITE);
+            label.setGravity(Gravity.CENTER);
+            label.setPadding(0,dp(7),0,0);
+            card.addView(label,new LinearLayout.LayoutParams(-1,-2));
+            if(selected){
+                TextView check=makeText("✓ 사용 중",12,ACCENT);
+                check.setGravity(Gravity.CENTER);
+                card.addView(check,new LinearLayout.LayoutParams(-1,-2));
+            }
+            LinearLayout.LayoutParams width=new LinearLayout.LayoutParams(0,dp(145),1);
+            width.leftMargin=dp(4);width.rightMargin=dp(4);
+            pair.addView(card,width);
+            card.setOnClickListener(v->{
+                if(LauncherIconManager.choose(this,id)){
+                    Toast.makeText(this,"홈 화면 앱 아이콘을 변경했어요",Toast.LENGTH_SHORT).show();
+                    showMenu();
+                }else{
+                    Toast.makeText(this,"아이콘 변경이 실패했어요. 홈 화면 설정을 확인해 주세요.",
+                        Toast.LENGTH_LONG).show();
+                }
+            });
+        }
+        root.addView(pair,full());
+    }
+
     private TextView makeText(String value,int size,int color){
         TextView t=new TextView(this);
         t.setText(value);t.setTextColor(color);t.setTextSize(size);
