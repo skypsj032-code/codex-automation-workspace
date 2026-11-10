@@ -30,5 +30,13 @@ jobs:
           find work/decoded/smali -iname '*video*.smali' | head -70
           echo '== Model getUrl methods =='
           grep -R -n ' getUrl()Ljava/lang/String;' work/decoded/smali/yonsei_church | head -50 || true
+          echo '== Live streaming click handler =='
+          sed -n '1,270p' 'work/decoded/smali/yonsei_church/yonsei/tv/view/landing/fragment/PageAndListRowFragment$LiveStreamingFragment$1.smali'
+          echo '== Live streaming parent fragment fields =='
+          grep -n -E 'LiveStreamingFragment|liveUrl|mLive|mStart|startTime|Date|Time|startActivity' 'work/decoded/smali/yonsei_church/yonsei/tv/view/landing/fragment/PageAndListRowFragment.smali' | head -100 || true
+          echo '== Playback fragment intent extras and source selection =='
+          sed -n '595,730p' 'work/decoded/smali/yonsei_church/yonsei/tv/view/playback/fragment/PlaybackVideoFragment.smali'
+          echo '== Playback fragment paused lifecycle =='
+          grep -A 50 -E '^\\.method.* onPause\\(\\)V' 'work/decoded/smali/yonsei_church/yonsei/tv/view/playback/fragment/PlaybackVideoFragment.smali' | head -60 || true
           echo '== Main activities =='
           find work/decoded/smali/yonsei_church/yonsei/tv/view -name '*Activity.smali' -print | head -80
