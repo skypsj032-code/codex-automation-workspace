@@ -27,13 +27,16 @@ public final class LiveWaitHooks {
     private static String userKey="";
     private static boolean waiting=false;
     private static View overlay;
-    private static final long POLL_MS=20000;
+    // Polling interval comes from persistent settings.
     private static final Runnable LOOP=new Runnable() {
         @Override public void run() {
             if(!waiting) return;
             Fragment f=ref.get();
             if(f==null || !f.isAdded() || f.getActivity()==null ||
                     f.getActivity().isFinishing()) {
+                cancel();return;
+            }
+            if(!AppSettings.enabled(f.getActivity(),AppSettings.LIVE_WAIT)) {
                 cancel();return;
             }
             // Don't surprise users by starting playback while the Live tab
@@ -45,7 +48,7 @@ public final class LiveWaitHooks {
                     method.invoke(f,userKey);
                 }catch(Exception ignored) { }
             }
-            if(waiting)MAIN.postDelayed(this,POLL_MS);
+            if(waiting)MAIN.postDelayed(this,AppSettings.pollMs(f.getActivity()));
         }
     };
 
@@ -70,13 +73,14 @@ public final class LiveWaitHooks {
         }catch(Exception ex){return false;}
         Fragment f=(Fragment)fragment;
         if(f.getActivity()==null || f.getActivity().isFinishing())return false;
+        if(!AppSettings.enabled(f.getActivity(),AppSettings.LIVE_WAIT))return false;
         if(ref.get()!=f)ref=new WeakReference<Fragment>(f);
         if(!waiting){
             waiting=true;
             showOverlay(f.getActivity());
         }
         MAIN.removeCallbacks(LOOP);
-        MAIN.postDelayed(LOOP,POLL_MS);
+        MAIN.postDelayed(LOOP,AppSettings.pollMs(f.getActivity()));
         return true;
     }
 
@@ -112,7 +116,8 @@ public final class LiveWaitHooks {
         group.setBackgroundColor(Color.argb(220,20,24,31));
         group.setPadding(dp(a,12),dp(a,7),dp(a,12),dp(a,7));
         TextView hint=new TextView(a);
-        hint.setText("방송 대기 중 · 시작되면 자동 입장 (20초 간격 확인)");
+        hint.setText("방송 대기 중 · 시작되면 자동 입장 ("+
+                (AppSettings.pollMs(a)/1000)+"초 간격 확인)");
         hint.setTextColor(Color.WHITE);
         hint.setTextSize(12);
         group.addView(hint,new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));
