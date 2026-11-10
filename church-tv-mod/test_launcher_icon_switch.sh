@@ -9,11 +9,15 @@ adb install -r "$APK"
 # would otherwise cover Settings during the screenshot capture.
 adb shell am start -n "$PKG/com.church.recordmod.MobileHomeActivity"
 sleep 3
-adb shell am start -n "$PKG/com.church.recordmod.SettingsActivity"
-sleep 5
-adb shell dumpsys activity activities | grep -E 'topResumedActivity=.*SettingsActivity'
-adb shell uiautomator dump /sdcard/icon-settings.xml >/dev/null
-adb exec-out cat /sdcard/icon-settings.xml > icon-settings.xml
+for attempt in 1 2 3 4; do
+  adb shell am start -n "$PKG/com.church.recordmod.SettingsActivity"
+  sleep 4
+  adb shell dumpsys activity activities | grep -E 'topResumedActivity|ResumedActivity' | tail -4 || true
+  adb shell uiautomator dump /sdcard/icon-settings.xml >/dev/null || true
+  adb exec-out cat /sdcard/icon-settings.xml > icon-settings.xml || true
+  if grep -q '녹화 표시' icon-settings.xml; then break; fi
+  echo "Settings was not ready; trying again" >&2
+done
 adb exec-out screencap -p > icon-settings.png
 grep -q '녹화 표시' icon-settings.xml
 grep -q '원본 스타일' icon-settings.xml
