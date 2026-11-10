@@ -1,0 +1,41 @@
+name: Audit original TV layouts and portrait compatibility
+on:
+  push:
+    paths: [".github/workflows/church-tv-portrait-audit.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Decode exact original APK into design audit bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p work
+          curl -k -fsSL --max-time 90 --retry 3 --retry-delay 2 \
+             -e 'https://apkpure.net/' -A 'Mozilla/5.0' \
+             'https://d.apkpure.net/b/APK/yonsei_church.yonsei.tv?version=latest' -o work/original.apk
+          echo '75717f9d41fa9aaaa67c801d0a05756998dea7b48f386270d519bb0beaede2ea  work/original.apk' | sha256sum -c -
+          curl -fsSL --retry 3 'https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar' -o work/apktool.jar
+          echo 'dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423  work/apktool.jar' | sha256sum -c -
+          java -jar work/apktool.jar d -f -o decoded work/original.apk >/dev/null
+          mkdir -p audit/res audit/smali audit/smali/support audit/smali/view
+          cp decoded/AndroidManifest.xml audit/
+          cp decoded/apktool.yml audit/
+          cp -a decoded/res/layout audit/res/
+          cp -a decoded/res/values audit/res/
+          find decoded/res -maxdepth 1 -type d -name 'layout-*' -exec cp -a '{}' audit/res/ \;
+          cp -a decoded/smali/yonsei_church/yonsei/tv/view audit/smali/view/
+          cp -a decoded/smali/yonsei_church/yonsei/tv/presenter audit/smali/
+          cp -a decoded/smali/yonsei_church/yonsei/tv/api audit/smali/
+          cp -a decoded/smali/android/support/v17/leanback/app/Browse* audit/smali/support/ || true
+          ( cd audit && zip -q -r ../church_tv_orig_decoded_layout.zip . )
+          ls -lh church_tv_orig_decoded_layout.zip
+      - name: Upload decoded layout and activity sources
+        uses: actions/upload-artifact@v4
+        with:
+          name: Church-TV-Original-Layout-Audit
+          path: church_tv_orig_decoded_layout.zip
+          retention-days: 7
