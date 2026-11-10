@@ -71,10 +71,8 @@ jobs:
             if grep -q 'FATAL EXCEPTION' android-functional-logcat.txt; then echo 'Fatal app crash'; exit 1; fi
             test -s found-m4a.txt
             test -s found-mp4.txt
-            m4a_file="$(head -n1 found-m4a.txt | tr -d '\r')"
-            mp4_file="$(head -n1 found-mp4.txt | tr -d '\r')"
-            adb pull "$m4a_file" enhanced-test.m4a
-            adb pull "$mp4_file" enhanced-test.mp4
+            adb pull "$(head -n1 found-m4a.txt | tr -d '\r')" enhanced-test.m4a
+            adb pull "$(head -n1 found-mp4.txt | tr -d '\r')" enhanced-test.mp4
             ffprobe -v error -show_entries stream=codec_name,codec_type -of compact enhanced-test.m4a
             ffprobe -v error -show_entries stream=codec_name,codec_type -of compact enhanced-test.mp4
             echo 'ALL_TESTS_PASSED'
