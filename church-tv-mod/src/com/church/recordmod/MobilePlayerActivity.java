@@ -65,6 +65,7 @@ public final class MobilePlayerActivity extends Activity {
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
         AppSettings.base(this);
+        if(state!=null)pausedPosition=Math.max(0,state.getInt("last_video_position",0));
         identifyVideo();
         build();
         startVideo();
@@ -432,6 +433,24 @@ public final class MobilePlayerActivity extends Activity {
         }
         super.onPause();
     }
+    @Override protected void onSaveInstanceState(Bundle out){
+        if(video!=null && !live)out.putInt("last_video_position",Math.max(0,video.getCurrentPosition()));
+        super.onSaveInstanceState(out);
+    }
+    @Override public void onConfigurationChanged(Configuration next){
+        super.onConfigurationChanged(next);
+        if(videoFrame!=null && !inPip){
+            int w=getResources().getDisplayMetrics().widthPixels-dp(24);
+            int h=next.orientation==Configuration.ORIENTATION_LANDSCAPE
+                ?Math.min(dp(390),getResources().getDisplayMetrics().heightPixels-dp(105))
+                :(w*9/16);
+            originalVideoHeight=Math.max(dp(160),h);
+            ViewGroup.LayoutParams params=videoFrame.getLayoutParams();
+            params.height=originalVideoHeight;
+            videoFrame.setLayoutParams(params);
+        }
+    }
+
     @Override public void onDestroy(){
         stopBackgroundAudio();
         if(video!=null)video.stopPlayback();
