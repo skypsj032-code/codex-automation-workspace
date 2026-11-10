@@ -27,91 +27,142 @@ public final class NativeHooks {
     private NativeHooks() {}
 
     public static void install(final Activity activity) {
-        // The original activity asynchronously REPLACES android.R.id.content with
-        // PlaybackVideoFragment. Attaching controls there means they are deleted.
-        // Attach to the window decor instead: the fragment cannot replace that root.
-        View decor = activity.getWindow().getDecorView();
-        if (!(decor instanceof FrameLayout)) {
-            toast(activity, "녹화 버튼을 표시할 수 없습니다.");
-            return;
-        }
-        FrameLayout root = (FrameLayout) decor;
-        LinearLayout controls = new LinearLayout(activity);
-        controls.setOrientation(LinearLayout.HORIZONTAL);
-        controls.setBackgroundColor(Color.argb(195,0,0,0));
+        // Add controls to decor, not android.R.id.content: original Fragment
+        // replaces the latter asynchronously and removes children attached there.
+        View decor=activity.getWindow().getDecorView();
+        if(!(decor instanceof FrameLayout))return;
+        FrameLayout root=(FrameLayout)decor;
+        final LinearLayout controls=new LinearLayout(activity);
+        controls.setOrientation(LinearLayout.VERTICAL);
+        controls.setBackgroundColor(Color.argb(205,0,0,0));
         controls.setPadding(dp(activity,3),dp(activity,3),dp(activity,3),dp(activity,3));
-        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP | Gravity.RIGHT);
-        // Keep controls clear of the Android status bar on landscape phones.
+        FrameLayout.LayoutParams params=new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP|Gravity.RIGHT);
         params.topMargin=dp(activity,40);
-        params.rightMargin=dp(activity,12);
+        params.rightMargin=dp(activity,6);
         root.addView(controls,params);
-        controls.setElevation(dp(activity,24));
+        controls.setElevation(dp(activity,25));
+        LinearLayout first=new LinearLayout(activity);
+        first.setOrientation(LinearLayout.HORIZONTAL);
+        controls.addView(first);
+        LinearLayout second=new LinearLayout(activity);
+        second.setOrientation(LinearLayout.HORIZONTAL);
+        controls.addView(second);
 
         Button pip=button(activity,"▣ 작은창");
-        pip.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { enterPip(activity); }
+        pip.setOnClickListener(new View.OnClickListener(){
+            @Override public void onClick(View v){enterPip(activity);}
         });
-        controls.addView(pip);
+        first.addView(pip);
 
         final Button audio=button(activity,"♫ 음성만");
-        audio.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                if (manualAudio) {
-                    stopAudio(activity);
-                    manualAudio=false;
-                    playGlue(activity);
-                    audio.setText("♫ 음성만");
-                    return;
+        audio.setOnClickListener(new View.OnClickListener(){
+            @Override public void onClick(View v){
+                if(manualAudio){
+                    stopAudio(activity);manualAudio=false;playGlue(activity);
+                    audio.setText("♫ 음성만");return;
                 }
                 String url=resolveCurrentUrl(activity);
-                if(url==null){ toast(activity,"영상 재생 후 눌러 주세요"); return; }
-                manualAudio=true;
-                int position=getPosition(activity);
-                pauseGlue(activity);
-                startAudio(activity,url,position);
+                if(url==null){toast(activity,"영상 재생 후 눌러 주세요");return;}
+                manualAudio=true;int pos=getPosition(activity);
+                pauseGlue(activity);startAudio(activity,url,pos);
                 audio.setText("■ 음성종료");
             }
         });
-        controls.addView(audio);
+        first.addView(audio);
 
-        final Button rec=button(activity,"● 녹화");
-        rec.setTextColor(Color.rgb(250,120,120));
-        rec.setOnClickListener(new View.OnClickListener() {
-            private boolean recording=false;
-            @Override public void onClick(View v) {
-                if (recording) {
-                    Intent stop=new Intent(activity,RecordingService.class);
-                    stop.setAction(RecordingService.ACTION_STOP);
-                    activity.startService(stop);
-                    recording=false;
-                    rec.setText("● 녹화");
-                    toast(activity,"녹화 중지를 요청했습니다");
+        final Button rec=button(activity,
+                RecordingService.activeNow&&!RecordingService.recordingAudioNow?
+                "■ MP4 중지":"● MP4 녹화");
+        rec.setTextColor(Color.rgb(250,140,140));
+        rec.setOnClickListener(new View.OnClickListener(){
+            @Override public void onClick(View v){
+                if(RecordingService.activeNow) {
+                    if(RecordingService.recordingAudioNow) {
+                        toast(activity,"음성 녹음 중입니다. 알림창에서 먼저 중지해 주세요");
+                        return;
+                    }
+                    stopRecording(activity);rec.setText("● MP4 녹화");
                     return;
                 }
                 String url=resolveCurrentUrl(activity);
                 if(url==null){toast(activity,"영상 주소를 찾지 못했습니다");return;}
-                try {
-                    Intent start=new Intent(activity,RecordingService.class);
-                    start.setAction(RecordingService.ACTION_START);
-                    start.putExtra(RecordingService.EXTRA_URL,url);
-                    if(Build.VERSION.SDK_INT>=26) activity.startForegroundService(start);
-                    else activity.startService(start);
-                    recording=true;
-                    rec.setText("■ 녹화종료");
-                    toast(activity,"녹화 요청 완료. 알림창에서 상태를 확인하세요");
-                } catch(Exception ex) {toast(activity,"녹화 시작 실패: "+ex.getMessage());}
+                if(startRecording(activity,url,false)){
+                    rec.setText("■ MP4 중지");
+                    toast(activity,"영상 녹화 시작 · 화면을 꺼도 계속됩니다");
+                }
             }
         });
-        controls.addView(rec);
+        first.addView(rec);
+
+        final Button voice=button(activity,
+                RecordingService.activeNow&&RecordingService.recordingAudioNow?
+                "■ M4A 중지":"♪ 음성 녹음");
+        voice.setTextColor(Color.rgb(155,225,255));
+        voice.setOnClickListener(new View.OnClickListener(){
+            @Override public void onClick(View v){
+                if(RecordingService.activeNow){
+                    if(!RecordingService.recordingAudioNow) {
+                        toast(activity,"영상 녹화 중입니다. 알림창에서 먼저 중지해 주세요");
+                        return;
+                    }
+                    stopRecording(activity);voice.setText("♪ 음성 녹음");
+                    return;
+                }
+                String url=resolveCurrentUrl(activity);
+                if(url==null){toast(activity,"방송 영상 재생 후 눌러 주세요");return;}
+                if(startRecording(activity,url,true)){
+                    voice.setText("■ M4A 중지");
+                    toast(activity,"음성만 녹음 시작 · 화면 잠금 후에도 계속됩니다");
+                }
+            }
+        });
+        second.addView(voice);
+
+        Button rotate=button(activity,"↕ 세로/가로");
+        rotate.setOnClickListener(new View.OnClickListener(){
+            @Override public void onClick(View v){
+                int orientation=activity.getResources().getConfiguration().orientation;
+                if(orientation==android.content.res.Configuration.ORIENTATION_PORTRAIT)
+                    activity.setRequestedOrientation(
+                        android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+                else
+                    activity.setRequestedOrientation(
+                        android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+            }
+        });
+        second.addView(rotate);
         controls.bringToFront();
-        controls.invalidate();
-        if (Build.VERSION.SDK_INT>=33 &&
+        if(Build.VERSION.SDK_INT>=33 &&
                 activity.checkSelfPermission("android.permission.POST_NOTIFICATIONS")
-                    != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                        != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             activity.requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},2912);
         }
+    }
+
+    private static boolean startRecording(Activity a,String url,boolean audioOnly){
+        try {
+            Intent request=new Intent(a,RecordingService.class);
+            request.setAction(RecordingService.ACTION_START);
+            request.putExtra(RecordingService.EXTRA_URL,url);
+            request.putExtra(RecordingService.EXTRA_MODE,
+                    audioOnly?RecordingService.MODE_AUDIO:"video");
+            if(Build.VERSION.SDK_INT>=26)a.startForegroundService(request);
+            else a.startService(request);
+            return true;
+        }catch(Exception ex){
+            toast(a,"녹화 시작 실패: "+ex.getMessage());return false;
+        }
+    }
+
+    private static void stopRecording(Activity a){
+        try {
+            Intent stop=new Intent(a,RecordingService.class);
+            stop.setAction(RecordingService.ACTION_STOP);
+            a.startService(stop);
+            toast(a,"저장 파일 마무리 중 · 알림창에서 완료 확인");
+        }catch(Exception ex){toast(a,"녹화 중지 실패: "+ex.getMessage());}
     }
 
     private static int dp(Activity a,int v) {
