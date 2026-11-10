@@ -16,6 +16,7 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.util.Log;
 import android.view.SurfaceHolder;
 import java.lang.ref.WeakReference;
 
@@ -35,6 +36,7 @@ public final class PlaybackSessionService extends Service {
     private static final String CHANNEL="church_playback_session_v5";
     private static final int NOTIFY_ID=9611;
     private static final String PREFS="church_playback_session_state";
+    private static final String TAG="ChurchSession";
     private static volatile PlaybackSessionService active;
     private static WeakReference<PersistentVideoSurface> currentView=
         new WeakReference<PersistentVideoSurface>(null);
@@ -137,7 +139,10 @@ public final class PlaybackSessionService extends Service {
                 startForeground(NOTIFY_ID,notification());
                 return START_STICKY;
             }
-            open(url,title,isLive,0);
+            SharedPreferences snapshot=getSharedPreferences(PREFS,MODE_PRIVATE);
+            int lastPosition=(!isLive && url.equals(snapshot.getString("url",null))
+                 &&snapshot.getBoolean("active",false))?snapshot.getInt("position",0):0;
+            open(url,title,isLive,lastPosition);
             return START_STICKY;
         }
         if(intent==null){
@@ -157,6 +162,7 @@ public final class PlaybackSessionService extends Service {
         main.removeCallbacks(heartbeat);
         releaseMedia();
         currentUrl=url;
+        Log.i(TAG,"SESSION_START one foreground media player, resumeMs="+position);
         currentTitle=(title!=null&&!title.isEmpty())?title:"연세중앙교회 영상";
         live=isLive;
         manuallyPaused=false;
@@ -172,6 +178,7 @@ public final class PlaybackSessionService extends Service {
         if(destroyed || currentUrl==null)return;
         releaseMedia();
         ready=false;
+        Log.i(TAG,"SESSION_PREPARE continuous stream");
         try{
             final MediaPlayer player=new MediaPlayer();
             media=player;
@@ -185,6 +192,7 @@ public final class PlaybackSessionService extends Service {
             player.setOnPreparedListener(p->{
                 if(media!=p)return;
                 ready=true;retries=0;
+                Log.i(TAG,"SESSION_READY player prepared");
                 if(!live && resumePosition>0){
                     try{p.seekTo(resumePosition);}catch(Exception ignored){}
                 }
@@ -199,7 +207,10 @@ public final class PlaybackSessionService extends Service {
             });
             player.setOnErrorListener((p,what,extra)->{
                 if(media!=p)return true;
+                try{resumePosition=Math.max(0,p.getCurrentPosition());}
+                catch(Exception ignored){}
                 ready=false;
+                Log.w(TAG,"SESSION_ERROR "+what+"; scheduling retry, userPaused="+manuallyPaused);
                 dispatchError(p,what,extra);
                 // Do not silently abandon a live stream on a transient error.
                 if(!manuallyPaused && currentUrl!=null){
@@ -245,6 +256,7 @@ public final class PlaybackSessionService extends Service {
         }
     }
     public void userPause(){
+        Log.i(TAG,"USER_PAUSE pressed");
         manuallyPaused=true;
         if(media!=null&&ready){
             try{if(media.isPlaying())media.pause();}catch(Exception ignored){}
@@ -254,6 +266,7 @@ public final class PlaybackSessionService extends Service {
         dispatchState();
     }
     public void userResume(){
+        Log.i(TAG,"USER_RESUME pressed");
         manuallyPaused=false;
         if(media!=null&&ready){
             try{media.start();}catch(Exception ignored){}
@@ -346,6 +359,7 @@ public final class PlaybackSessionService extends Service {
         manager.notify(NOTIFY_ID,notification());
     }
     private void stopByUser(){
+        Log.i(TAG,"USER_STOP pressed");
         getSharedPreferences(PREFS,MODE_PRIVATE).edit().putBoolean("active",false).remove("url").apply();
         main.removeCallbacksAndMessages(null);
         releaseMedia();
