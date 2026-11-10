@@ -25,6 +25,7 @@ import java.util.WeakHashMap;
  */
 public final class AppSettings {
     public static final String ORIENTATION="orientation";
+    public static final String PLAYBACK_ENGINE="playback_engine";
     public static final String PIP_HOME="pip_home";
     public static final String PIP_BUTTON="pip_button";
     public static final String BACKGROUND_AUDIO="background_audio";
