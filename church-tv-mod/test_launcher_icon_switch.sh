@@ -5,32 +5,30 @@ APK='testapk/church_tv_mod_pip_background_recording.apk'
 adb root || true
 adb wait-for-device
 adb install -r "$APK"
-# Start the settings component directly and inspect the screen before any
-# assertions so a test failure cannot hide the actual Android UI state.
+# Wait for the original TV splash to finish its delayed navigation before
+# opening Settings. The old app sometimes launches IntroActivity on first boot.
 adb shell am force-stop "$PKG" || true
+adb shell am start -n "$PKG/yonsei_church.yonsei.tv.view.Intro.IntroActivity"
+sleep 22
 adb shell am start -n "$PKG/com.church.recordmod.SettingsActivity"
-sleep 8
+sleep 5
 adb shell dumpsys activity activities | grep -E 'topResumedActivity|ResumedActivity' | tail -4 || true
-adb shell uiautomator dump /sdcard/icon-settings.xml >/dev/null || true
-adb exec-out cat /sdcard/icon-settings.xml > icon-settings.xml || true
+adb shell uiautomator dump /sdcard/icon-settings.xml >/dev/null
+adb exec-out cat /sdcard/icon-settings.xml > icon-settings.xml
 adb exec-out screencap -p > icon-settings.png
 adb logcat -d -v threadtime > icon-initial-logcat.txt
 python3 - <<'PY'
 from pathlib import Path
 from xml.etree import ElementTree as ET
 p=Path('icon-settings.xml')
-print('INITIAL_ICON_UI_XML_BYTES',p.stat().st_size)
 try:
- root=ET.parse(p).getroot()
- texts=[v.attrib.get('text','') for v in root.iter('node')]
- print('INITIAL_ICON_UI_TEXTS',texts[:60])
+    root=ET.parse(p).getroot()
+    texts=[v.attrib.get('text','') for v in root.iter('node')]
+    print('ICON_SETTINGS_VISIBLE_LABELS',[x for x in texts if x][:28])
 except Exception as ex:
- print('ICON_UI_XML_ERROR',repr(ex))
+    print('ICON_SETTINGS_XML_ERROR',repr(ex))
+    raise
 PY
-grep -q '녹화 표시' icon-settings.xml; then break; fi
-  echo "Settings was not ready; trying again" >&2
-done
-adb exec-out screencap -p > icon-settings.png
 grep -q '녹화 표시' icon-settings.xml
 grep -q '원본 스타일' icon-settings.xml
 echo "PASS_ICON_PREVIEW_LABELS"
