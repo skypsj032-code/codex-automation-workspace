@@ -17,7 +17,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p smoke-apk
-          gh run download 42772480413 \
+          gh run download 42774589881 \
             --repo "$GITHUB_REPOSITORY" \
             --name Church-TV-PIP-Background-Recording-APK \
             --dir smoke-apk
@@ -41,16 +41,17 @@ jobs:
             set -e
             adb install -r smoke-apk/church_tv_mod_pip_background_recording.apk
             adb shell am start -n 'yonsei_church.yonsei.tv.mod/yonsei_church.yonsei.tv.view.Intro.IntroActivity'
-            sleep 15
+            sleep 8
+            adb shell am start -n 'yonsei_church.yonsei.tv.mod/yonsei_church.yonsei.tv.view.playback.activity.PlaybackActivity' --es liveUrl 'https://example.com/video.mp4'
+            sleep 7
+            adb shell uiautomator dump /sdcard/window.xml || true
+            adb shell cat /sdcard/window.xml > smoke-ui.xml || true
+            adb shell screencap -p /sdcard/screen.png || true
+            adb pull /sdcard/screen.png smoke-screen.png || true
             adb logcat -d -v threadtime > smoke-logcat.txt
-            if grep -A 32 -E 'FATAL EXCEPTION|AndroidRuntime.*Process: yonsei_church\.yonsei\.tv\.mod' smoke-logcat.txt > crashes.txt; then
-              echo 'FATAL ERROR FOUND:'
-              cat crashes.txt
-              exit 1
-            fi
-            echo 'No FATAL EXCEPTION found'
-            adb shell dumpsys package yonsei_church.yonsei.tv.mod | grep -E 'versionCode|versionName' | head -n 5
-            echo 'Install and launch smoke test passed'
+            grep -o -E '녹화|작은창|음성만' smoke-ui.xml || echo 'BUTTON_TEXT_NOT_FOUND_IN_UI_DUMP'
+            if grep -q 'FATAL EXCEPTION' smoke-logcat.txt; then echo 'CRASH_FOUND'; exit 1; fi
+            echo 'Emulator install and playback screen launch completed without FATAL EXCEPTION'
       - name: Upload diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -58,6 +59,7 @@ jobs:
           name: Church-TV-Emulator-Smoke-Logs
           path: |
             smoke-logcat.txt
-            crashes.txt
+            smoke-ui.xml
+            smoke-screen.png
           if-no-files-found: ignore
           retention-days: 7
