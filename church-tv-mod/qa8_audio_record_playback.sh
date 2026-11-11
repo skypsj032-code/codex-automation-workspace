@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 PKG=yonsei_church.yonsei.tv.mod
-URL=http://10.0.2.2:8765/live.m3u8
+URL=http://127.0.0.1:8765/live.m3u8
 APK=qa8-apk/church_tv_mod_pip_background_recording.apk
 python3 church-tv-mod/qa6_continuous_stream.py --sample hls/sample.ts --port 8765 > qa8-hls.log 2>&1 &
 SERVER_PID=$!
@@ -15,6 +15,9 @@ echo QA8_TEST_AUDIO_HLS_SERVER_READY
 
 adb root || true
 adb wait-for-device
+adb reverse tcp:8765 tcp:8765
+echo QA8_ADB_REVERSE_ACTIVE
+adb reverse --list
 adb install -r "$APK"
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
 adb logcat -c || true
