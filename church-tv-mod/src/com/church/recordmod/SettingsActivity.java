@@ -27,12 +27,20 @@ public class SettingsActivity extends Activity {
     private static final int SUB=Color.rgb(177,192,209);
     private static final int ACCENT=Color.rgb(111,205,255);
     private LinearLayout root;
+    private Button widgetLengthButton;
 
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);
         AppSettings.applyOrientation(this);
         showMenu();
     }
+    @Override public void onResume(){
+        super.onResume();
+        if(widgetLengthButton!=null)
+            widgetLengthButton.setText("⏱ 홈 위젯 녹화시간 · "+
+                AppSettings.widgetDurationLabel(AppSettings.widgetDuration(this)));
+    }
+
     private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+0.5f);}
     private LinearLayout.LayoutParams full(){return new LinearLayout.LayoutParams(-1,-2);}
 
@@ -87,6 +95,7 @@ public class SettingsActivity extends Activity {
         widgetLength.setBackgroundColor(Color.rgb(54,75,99));
         widgetLength.setOnClickListener(v->startActivity(
             new android.content.Intent(this,WidgetDurationActivity.class)));
+        widgetLengthButton=widgetLength;
         root.addView(widgetLength,full());
         TextView widgetWaitNote=makeText(
             "위젯 녹화길이 0분 = 자동 종료 없음. 방송 시작 대기시간은 별도로 설정할 수 있어요.",
