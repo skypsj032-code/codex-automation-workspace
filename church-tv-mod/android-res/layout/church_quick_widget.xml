@@ -36,13 +36,13 @@
             <TextView android:id="@+id/church_widget_video"
                 android:layout_width="0dp" android:layout_weight="1"
                 android:layout_height="42dp" android:gravity="center"
-                android:text="● 영상" android:textSize="13sp" android:textStyle="bold"
+                android:text="● 녹화" android:textSize="13sp" android:textStyle="bold"
                 android:textColor="#FFFFFF" android:layout_marginRight="3dp"
                 android:background="@drawable/church_widget_button"/>
             <TextView android:id="@+id/church_widget_audio"
                 android:layout_width="0dp" android:layout_weight="1"
                 android:layout_height="42dp" android:gravity="center"
-                android:text="♫ 음성" android:textSize="13sp" android:textStyle="bold"
+                android:text="♫ 녹음" android:textSize="13sp" android:textStyle="bold"
                 android:textColor="#FFFFFF" android:layout_marginRight="3dp"
                 android:background="@drawable/church_widget_button"/>
             <TextView android:id="@+id/church_widget_stop"
