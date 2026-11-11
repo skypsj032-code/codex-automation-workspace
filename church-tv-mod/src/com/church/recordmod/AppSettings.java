@@ -40,8 +40,28 @@ public final class AppSettings {
     public static final String SHOW_CONTROLS="show_controls";
     public static final String ICON_STYLE="launcher_icon_style";
     public static final String SCHEDULE_ENABLED="schedule_enabled";
+    public static final String WIDGET_DURATION_MINUTES="widget_duration_minutes";
     public static final String NOTIFICATION_DETAIL="notification_detail";
     private static final String STORE="church_tv_user_options_v3";
+    // Widget quick-record duration: 0 means no app-defined automatic stop.
+    // 1..10080 minutes covers custom durations up to 7 days.
+    public static final int MAX_WIDGET_DURATION_MINUTES=10080;
+    public static int widgetDuration(Context c){
+        int value=prefs(c).getInt(WIDGET_DURATION_MINUTES,0);
+        return value>=0 && value<=MAX_WIDGET_DURATION_MINUTES?value:0;
+    }
+    public static void saveWidgetDuration(Context c,int minutes){
+        if(minutes<0 || minutes>MAX_WIDGET_DURATION_MINUTES)
+            throw new IllegalArgumentException("녹화 길이는 0~10080분 사이여야 합니다.");
+        prefs(c).edit().putInt(WIDGET_DURATION_MINUTES,minutes).apply();
+        ChurchQuickWidget.updateAll(c);
+    }
+    public static String widgetDurationLabel(int minutes){
+        if(minutes<=0)return "무제한";
+        if(minutes>=60 && minutes%60==0)return (minutes/60)+"시간";
+        return minutes+"분";
+    }
+
     private static final WeakHashMap<Activity,Boolean> MENU_ATTACHED=new WeakHashMap<Activity,Boolean>();
     private static boolean registered=false;
     private AppSettings(){}
