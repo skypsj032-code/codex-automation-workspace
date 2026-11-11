@@ -152,7 +152,7 @@ s,count=re.subn(r'android:versionName="[^"]+"','android:versionName="1.0.7-PIP-R
 if count!=1: print('Version name is stored in apktool.yml instead of manifest')
 s,count=re.subn(r'android:versionCode="\d+"','android:versionCode="10701"',s,count=1)
 if count!=1: print('Version code is stored in apktool.yml instead of manifest')
-s,count=re.subn(r'(<application\b[^>]*?)android:label="[^"]+"',r'\1android:label="연세중앙교회 녹화판"',s,count=1,flags=re.S)
+s,count=re.subn(r'(<application\b[^>]*?)android:label="[^"]+"',r'\1android:label="연세중앙교회 로고스박스"',s,count=1,flags=re.S)
 if count!=1: raise SystemExit('application label not found')
 # The launcher activity has its own app label, overriding <application>.
 # Change this too so users can distinguish the modified app from the original.
@@ -160,7 +160,7 @@ intro_tag = r'<activity\b[^>]*android:name="yonsei_church.yonsei.tv.view.Intro.I
 def replace_intro_label(m):
     tag = m.group()
     updated, n = re.subn(r'android:label="[^"]+"',
-                         'android:label="연세중앙교회 녹화판"', tag, count=1)
+                         'android:label="연세중앙교회 로고스박스"', tag, count=1)
     if n != 1: raise SystemExit('Intro launcher label not found')
     return updated
 s, changed = re.subn(intro_tag, replace_intro_label, s, count=1)
@@ -201,13 +201,18 @@ services='''
         </receiver>
         <receiver android:name="com.church.recordmod.ChurchQuickWidget"
                   android:exported="true"
-                  android:label="연세중앙교회 빠른 녹화">
+                  android:label="로고스박스 · 빠른 녹화">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider"
                        android:resource="@xml/church_widget_info"/>
         </receiver>
+        <activity android:name="com.church.recordmod.WidgetDurationActivity"
+                  android:exported="false"
+                  android:screenOrientation="portrait"
+                  android:theme="@android:style/Theme.Material.NoActionBar"
+                  android:label="위젯 녹화시간" />
         <activity android:name="com.church.recordmod.RecordingScheduleActivity"
                   android:exported="false"
                   android:screenOrientation="portrait"
@@ -257,7 +262,7 @@ services+='''
             android:targetActivity="yonsei_church.yonsei.tv.view.Intro.IntroActivity"
             android:enabled="true" android:exported="true"
             android:icon="@drawable/church_launcher_record"
-            android:label="연세중앙교회 녹화판">
+            android:label="연세중앙교회 로고스박스">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -268,7 +273,7 @@ services+='''
             android:targetActivity="yonsei_church.yonsei.tv.view.Intro.IntroActivity"
             android:enabled="false" android:exported="true"
             android:icon="@drawable/church_launcher_original"
-            android:label="연세중앙교회 녹화판">
+            android:label="연세중앙교회 로고스박스">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -286,9 +291,9 @@ manifest.write_text(s,encoding='utf8')
 # Bump version metadata saved in apktool.yml.
 meta=root/'apktool.yml'
 y=meta.read_text(encoding='utf8')
-y,n=re.subn(r'(?m)^(\s*versionCode:\s*)[^\n]+$',lambda m:m.group(1)+"10800",y,count=1)
+y,n=re.subn(r'(?m)^(\s*versionCode:\s*)[^\n]+$',lambda m:m.group(1)+"10810",y,count=1)
 if n!=1:raise SystemExit('apktool.yml versionCode not found')
-y,n=re.subn(r'(?m)^(\s*versionName:\s*)[^\n]+$',lambda m:m.group(1)+"1.0.7-SCHEDULE-WIDGET",y,count=1)
+y,n=re.subn(r'(?m)^(\s*versionName:\s*)[^\n]+$',lambda m:m.group(1)+"1.0.7-LOGOSBOX-WIDGET-DURATION",y,count=1)
 if n!=1:raise SystemExit('apktool.yml versionName not found')
 meta.write_text(y,encoding='utf8')
 
