@@ -180,7 +180,7 @@ body=body[:main_filter.start()]+body[main_filter.end():]
 s=s[:intro_section.start()]+intro_section.group(1)+body+intro_section.group(3)+s[intro_section.end():]
 
 
-permissions=['ACCESS_NETWORK_STATE','WAKE_LOCK','FOREGROUND_SERVICE','FOREGROUND_SERVICE_MEDIA_PLAYBACK','FOREGROUND_SERVICE_DATA_SYNC','POST_NOTIFICATIONS']
+permissions=['ACCESS_NETWORK_STATE','WAKE_LOCK','FOREGROUND_SERVICE','FOREGROUND_SERVICE_MEDIA_PLAYBACK','FOREGROUND_SERVICE_DATA_SYNC','POST_NOTIFICATIONS','RECEIVE_BOOT_COMPLETED','SCHEDULE_EXACT_ALARM']
 addition='\n'.join('    <uses-permission android:name="android.permission.'+p+'" />' for p in permissions)
 if s.count('<application')!=1: raise SystemExit('application tag unexpected')
 s=s.replace('<application',addition+'\n    <application',1)
@@ -189,6 +189,30 @@ pattern=r'(<activity\b[^>]*android:name="'+re.escape(actname)+r'"[^>]*?)(\s*/?>)
 s,count=re.subn(pattern,lambda m: m.group(1)+' android:supportsPictureInPicture="true" android:resizeableActivity="true" android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"'+m.group(2),s,count=1)
 if count!=1: raise SystemExit('PlaybackActivity manifest entry not found')
 services='''
+        <receiver android:name="com.church.recordmod.RecordingAlarmReceiver"
+                  android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+        <receiver android:name="com.church.recordmod.ChurchQuickWidget"
+                  android:exported="true"
+                  android:label="연세중앙교회 빠른 녹화">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                       android:resource="@xml/church_widget_info"/>
+        </receiver>
+        <activity android:name="com.church.recordmod.RecordingScheduleActivity"
+                  android:exported="false"
+                  android:screenOrientation="portrait"
+                  android:theme="@android:style/Theme.Material.NoActionBar"
+                  android:label="자동 예약 녹화" />
         <service android:name="com.church.recordmod.RecordingService"
                  android:exported="false" android:foregroundServiceType="dataSync" />
         <service android:name="com.church.recordmod.BackgroundAudioService"
@@ -262,9 +286,9 @@ manifest.write_text(s,encoding='utf8')
 # Bump version metadata saved in apktool.yml.
 meta=root/'apktool.yml'
 y=meta.read_text(encoding='utf8')
-y,n=re.subn(r'(?m)^(\s*versionCode:\s*)[^\n]+$',lambda m:m.group(1)+"10790",y,count=1)
+y,n=re.subn(r'(?m)^(\s*versionCode:\s*)[^\n]+$',lambda m:m.group(1)+"10800",y,count=1)
 if n!=1:raise SystemExit('apktool.yml versionCode not found')
-y,n=re.subn(r'(?m)^(\s*versionName:\s*)[^\n]+$',lambda m:m.group(1)+"1.0.7-ICON-CHOICE",y,count=1)
+y,n=re.subn(r'(?m)^(\s*versionName:\s*)[^\n]+$',lambda m:m.group(1)+"1.0.7-SCHEDULE-WIDGET",y,count=1)
 if n!=1:raise SystemExit('apktool.yml versionName not found')
 meta.write_text(y,encoding='utf8')
 
