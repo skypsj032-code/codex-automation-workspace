@@ -1,0 +1,49 @@
+name: Logosbox Apple Light UI and Recording Library QA
+on:
+  push:
+    paths: [".github/workflows/logosbox-apple-ui-test.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  apple-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch signed Apple-style APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p apple-apk
+          gh run download 42978900862 --repo "$GITHUB_REPOSITORY" --name Church-TV-PIP-Background-Recording-APK --dir apple-apk
+          test -s apple-apk/church_tv_mod_pip_background_recording.apk
+          bash -n church-tv-mod/apple_ui_smoke.sh
+      - name: Enable hardware emulator
+        run: sudo chmod 666 /dev/kvm || true
+      - name: Verify Apple-styled Logosbox screens on Android 15
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          cores: 2
+          ram-size: 2048M
+          heap-size: 512M
+          disable-animations: true
+          emulator-boot-timeout: 900
+          script: bash church-tv-mod/apple_ui_smoke.sh
+      - name: Upload screen captures and crash logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Logosbox-Apple-Light-Screenshots
+          path: |
+            apple-*.xml
+            apple-*.png
+            apple-*.txt
+          retention-days: 7
+          if-no-files-found: ignore
