@@ -179,7 +179,7 @@ public final class ScheduledRecordingManager {
         // recording outside its originally requested window.
         long latestDue=ONCE.equals(j.repeat)?j.atMillis:
              latestOccurrence(j,now);
-        if(latestDue<=0||now<latestDue-120000L ||
+        if(latestDue<=0||now+1500L<latestDue ||
             now>latestDue+j.durationMinutes*60000L){
             armNext(context,j,now);
             return;
