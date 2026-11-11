@@ -670,6 +670,16 @@ public class RecordingService extends Service {
             library.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             PendingIntent openLibrary=PendingIntent.getActivity(this,95,library,mutableFlags());
             b.addAction(android.R.drawable.ic_media_play,"▶ 녹화 보관함",openLibrary);
+            Intent direct=new Intent(this,RecordedMediaActivity.class);
+            direct.setAction("com.church.recordmod.OPEN_FINISHED_RECORDING");
+            direct.setData(savedMediaUri);
+            direct.putExtra(RecordedMediaActivity.EXTRA_MEDIA_URI,savedMediaUri.toString());
+            direct.putExtra(RecordedMediaActivity.EXTRA_MIME,savedMediaMime);
+            direct.putExtra(RecordedMediaActivity.EXTRA_FILENAME,savedMediaName);
+            direct.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|
+                Intent.FLAG_ACTIVITY_SINGLE_TOP|Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            PendingIntent play=PendingIntent.getActivity(this,97,direct,mutableFlags());
+            b.addAction(android.R.drawable.ic_media_play,"▶ 저장 파일 재생",play);
         }else{
             Intent schedules=new Intent(this,RecordingScheduleActivity.class);
             PendingIntent open=PendingIntent.getActivity(this,96,schedules,mutableFlags());
