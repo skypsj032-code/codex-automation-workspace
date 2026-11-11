@@ -88,6 +88,8 @@ public final class RecordedMediaActivity extends Activity {
         if(session!=null && session.isPlaying())session.userPause();
         build();
         startSavedMedia();
+        if(i.getBooleanExtra("share_now",false))
+            ui.postDelayed(()->shareMedia(),350);
     }
 
     private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
