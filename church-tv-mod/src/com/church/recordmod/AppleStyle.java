@@ -1,0 +1,93 @@
+package com.church.recordmod;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.Button;
+import android.widget.TextView;
+
+/**
+ * Clean, accessible, Apple-inspired Android style; NOT an iOS imitation.
+ * Native Android widgets, notification controls, and accessibility remain.
+ */
+public final class AppleStyle {
+    public static final int CANVAS=Color.rgb(245,245,247); // grouped background
+    public static final int SURFACE=Color.WHITE;
+    public static final int INK=Color.rgb(29,29,31);
+    public static final int SECONDARY=Color.rgb(110,110,115);
+    public static final int TERTIARY=Color.rgb(142,142,147);
+    public static final int SEPARATOR=Color.rgb(229,229,234);
+    public static final int ACCENT=Color.rgb(202,28,50); // church emblem red
+    public static final int SOFT_RED=Color.rgb(255,238,241);
+    public static final int GREEN=Color.rgb(36,149,97);
+    private AppleStyle(){}
+    public static int dp(Context c,float value){
+        return (int)(value*c.getResources().getDisplayMetrics().density+0.5f);
+    }
+    public static GradientDrawable rounded(Context c,int color,float radiusDp){
+        GradientDrawable bg=new GradientDrawable();
+        bg.setColor(color);
+        bg.setCornerRadius(dp(c,radiusDp));
+        return bg;
+    }
+    public static GradientDrawable bordered(Context c,int color,float radiusDp){
+        GradientDrawable bg=rounded(c,color,radiusDp);
+        bg.setStroke(dp(c,1),SEPARATOR);
+        return bg;
+    }
+    public static void window(Activity activity){
+        activity.getWindow().setStatusBarColor(CANVAS);
+        activity.getWindow().setNavigationBarColor(SURFACE);
+        if(Build.VERSION.SDK_INT>=23){
+            View decor=activity.getWindow().getDecorView();
+            int flags=decor.getSystemUiVisibility()|View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            if(Build.VERSION.SDK_INT>=26)flags|=View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            decor.setSystemUiVisibility(flags);
+        }
+    }
+    public static TextView label(Context c,String title,int sp,int color,boolean bold){
+        TextView text=new TextView(c);
+        text.setText(title);
+        text.setTextSize(sp);
+        text.setTextColor(color);
+        text.setIncludeFontPadding(true);
+        if(bold)text.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        else text.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));
+        return text;
+    }
+    public static Button button(Context c,String label,boolean primary){
+        Button button=new Button(c);
+        button.setText(label);
+        button.setAllCaps(false);
+        button.setTextSize(14);
+        button.setTextColor(primary?Color.WHITE:INK);
+        button.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        button.setMinHeight(dp(c,44));
+        button.setMinimumHeight(dp(c,44));
+        button.setPadding(dp(c,13),0,dp(c,13),0);
+        button.setBackground(rounded(c,primary?ACCENT:SURFACE,14));
+        button.setElevation(primary?dp(c,1):0);
+        return button;
+    }
+    public static void accent(Button b,boolean primary){
+        Context c=b.getContext();
+        b.setTextColor(primary?Color.WHITE:INK);
+        b.setBackground(rounded(c,primary?ACCENT:SURFACE,14));
+    }
+    public static ColorStateList switchThumb(){
+        return new ColorStateList(
+            new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},
+            new int[]{SURFACE,SURFACE});
+    }
+    public static ColorStateList switchTrack(){
+        return new ColorStateList(
+            new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},
+            new int[]{ACCENT,Color.rgb(198,198,203)});
+    }
+}
