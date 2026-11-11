@@ -86,7 +86,7 @@ public final class WidgetDurationActivity extends Activity {
         heading.setTypeface(null,1);
         root.addView(heading,margins(0,9));
         TextView intro=label(
-            "위젯의 ● 녹화 또는 ♫ 녹음을 누르면 여기서 설정한 시간만큼 저장합니다.",
+            "위젯의 ● 라이브 녹화 또는 ♫ 라이브 녹음을 누르면 현재 방송을 녹화합니다. 방송이 없으면 녹화할 수 없어요.",
             14,SECONDARY);
         root.addView(intro,margins(0,15));
 
