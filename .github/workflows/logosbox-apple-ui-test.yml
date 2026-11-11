@@ -36,6 +36,7 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 900
           script: bash church-tv-mod/apple_ui_smoke.sh
+          # Wait for the original startup splash and retry UI hierarchy on a clean emulator.
       - name: Upload screen captures and crash logs
         if: always()
         uses: actions/upload-artifact@v4
