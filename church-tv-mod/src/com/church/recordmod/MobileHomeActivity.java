@@ -420,6 +420,12 @@ public final class MobileHomeActivity extends Activity {
                 handler.post(()->{
                     if(isFinishing()||job!=generation)return;
                     page.removeAllViews();
+                    // Keep quick record, schedules and the library available
+                    // even when the catalog API fails or times out.
+                    if("home".equals(current)){
+                        pageHeading("로고스박스","영상 목록을 불러오는 중 문제가 생겼어요");
+                        homeQuickActions();
+                    }
                     error("인터넷 연결 또는 방송 서버를 확인해 주세요.\n"+why,onRetry);
                 });
             }
