@@ -8,12 +8,17 @@ import android.content.Intent;
 public final class RecordingAlarmReceiver extends BroadcastReceiver {
     public static final String ACTION_START="com.church.recordmod.SCHEDULE_START";
     public static final String ACTION_STOP="com.church.recordmod.SCHEDULE_STOP";
+    public static final String ACTION_REMOVE="com.church.recordmod.SCHEDULE_REMOVE";
 
     @Override public void onReceive(Context context,Intent intent){
         if(intent==null)return;
         String action=intent.getAction();
         if(ACTION_START.equals(action)){
             ScheduledRecordingManager.fire(context,intent.getIntExtra("schedule_id",-1));
+            return;
+        }
+        if(ACTION_REMOVE.equals(action)){
+            ScheduledRecordingManager.delete(context,intent.getIntExtra("schedule_id",-1));
             return;
         }
         if(ACTION_STOP.equals(action)){
