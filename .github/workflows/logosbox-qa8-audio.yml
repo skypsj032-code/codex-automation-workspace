@@ -51,6 +51,7 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 800
           script: bash church-tv-mod/qa8_audio_record_playback.sh
+          # App uses adb reverse localhost to reach the fixture HLS server.
       - name: Upload audio and playback diagnostics even when failing
         if: always()
         uses: actions/upload-artifact@v4
