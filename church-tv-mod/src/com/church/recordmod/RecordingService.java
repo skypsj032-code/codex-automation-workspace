@@ -53,6 +53,10 @@ public class RecordingService extends Service {
     public static volatile boolean recordingAudioNow=false;
     private static volatile String widgetState="";
     public static String publicStatus(){return widgetState;}
+    public static void showQuickCheck(android.content.Context context,String text){
+        widgetState=text==null?"라이브 방송 확인 중":text;
+        ChurchQuickWidget.updateAll(context);
+    }
     private volatile boolean resolveLive;
     private volatile boolean waitForLive;
     private volatile long liveWaitDeadlineMillis;
@@ -134,9 +138,11 @@ public class RecordingService extends Service {
         }
         recordingAudioNow=MODE_AUDIO.equals(intent.getStringExtra(EXTRA_MODE));
         if(recordingAudioNow && !AppSettings.enabled(this,AppSettings.AUDIO_RECORD)){
+            announceFailure("설정에서 라이브 음성 녹음이 꺼져 있습니다");
             stopSelf();return START_NOT_STICKY;
         }
         if(!recordingAudioNow && !AppSettings.enabled(this,AppSettings.VIDEO_RECORD)){
+            announceFailure("설정에서 라이브 영상 녹화가 꺼져 있습니다");
             stopSelf();return START_NOT_STICKY;
         }
         startWallClock=System.currentTimeMillis();
@@ -272,8 +278,26 @@ public class RecordingService extends Service {
                     }
                 }
             }
+            // Never publish a file that only has a container header or
+            // unparseable codec track. This avoids non-playable 'completed' entries.
+            try{
+                StreamFinalizer.verifyPlayable(finished,audio &&
+                    (mime.startsWith("audio/")));
+            }catch(Exception verifyError){
+                if(!audio && hls && finished!=captured){
+                    // On older Samsung codecs a remux can fail even though the
+                    // original TS contains valid H.264/AAC samples. Preserve it
+                    // as TS, not as a bogus MP4.
+                    StreamFinalizer.verifyPlayable(captured,false);
+                    finished=captured;ext=".m2ts";mime="video/mp2t";
+                    conversionError="MP4 재생 호환성 검사 실패: "+verifyError.getMessage();
+                }else{
+                    throw new IOException("녹화 파일의 재생 데이터 검사 실패: "+
+                        verifyError.getMessage(),verifyError);
+                }
+            }
             String name=RecordingNames.generatedName(audio,ext,recordingEndedAt);
-            state="저장 중: "+name;
+            state="파일 검사 완료 · 저장 중: "+name;
             updateStatus();
             destStream=openOutput(name,mime);
             FileInputStream input=new FileInputStream(finished);
@@ -303,7 +327,7 @@ public class RecordingService extends Service {
                 (conversionError==null?"MP4 저장 완료: ":"TS 저장 완료(MP4 미지원): ")+name;
         }catch(Exception ex){
             outcome="녹화 저장 오류: "+ex.getMessage();
-            if(!published)finishOutput(false);
+            if(!published)try{finishOutput(false);}catch(IOException ignored){}
         }finally{
             running=false;activeNow=false;recordingAudioNow=false;
             resolveLive=false;waitForLive=false;liveWaitDeadlineMillis=0;
@@ -404,15 +428,21 @@ public class RecordingService extends Service {
         return new FileOutputStream(new File(dir,name));
     }
 
-    private void finishOutput(boolean keep) {
-        if(Build.VERSION.SDK_INT>=29&&destination!=null) {
-            try{
-                if(!keep){getContentResolver().delete(destination,null,null);return;}
-                ContentValues v=new ContentValues();
-                v.put(MediaStore.Video.Media.IS_PENDING,0);
-                getContentResolver().update(destination,v,null,null);
-            }catch(Exception ignored){}
+    private void finishOutput(boolean keep) throws IOException {
+        if(Build.VERSION.SDK_INT<29 || destination==null)return;
+        if(!keep){
+            try{getContentResolver().delete(destination,null,null);}
+            catch(Exception ex){android.util.Log.e("ChurchRecorder","Cleanup failed",ex);}
+            return;
         }
+        // Android hides pending media from the library; failure cannot be
+        // silently ignored or a saved recording appears to be missing.
+        ContentValues v=new ContentValues();
+        v.put(MediaStore.MediaColumns.IS_PENDING,0);
+        try{
+            int changed=getContentResolver().update(destination,v,null,null);
+            if(changed<1)throw new IOException("녹화파일 공개 처리에 실패했습니다 (MediaStore)");
+        }catch(SecurityException e){throw new IOException("녹화 파일 저장 권한이 없습니다",e);}
     }
 
     private HttpURLConnection connect(String path)throws IOException {
