@@ -20,7 +20,7 @@ jobs:
           set -euo pipefail
           mkdir -p testapk
           for n in $(seq 1 12);do
-            if gh run download 42962725533 --repo "$GITHUB_REPOSITORY" --name Church-TV-PIP-Background-Recording-APK --dir testapk;then break;fi
+            if gh run download 42963836898 --repo "$GITHUB_REPOSITORY" --name Church-TV-PIP-Background-Recording-APK --dir testapk;then break;fi
             sleep 8
           done
           test -s testapk/church_tv_mod_pip_background_recording.apk
@@ -67,6 +67,8 @@ jobs:
             qa6-*.png
             qa6-*.txt
             qa6-*.log
+            qa6-*.bin
+            qa6-*.json
             qa6-app-name.txt
           retention-days: 7
           if-no-files-found: ignore
