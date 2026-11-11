@@ -152,6 +152,17 @@ public final class RecordingScheduleActivity extends Activity {
             }
         });
         root.addView(add,block(1,17));
+        Button quick=button("🧪 1분 뒤 5분 테스트 예약");
+        quick.setOnClickListener(v->{
+            try{
+                ScheduledRecordingManager.Job job=ScheduledRecordingManager.add(this,
+                    System.currentTimeMillis()+60000L,5,ScheduledRecordingManager.ONCE,
+                    mode,true);
+                Toast.makeText(this,"1분 후 예약 테스트 등록",Toast.LENGTH_LONG).show();
+                render();
+            }catch(Exception e){Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();}
+        });
+        root.addView(quick,block(0,16));
 
         TextView listTitle=label("등록된 예약",19,Color.WHITE);
         listTitle.setTypeface(null,1);
