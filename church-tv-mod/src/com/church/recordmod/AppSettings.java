@@ -39,6 +39,8 @@ public final class AppSettings {
     public static final String LIVE_AUTO_RECORD="live_auto_record";
     public static final String SHOW_CONTROLS="show_controls";
     public static final String ICON_STYLE="launcher_icon_style";
+    public static final String SCHEDULE_ENABLED="schedule_enabled";
+    public static final String NOTIFICATION_DETAIL="notification_detail";
     private static final String STORE="church_tv_user_options_v3";
     private static final WeakHashMap<Activity,Boolean> MENU_ATTACHED=new WeakHashMap<Activity,Boolean>();
     private static boolean registered=false;
@@ -51,7 +53,8 @@ public final class AppSettings {
         if(BACKGROUND_AUDIO.equals(key)||BACKGROUND_RECORD.equals(key)||
                 PIP_HOME.equals(key)||PIP_BUTTON.equals(key)||
                 VIDEO_RECORD.equals(key)||AUDIO_RECORD.equals(key)||
-                LIVE_WAIT.equals(key)||SHOW_CONTROLS.equals(key)) {
+                LIVE_WAIT.equals(key)||SHOW_CONTROLS.equals(key)||
+                SCHEDULE_ENABLED.equals(key)||NOTIFICATION_DETAIL.equals(key)) {
             return prefs(c).getBoolean(key,true);
         }
         return prefs(c).getBoolean(key,false);
