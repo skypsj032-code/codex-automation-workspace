@@ -80,6 +80,12 @@ public final class RecordingLibraryActivity extends Activity {
             if(c==null)return;
             while(c.moveToNext()){
                 String name=c.getString(1),mime=c.getString(2);
+                // Some Android media providers classify MPEG-4 audio as
+                // video/mp4. Audio entries queried from the audio collection
+                // must still open in the recorded-audio player.
+                boolean audioCollection=table.equals(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI);
+                if(audioCollection&&(mime==null||!mime.startsWith("audio/")))
+                    mime="audio/mp4";
                 if(name==null||name.length()==0)continue;
                 files.add(new Entry(ContentUris.withAppendedId(table,c.getLong(0)),name,
                     mime==null?"video/mp4":mime,Math.max(0,c.getLong(3)),c.getLong(4)*1000));
@@ -113,7 +119,7 @@ public final class RecordingLibraryActivity extends Activity {
         list.addView(header,block(0,12));
         long bytes=0;for(Entry e:files)bytes+=e.bytes;
         TextView summary=AppleStyle.label(this,
-            "녹화 "+files.size()+"개 · "+size(bytes)+" 사용 중",
+            "저장 파일 "+files.size()+"개 · "+size(bytes)+" 사용 중",
             13,AppleStyle.SECONDARY,false);
         list.addView(summary,block(0,16));
 
