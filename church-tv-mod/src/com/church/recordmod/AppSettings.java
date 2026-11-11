@@ -3,6 +3,8 @@ package com.church.recordmod;
 import android.app.Activity;
 import android.app.Application;
 import android.content.Context;
+import android.content.BroadcastReceiver;
+import android.content.IntentFilter;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
@@ -18,6 +20,7 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import java.util.WeakHashMap;
+import java.lang.ref.WeakReference;
 
 /**
  * Persistent user preferences. Every visible toggle is consumed by real app
@@ -75,6 +78,7 @@ public final class AppSettings {
 
     private static final WeakHashMap<Activity,Boolean> MENU_ATTACHED=new WeakHashMap<Activity,Boolean>();
     private static boolean registered=false;
+    private static WeakReference<Activity> foreground=new WeakReference<Activity>(null);
     private AppSettings(){}
 
     public static SharedPreferences prefs(Context c) {
@@ -154,16 +158,37 @@ public final class AppSettings {
                 @Override public void onActivityCreated(Activity activity,Bundle state){}
                 @Override public void onActivityStarted(Activity activity){}
                 @Override public void onActivityResumed(Activity activity){
-                    if(activity.getPackageName().equals(ownPackage))
+                    if(activity.getPackageName().equals(ownPackage)){
+                        foreground=new WeakReference<Activity>(activity);
                         applyOrientation(activity);
+                        if(!(activity instanceof RecordingNameActivity)){
+                            activity.getWindow().getDecorView().post(
+                                ()->RecordingNameActivity.maybeLaunch(activity));
+                        }
+                    }
                 }
-                @Override public void onActivityPaused(Activity activity){}
+                @Override public void onActivityPaused(Activity activity){
+                    if(foreground.get()==activity)foreground.clear();
+                }
                 @Override public void onActivityStopped(Activity activity){}
                 @Override public void onActivitySaveInstanceState(Activity activity,Bundle state){}
                 @Override public void onActivityDestroyed(Activity activity){
                     MENU_ATTACHED.remove(activity);
                 }
             });
+            final BroadcastReceiver recordingReady=new BroadcastReceiver(){
+                @Override public void onReceive(Context context,Intent intent){
+                    Activity visible=foreground.get();
+                    if(visible!=null && !visible.isFinishing())
+                        visible.getWindow().getDecorView().post(
+                            ()->RecordingNameActivity.maybeLaunch(visible));
+                }
+            };
+            IntentFilter finishFilter=new IntentFilter(RecordingNames.ACTION_READY);
+            if(Build.VERSION.SDK_INT>=33)
+                a.getApplicationContext().registerReceiver(recordingReady,finishFilter,
+                    Context.RECEIVER_NOT_EXPORTED);
+            else a.getApplicationContext().registerReceiver(recordingReady,finishFilter);
         }
         if(!showMenu||MENU_ATTACHED.containsKey(a))return;
         View decor=a.getWindow().getDecorView();

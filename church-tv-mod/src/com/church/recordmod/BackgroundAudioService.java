@@ -92,6 +92,10 @@ public class BackgroundAudioService extends Service {
             player=null;
         }
     }
+    @Override public void onTaskRemoved(Intent rootIntent){
+        release();stopForeground(true);stopSelf();
+        super.onTaskRemoved(rootIntent);
+    }
     @Override public void onDestroy(){release();super.onDestroy();}
     @Override public IBinder onBind(Intent intent){return null;}
 }

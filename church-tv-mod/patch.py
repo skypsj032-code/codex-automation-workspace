@@ -228,6 +228,11 @@ services='''
 services+='''
         <service android:name="com.church.recordmod.PlaybackSessionService"
                  android:exported="false" android:foregroundServiceType="mediaPlayback" />
+        <activity android:name="com.church.recordmod.RecordingNameActivity"
+                 android:exported="false"
+                 android:screenOrientation="portrait"
+                 android:theme="@android:style/Theme.Material.Light.NoActionBar"
+                 android:label="녹화 파일 이름 정하기" />
         <activity android:name="com.church.recordmod.RecordingLibraryActivity"
                  android:exported="false"
                  android:screenOrientation="portrait"
@@ -298,9 +303,9 @@ manifest.write_text(s,encoding='utf8')
 # Bump version metadata saved in apktool.yml.
 meta=root/'apktool.yml'
 y=meta.read_text(encoding='utf8')
-y,n=re.subn(r'(?m)^(\s*versionCode:\s*)[^\n]+$',lambda m:m.group(1)+"10823",y,count=1)
+y,n=re.subn(r'(?m)^(\s*versionCode:\s*)[^\n]+$',lambda m:m.group(1)+"10824",y,count=1)
 if n!=1:raise SystemExit('apktool.yml versionCode not found')
-y,n=re.subn(r'(?m)^(\s*versionName:\s*)[^\n]+$',lambda m:m.group(1)+"1.0.7-AUDIO-REPLAY-FIX",y,count=1)
+y,n=re.subn(r'(?m)^(\s*versionName:\s*)[^\n]+$',lambda m:m.group(1)+"1.0.7-S25-NAMING-FIX",y,count=1)
 if n!=1:raise SystemExit('apktool.yml versionName not found')
 meta.write_text(y,encoding='utf8')
 

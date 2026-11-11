@@ -62,6 +62,7 @@ public final class MobilePlayerActivity extends Activity {
     private boolean appPaused=false;
     private boolean openingSettings=false;
     private boolean inPip=false;
+    private boolean pipExitPending=false;
     private int pausedPosition=0;
     private boolean resumeFromAudio=false;
 
@@ -243,7 +244,7 @@ public final class MobilePlayerActivity extends Activity {
         stopVideo.setOnClickListener(v->{
             userStopped=true;
             userPaused=true;
-            if(video!=null)video.stopPlayback();
+            PlaybackSessionService.command(this,PlaybackSessionService.ACTION_STOP);
             finish();
         });
 
@@ -458,6 +459,7 @@ public final class MobilePlayerActivity extends Activity {
     }
     @Override public void onPictureInPictureModeChanged(boolean pip,Configuration conf){
         super.onPictureInPictureModeChanged(pip,conf);
+        if(inPip && !pip)pipExitPending=true;
         inPip=pip;
         pipTransition=false;
         if(nativeController!=null)nativeController.hide();
@@ -490,6 +492,7 @@ public final class MobilePlayerActivity extends Activity {
 
     @Override public void onResume(){
         super.onResume();
+        pipExitPending=false;
         appPaused=false;
         openingSettings=false;
         pipTransition=false;
@@ -544,6 +547,10 @@ public final class MobilePlayerActivity extends Activity {
     }
 
     @Override public void onDestroy(){
+        // Closing PiP is explicit exit; expanding PiP clears pipExitPending.
+        if(!userStopped && isFinishing() && !isChangingConfigurations() &&
+           (inPip || pipExitPending))
+            PlaybackSessionService.command(this,PlaybackSessionService.ACTION_STOP);
         // Detaching the video surface must NOT destroy the foreground player.
         // The user may be in PiP or returning to the home/settings screen.
         if(video!=null)video.disposeSurface();

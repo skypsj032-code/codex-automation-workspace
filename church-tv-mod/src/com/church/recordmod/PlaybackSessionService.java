@@ -427,6 +427,12 @@ public final class PlaybackSessionService extends Service {
         }
         ready=false;
     }
+    @Override public void onTaskRemoved(Intent rootIntent){
+        // Recents swipe is an explicit exit, unlike Home or screen lock.
+        // RecordingService is independent and must keep saving recordings.
+        stopByUser();
+        super.onTaskRemoved(rootIntent);
+    }
     @Override public void onDestroy(){
         destroyed=true;
         if(active==this)active=null;

@@ -218,6 +218,8 @@ public class RecordingService extends Service {
                 HttpURLConnection c=current;if(c!=null)c.disconnect();
                 current=null;
             }
+            // Capture stop time, not the later conversion/save time.
+            long recordingEndedAt=System.currentTimeMillis();
             if(captured==null || captured.length()<512){
                 if(captureError!=null)throw new IOException("저장할 데이터가 없습니다: "+captureError);
                 throw new IOException("저장할 영상 데이터가 없습니다");
@@ -270,8 +272,7 @@ public class RecordingService extends Service {
                     }
                 }
             }
-            String stamp=new SimpleDateFormat("yyyyMMdd_HHmmss",Locale.KOREA).format(new Date());
-            String name=(audio?"연세중앙교회_음성_":"연세중앙교회_영상_")+stamp+ext;
+            String name=RecordingNames.generatedName(audio,ext,recordingEndedAt);
             state="저장 중: "+name;
             updateStatus();
             destStream=openOutput(name,mime);
@@ -293,6 +294,7 @@ public class RecordingService extends Service {
             }
             savedMediaMime=mime;
             savedMediaName=name;
+            RecordingNames.enqueue(this,savedMediaUri,name,mime);
             published=true;
             outcome=audio?
                 (originalPreserved?"음성 분리 실패 · 원본 방송 저장: ":
@@ -319,6 +321,14 @@ public class RecordingService extends Service {
             state=outcome;
             NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
             nm.notify(ID+1,notifyBuild(state,false));
+            if(published){
+                // Android blocks forced background Activity launches over lock.
+                // A visible screen prompts now; otherwise notification or next
+                // foreground launch opens the persisted naming queue.
+                Intent ready=new Intent(RecordingNames.ACTION_READY);
+                ready.setPackage(getPackageName());
+                sendBroadcast(ready);
+            }
             ChurchQuickWidget.updateAll(this);
             task=null;
             stopForeground(true);
@@ -582,7 +592,7 @@ public class RecordingService extends Service {
               new Notification.Builder(this);
         String title=ongoing?(recordingAudioNow?"♫ 연세중앙교회 음성 녹음 중":
             "● 연세중앙교회 영상 녹화 중"):
-            savedMediaUri!=null?"녹화 저장 완료 · 탭하여 열기":"연세중앙교회 녹화 결과";
+            savedMediaUri!=null?"녹화 저장 완료 · 이름 정하기":"연세중앙교회 녹화 결과";
         long elapsed=startWallClock>0?System.currentTimeMillis()-startWallClock:0;
         String size=String.format(Locale.KOREA,"%.1f MB",written/1048576.0);
         String recorderMode=scheduleId>=0?"예약 녹화":
@@ -619,22 +629,17 @@ public class RecordingService extends Service {
             PendingIntent calendar=PendingIntent.getActivity(this,96,schedules,mutableFlags());
             b.addAction(android.R.drawable.ic_menu_my_calendar,"⏰ 예약",calendar);
         }else if(savedMediaUri!=null){
-            Intent result=new Intent(this,RecordedMediaActivity.class);
-            result.setAction("com.church.recordmod.OPEN_SAVED_RECORDING");
-            result.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            result.putExtra(RecordedMediaActivity.EXTRA_MEDIA_URI,savedMediaUri.toString());
-            result.putExtra(RecordedMediaActivity.EXTRA_MIME,savedMediaMime);
-            result.putExtra(RecordedMediaActivity.EXTRA_FILENAME,savedMediaName);
-            result.setData(savedMediaUri);
-            result.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            PendingIntent openSaved=PendingIntent.getActivity(this,94,result,mutableFlags());
-            b.setContentIntent(openSaved);
-            b.addAction(android.R.drawable.ic_media_play,"▶ 녹화 파일 재생",openSaved);
-            Intent share=new Intent(result);
-            share.setAction("com.church.recordmod.SHARE_SAVED_RECORDING");
-            share.putExtra("share_now",true);
-            PendingIntent shareIntent=PendingIntent.getActivity(this,95,share,mutableFlags());
-            b.addAction(android.R.drawable.ic_menu_share,"공유",shareIntent);
+            Intent naming=new Intent(this,RecordingNameActivity.class);
+            naming.setAction("com.church.recordmod.NAME_SAVED_RECORDING");
+            naming.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            naming.setData(savedMediaUri);
+            PendingIntent openNaming=PendingIntent.getActivity(this,94,naming,mutableFlags());
+            b.setContentIntent(openNaming);
+            b.addAction(android.R.drawable.ic_menu_edit,"✎ 파일 이름 정하기",openNaming);
+            Intent library=new Intent(this,RecordingLibraryActivity.class);
+            library.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            PendingIntent openLibrary=PendingIntent.getActivity(this,95,library,mutableFlags());
+            b.addAction(android.R.drawable.ic_media_play,"▶ 녹화 보관함",openLibrary);
         }else{
             Intent schedules=new Intent(this,RecordingScheduleActivity.class);
             PendingIntent open=PendingIntent.getActivity(this,96,schedules,mutableFlags());
