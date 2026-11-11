@@ -113,7 +113,7 @@ public final class AudioWaveformView extends View {
                 int b=Math.max(a+1,Math.min(peaks.length,(int)Math.ceil(right)));
                 float peak=0;
                 for(int i=a;i<b;i++)peak=Math.max(peak,peaks[i]);
-                float amp=Math.max(dp(.8),Math.min(half,peak*half));
+                float amp=Math.max(dp(.8f),Math.min(half,peak*half));
                 line(c,Color.rgb(101,108,122),dp(1.5f),x+1,center-amp,x+1,center+amp);
             }
         }else{
