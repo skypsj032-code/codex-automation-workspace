@@ -432,6 +432,7 @@ public final class MobileHomeActivity extends Activity {
             value->{
                 JSONArray sections=new JSONArray(value);
                 pageHeading("최신 예배 · 찬양","최근 설교와 찬양을 편하게 시청해 보세요");
+                homeQuickActions();
                 Button liveShortcut=button("● 라이브 방송 바로가기");
                 liveShortcut.setTextColor(Color.rgb(255,190,190));
                 liveShortcut.setOnClickListener(v->choose("live"));
@@ -488,11 +489,11 @@ public final class MobileHomeActivity extends Activity {
         String url=banner.optString("url","");
         if(image.isEmpty()||url.isEmpty())return;
         LinearLayout panel=column();
-        panel.setBackground(bg(PANEL,14));
+        panel.setBackground(bg(PANEL,19));
         panel.setPadding(dp(10),dp(10),dp(10),dp(11));
         ImageView cover=new ImageView(this);
         cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        cover.setBackground(bg(Color.rgb(35,53,70),10));
+        cover.setBackground(bg(AppleStyle.CANVAS,13));
         panel.addView(cover,new LinearLayout.LayoutParams(-1,dp(170)));
         loadImage(cover,image);
         TextView desc=text("추천 영상 바로보기  ▶",14,WHITE,true);
@@ -518,10 +519,10 @@ public final class MobileHomeActivity extends Activity {
         if(url.isEmpty())return;
         LinearLayout card=row();
         card.setPadding(dp(9),dp(10),dp(9),dp(10));
-        card.setBackground(bg(PANEL,12));
+        card.setBackground(bg(PANEL,16));
         ImageView photo=new ImageView(this);
         photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        photo.setBackground(bg(Color.rgb(33,55,75),9));
+        photo.setBackground(bg(AppleStyle.CANVAS,10));
         photo.setContentDescription(name+" 썸네일");
         LinearLayout.LayoutParams imageSize=new LinearLayout.LayoutParams(dp(122),dp(78));
         card.addView(photo,imageSize);
@@ -650,7 +651,7 @@ public final class MobileHomeActivity extends Activity {
         TextView tip=text("실시간 방송 상태를 확인하고 있어요.\n"+
             "자동 대기가 켜져 있으면 방송 시작 후 이 화면에서 바로 입장합니다.",15,WHITE,false);
         tip.setPadding(dp(16),dp(16),dp(16),dp(16));
-        tip.setBackground(bg(PANEL,12));
+        tip.setBackground(bg(AppleStyle.SURFACE,16));
         page.addView(tip,verticalSpace(3,12));
         Button refresh=button("지금 방송 확인");
         page.addView(refresh,verticalSpace(0,8));
@@ -697,7 +698,8 @@ public final class MobileHomeActivity extends Activity {
             pageHeading("● 방송 중","현재 시청 가능한 라이브 방송이 있어요");
             TextView ready=text("지금 방송 중입니다.  ▶",17,WHITE,true);
             ready.setPadding(dp(17),dp(18),dp(17),dp(18));
-            ready.setBackground(bg(Color.rgb(21,92,111),12));
+            ready.setTextColor(ACCENT);
+            ready.setBackground(bg(AppleStyle.SOFT_RED,17));
             page.addView(ready,verticalSpace(8,10));
             ready.setOnClickListener(v->openLive(stream,live.optString("finishTime","")));
             if(AppSettings.enabled(this,AppSettings.LIVE_WAIT)&&foreground&&!liveOpened){
@@ -709,7 +711,7 @@ public final class MobileHomeActivity extends Activity {
             TextView info=text(notice.isEmpty()?"현재 방송이 열리지 않았습니다.":notice,
                 15,WHITE,false);
             info.setPadding(dp(14),dp(19),dp(14),dp(19));
-            info.setBackground(bg(PANEL,12));
+            info.setBackground(bg(AppleStyle.SURFACE,16));
             page.addView(info,verticalSpace(9,14));
             if(AppSettings.enabled(this,AppSettings.LIVE_WAIT)){
                 TextView poll=text("자동 확인 중 · "+(AppSettings.pollMs(this)/1000)+
