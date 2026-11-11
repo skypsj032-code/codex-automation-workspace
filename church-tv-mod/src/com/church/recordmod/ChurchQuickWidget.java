@@ -35,6 +35,8 @@ public final class ChurchQuickWidget extends AppWidgetProvider {
         if(action==null)return;
         if(ACTION_VIDEO.equals(action)||ACTION_AUDIO.equals(action)){
             if(!RecordingService.activeNow){
+                RecordingService.showQuickCheck(context,
+                    ACTION_AUDIO.equals(action)?"라이브 음성 녹음 준비 중":"라이브 영상 녹화 준비 중");
                 Intent start=new Intent(context,RecordingService.class);
                 start.setAction(RecordingService.ACTION_START);
                 start.putExtra(RecordingService.EXTRA_MODE,
@@ -55,6 +57,8 @@ public final class ChurchQuickWidget extends AppWidgetProvider {
                     else context.startService(start);
                 }catch(Exception ex){
                     android.util.Log.e("ChurchWidget","Quick record start failed",ex);
+                    RecordingService.showQuickCheck(context,
+                        "녹화 시작 실패: "+ex.getClass().getSimpleName());
                 }
             }
             updateAll(context);
