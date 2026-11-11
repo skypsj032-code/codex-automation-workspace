@@ -28,6 +28,9 @@ mkdir -p "$BASE/classes" "$BASE/dex"
 find "$ROOT/src" -name '*.java' -print0 | xargs -0 javac -source 8 -target 8 -encoding UTF-8 -cp "$ANDROID_JAR" -d "$BASE/classes"
 find "$BASE/classes" -name '*.class' -print0 | xargs -0 "$BUILD_TOOLS/d8" --min-api 21 --lib "$ANDROID_JAR" --output "$BASE/dex"
 test -s "$BASE/dex/classes.dex"
+# Install widget XML resources into the decoded APK before aapt2 compilation.
+mkdir -p "$DECODE/res"
+cp -R "$ROOT/android-res/." "$DECODE/res/"
 java -jar "$APKTOOL" b "$DECODE" -o "$BASE/unsigned.apk"
 cp "$BASE/dex/classes.dex" "$BASE/classes2.dex"
 zip -d "$BASE/unsigned.apk" 'META-INF/*' || true
