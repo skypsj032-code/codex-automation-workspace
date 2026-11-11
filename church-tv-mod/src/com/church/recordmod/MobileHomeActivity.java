@@ -440,7 +440,8 @@ public final class MobileHomeActivity extends Activity {
                 pageHeading("최신 예배 · 찬양","최근 설교와 찬양을 편하게 시청해 보세요");
                 homeQuickActions();
                 Button liveShortcut=button("● 라이브 방송 바로가기");
-                liveShortcut.setTextColor(Color.rgb(255,190,190));
+                liveShortcut.setTextColor(ACCENT);
+                liveShortcut.setBackground(bg(AppleStyle.SOFT_RED,14));
                 liveShortcut.setOnClickListener(v->choose("live"));
                 page.addView(liveShortcut,verticalSpace(2,12));
                 if(sections.length()==0){error("표시할 영상이 없어요.",this::loadHome);return;}
