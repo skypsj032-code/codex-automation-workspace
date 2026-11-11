@@ -299,6 +299,7 @@ public final class MobileHomeActivity extends Activity {
         addMenuAction("♧  어린이","kids",null);
         addMenuAction("⌚  자동 녹화 예약",null,RecordingScheduleActivity.class);
         addMenuAction("▣  녹화 보관함",null,RecordingLibraryActivity.class);
+        addMenuAction("⇧  NotebookLM 음악파일 업로드",null,NotebookShareActivity.class);
         addMenuAction("⚙  설정",null,SettingsActivity.class);
     }
     private void addMenuAction(String label,String mode,Class<?> destination){
@@ -329,6 +330,10 @@ public final class MobileHomeActivity extends Activity {
         quick(extras,"▤ 보관함",false,()->
             startActivity(new Intent(this,RecordingLibraryActivity.class)));
         card.addView(extras,verticalSpace(8,0));
+        Button notebook=AppleStyle.button(this,"⇧ NotebookLM 음악파일 업로드",false);
+        notebook.setOnClickListener(v->
+            startActivity(new Intent(this,NotebookShareActivity.class)));
+        card.addView(notebook,verticalSpace(9,0));
         TextView info=text(RecordingService.activeNow?
             "● 녹화 진행 중 · 알림에서 종료하거나 저장할 수 있어요":
             "위젯 녹화시간: "+AppSettings.widgetDurationLabel(AppSettings.widgetDuration(this)),
