@@ -84,6 +84,17 @@ public class SettingsActivity extends Activity {
             "꺼두면 등록된 예약을 보관하지만 시간이 되어도 자동 녹화를 시작하지 않습니다.");
         toggle("녹화 알림 자세히 표시","notification_detail",true,
             "알림창에 경과 시간, 저장 용량, 예약 정보 및 바로가기 버튼을 보여 줍니다.");
+        if(android.os.Build.VERSION.SDK_INT>=33 &&
+           checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=
+             android.content.pm.PackageManager.PERMISSION_GRANTED){
+            Button permission=new Button(this);
+            permission.setAllCaps(false);
+            permission.setText("🔔 알림 표시 권한 허용");
+            permission.setTextColor(Color.WHITE);
+            permission.setOnClickListener(v->
+                requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},4300));
+            root.addView(permission,full());
+        }
         TextView widgetHint=makeText(
             "위젯은 홈 화면을 길게 누른 뒤 → 위젯 → 연세중앙교회 녹화판에서 추가하거나 예약 관리 화면에서 바로 추가할 수 있어요.",
             12,SUB);
@@ -231,6 +242,7 @@ public class SettingsActivity extends Activity {
         sw.setOnCheckedChangeListener((CompoundButton v,boolean checked)->{
             AppSettings.prefs(this).edit().putBoolean(key,checked).apply();
             if(AppSettings.LIVE_WAIT.equals(key)&&!checked)LiveWaitHooks.cancel();
+            if(AppSettings.SCHEDULE_ENABLED.equals(key))ScheduledRecordingManager.rescheduleAll(this);
         });
         head.addView(sw);
         card.addView(head,full());
