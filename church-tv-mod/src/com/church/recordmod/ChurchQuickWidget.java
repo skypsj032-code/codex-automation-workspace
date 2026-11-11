@@ -72,19 +72,22 @@ public final class ChurchQuickWidget extends AppWidgetProvider {
         if(tab!=null)i.putExtra("open_tab",tab);
         return PendingIntent.getActivity(c,request,i,flags());
     }
+    private static int res(Context c,String name,String type){
+        return c.getResources().getIdentifier(name,type,c.getPackageName());
+    }
     private static RemoteViews views(Context c){
-        RemoteViews v=new RemoteViews(c.getPackageName(),R.layout.church_quick_widget);
-        v.setOnClickPendingIntent(R.id.church_widget_live,
+        RemoteViews v=new RemoteViews(c.getPackageName(),res(c,"church_quick_widget","layout"));
+        v.setOnClickPendingIntent(res(c,"church_widget_live","id"),
             open(c,MobileHomeActivity.class,610,"live"));
-        v.setOnClickPendingIntent(R.id.church_widget_video,
+        v.setOnClickPendingIntent(res(c,"church_widget_video","id"),
             broadcast(c,ACTION_VIDEO,611));
-        v.setOnClickPendingIntent(R.id.church_widget_audio,
+        v.setOnClickPendingIntent(res(c,"church_widget_audio","id"),
             broadcast(c,ACTION_AUDIO,612));
-        v.setOnClickPendingIntent(R.id.church_widget_stop,
+        v.setOnClickPendingIntent(res(c,"church_widget_stop","id"),
             broadcast(c,ACTION_STOP,613));
-        v.setOnClickPendingIntent(R.id.church_widget_schedules,
+        v.setOnClickPendingIntent(res(c,"church_widget_schedules","id"),
             open(c,RecordingScheduleActivity.class,614,null));
-        v.setOnClickPendingIntent(R.id.church_widget_header,
+        v.setOnClickPendingIntent(res(c,"church_widget_header","id"),
             open(c,MobileHomeActivity.class,615,null));
         String status;
         if(RecordingService.activeNow){
@@ -103,7 +106,7 @@ public final class ChurchQuickWidget extends AppWidgetProvider {
                     .format(new Date(nearest));
         }
         if(status.length()>37)status=status.substring(0,37)+"…";
-        v.setTextViewText(R.id.church_widget_status,status);
+        v.setTextViewText(res(c,"church_widget_status","id"),status);
         return v;
     }
     public static void updateAll(Context context){
