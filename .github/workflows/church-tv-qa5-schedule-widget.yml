@@ -1,0 +1,54 @@
+name: Church TV QA5 Schedule Widget and Alarm Test
+on:
+  push:
+    paths: [".github/workflows/church-tv-qa5-schedule-widget.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  schedule-widget:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Retrieve enhanced signed APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p qa5-apk
+          for n in $(seq 1 14); do
+            if gh run download 42932541225 --repo "$GITHUB_REPOSITORY" --name Church-TV-PIP-Background-Recording-APK --dir qa5-apk; then break; fi
+            sleep 8
+          done
+          test -s qa5-apk/church_tv_mod_pip_background_recording.apk
+      - name: Verify test script syntax
+        run: bash -n church-tv-mod/qa5_schedule_widget_test.sh
+      - name: Enable KVM
+        run: sudo chmod 666 /dev/kvm || true
+      - name: Android 15 check schedule UI, alarm, widget and screen-lock delivery
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          cores: 2
+          ram-size: 2048M
+          heap-size: 512M
+          disable-animations: true
+          emulator-boot-timeout: 900
+          script: bash church-tv-mod/qa5_schedule_widget_test.sh
+      - name: Preserve real screenshots, alarm and notification logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Church-TV-QA5-Schedule-Widget-Results
+          path: |
+            qa5-*.png
+            qa5-*.txt
+            qa5-*.xml
+          if-no-files-found: ignore
+          retention-days: 7
