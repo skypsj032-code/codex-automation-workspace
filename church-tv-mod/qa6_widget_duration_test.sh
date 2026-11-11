@@ -140,9 +140,21 @@ if grep -F 'RecordingService' qa6-timed-services.txt >/dev/null;then
 fi
 echo QA6_ONE_MINUTE_AUTO_STOP_PASS
 adb shell input keyevent 26
-adb shell 'find /sdcard/Movies -type f \( -name "*.mp4" -o -name "*.ts" \)' > qa6-saved-files.txt || true
+adb shell 'find /sdcard/Movies -type f \( -name "*.mp4" -o -name "*.m2ts" -o -name "*.ts" \)' > qa6-saved-files.txt || true
 cat qa6-saved-files.txt
 test -s qa6-saved-files.txt
+saved="$(head -n1 qa6-saved-files.txt | tr -d '\r')"
+adb pull "$saved" qa6-saved-video.bin
+test "$(stat -c %s qa6-saved-video.bin)" -gt 4096
+ffprobe -v error -show_entries stream=codec_type,codec_name -show_entries format=format_name,duration,size -of json qa6-saved-video.bin > qa6-saved-ffprobe.json
+cat qa6-saved-ffprobe.json
+python3 - <<'PY'
+import json
+data=json.load(open('qa6-saved-ffprobe.json'))
+assert data.get('streams'),"Saved recording has no playable media stream"
+assert any(s.get('codec_type')=='video' for s in data['streams']),"Saved video stream missing"
+print('QA6_SAVED_VIDEO_DECODABLE_PASS',data.get('format',{}).get('format_name'))
+PY
 adb logcat -d -v threadtime > qa6-final-logcat.txt
 if grep -A 30 'FATAL EXCEPTION' qa6-final-logcat.txt | grep -q "$PKG";then
   echo QA6_APP_CRASH_FOUND
