@@ -1,0 +1,65 @@
+name: Logosbox QA7 Real MediaStore Library
+on:
+  push:
+    paths: [".github/workflows/logosbox-qa7-library.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  library:
+    runs-on: ubuntu-latest
+    timeout-minutes: 29
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download signed audited APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p qa7-apk
+          for attempt in $(seq 1 15);do
+            if gh run download 42982855728 --repo "$GITHUB_REPOSITORY" --name Church-TV-PIP-Background-Recording-APK --dir qa7-apk;then break;fi
+            sleep 8
+          done
+          test -s qa7-apk/church_tv_mod_pip_background_recording.apk
+          bash -n church-tv-mod/qa7_recording_library_test.sh
+      - name: Generate 2s unencrypted HLS transport stream
+        run: |
+          set -euo pipefail
+          mkdir -p hls
+          ffmpeg -hide_banner -loglevel error -y \
+            -f lavfi -i testsrc2=size=320x180:rate=15 \
+            -f lavfi -i sine=frequency=550:sample_rate=44100 \
+            -t 2 -c:v libx264 -pix_fmt yuv420p -preset ultrafast \
+            -g 30 -c:a aac -b:a 64k -ar 44100 \
+            -f mpegts hls/sample.ts
+          test -s hls/sample.ts
+      - name: Enable accelerated emulator
+        run: sudo chmod 666 /dev/kvm || true
+      - name: Android 14 record then inspect own MediaStore files
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 2
+          ram-size: 2048M
+          heap-size: 512M
+          disable-animations: true
+          emulator-boot-timeout: 750
+          script: bash church-tv-mod/qa7_recording_library_test.sh
+      - name: Save recording and UI logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Logosbox-QA7-MediaStore-Recorded-Library
+          path: |
+            qa7-*.txt
+            qa7-*.xml
+            qa7-*.png
+            qa7-*.json
+            qa7-*.log
+          retention-days: 7
+          if-no-files-found: ignore
