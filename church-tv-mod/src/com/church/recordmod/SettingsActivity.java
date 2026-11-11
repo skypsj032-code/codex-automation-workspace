@@ -71,6 +71,25 @@ public class SettingsActivity extends Activity {
         toggle("영상 화면 기능 버튼 표시","show_controls",true,
             "녹화·음성 녹음·화면 방향 버튼을 표시합니다. 설정은 홈 메뉴에서도 열 수 있어요.");
 
+        section("⏰ 자동 예약 녹화 · 홈 위젯");
+        Button planner=new Button(this);
+        planner.setAllCaps(false);
+        planner.setText("📅 자동 녹화 예약 관리");
+        planner.setTextColor(Color.WHITE);
+        planner.setBackgroundColor(Color.rgb(158,0,26));
+        planner.setOnClickListener(v->startActivity(
+            new android.content.Intent(this,RecordingScheduleActivity.class)));
+        root.addView(planner,full());
+        toggle("자동 예약 녹화 사용","schedule_enabled",true,
+            "꺼두면 등록된 예약을 보관하지만 시간이 되어도 자동 녹화를 시작하지 않습니다.");
+        toggle("녹화 알림 자세히 표시","notification_detail",true,
+            "알림창에 경과 시간, 저장 용량, 예약 정보 및 바로가기 버튼을 보여 줍니다.");
+        TextView widgetHint=makeText(
+            "위젯은 홈 화면을 길게 누른 뒤 → 위젯 → 연세중앙교회 녹화판에서 추가하거나 예약 관리 화면에서 바로 추가할 수 있어요.",
+            12,SUB);
+        widgetHint.setPadding(dp(3),dp(8),dp(3),dp(16));
+        root.addView(widgetHint,full());
+
         section("녹화 · 음성 저장");
         toggle("MP4/TS 영상 녹화 사용","video_record",true,
             "권한이 허용된 비암호화 영상의 녹화 버튼");
@@ -108,6 +127,8 @@ public class SettingsActivity extends Activity {
             .setNegativeButton("취소",null)
             .setPositiveButton("초기화",(dialog,which)->{
                 AppSettings.prefs(this).edit().clear().apply();
+                ScheduledRecordingManager.rescheduleAll(this);
+                ChurchQuickWidget.updateAll(this);
                 LauncherIconManager.ensure(this);
                 AppSettings.applyOrientation(this);
                 showMenu();
