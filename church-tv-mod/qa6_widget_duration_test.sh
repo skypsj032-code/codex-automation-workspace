@@ -140,7 +140,7 @@ if grep -F 'RecordingService' qa6-timed-services.txt >/dev/null;then
 fi
 echo QA6_ONE_MINUTE_AUTO_STOP_PASS
 adb shell input keyevent 26
-adb shell find /sdcard/Movies -type f \( -name '*.mp4' -o -name '*.ts' \) > qa6-saved-files.txt || true
+adb shell 'find /sdcard/Movies -type f \( -name "*.mp4" -o -name "*.ts" \)' > qa6-saved-files.txt || true
 cat qa6-saved-files.txt
 test -s qa6-saved-files.txt
 adb logcat -d -v threadtime > qa6-final-logcat.txt
