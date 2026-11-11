@@ -300,7 +300,7 @@ public final class RecordingScheduleActivity extends Activity {
             }catch(Exception ignored){}
         }
         new AlertDialog.Builder(this).setTitle("홈 화면 위젯 추가")
-            .setMessage("갤럭시 홈 화면의 빈 곳을 길게 누르고 → 위젯 → 연세중앙교회 녹화판 → 빠른 녹화 위젯을 선택하세요.")
+            .setMessage("갤럭시 홈 화면의 빈 곳을 길게 누르고 → 위젯 → 연세중앙교회 로고스박스 → 빠른 녹화 위젯을 선택하세요.")
             .setPositiveButton("확인",null).show();
     }
 }
