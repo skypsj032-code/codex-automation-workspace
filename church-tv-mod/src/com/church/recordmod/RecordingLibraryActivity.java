@@ -186,6 +186,12 @@ public final class RecordingLibraryActivity extends Activity {
         LinearLayout.LayoutParams deleteP=new LinearLayout.LayoutParams(dp(65),dp(44));
         deleteP.leftMargin=dp(5);actions.addView(delete,deleteP);
         card.addView(actions,block(12,0));
+        if(e.isAudio()){
+            Button notebook=AppleStyle.button(this,"⇧ NotebookLM으로 보내기",false);
+            notebook.setOnClickListener(v->
+                NotebookShare.shareAudio(this,e.uri,e.mime,e.name));
+            card.addView(notebook,block(7,0));
+        }
         list.addView(card,block(0,9));
     }
     private void open(Entry e){
