@@ -40,6 +40,7 @@ public final class RecordingScheduleActivity extends Activity {
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
         AppSettings.applyOrientation(this);
+        AppleStyle.window(this);
         // A user configuring timed recording should know whether Android can
         // actually show its start/progress/completion notifications.
         if(Build.VERSION.SDK_INT>=33 &&
@@ -69,11 +70,7 @@ public final class RecordingScheduleActivity extends Activity {
         return p;
     }
     private Button button(String text){
-        Button b=new Button(this);
-        b.setAllCaps(false);b.setText(text);b.setTextSize(14);
-        b.setTextColor(Color.WHITE);b.setBackgroundTintList(
-            android.content.res.ColorStateList.valueOf(Color.rgb(56,65,89)));
-        b.setMinHeight(dp(48));return b;
+        return AppleStyle.button(this,text,false);
     }
     private String stamp(long millis){
         return new SimpleDateFormat("yyyy-MM-dd (E) HH:mm",Locale.KOREA)
@@ -82,25 +79,25 @@ public final class RecordingScheduleActivity extends Activity {
     private void render(){
         ScrollView scroll=new ScrollView(this);
         scroll.setFillViewport(true);
-        scroll.setBackgroundColor(Color.rgb(16,25,38));
+        scroll.setBackgroundColor(AppleStyle.CANVAS);
         root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(15),dp(15),dp(15),dp(25));
         scroll.addView(root);
         setContentView(scroll);
-        TextView title=label("⏰ 자동 예약 녹화",23,Color.WHITE);
+        TextView title=label("자동 예약 녹화",26,AppleStyle.INK);
         title.setTypeface(null,1);
         root.addView(title,block(2,8));
         root.addView(label(
             "지정한 날짜·시간이 되면 앱을 직접 열지 않아도 라이브 방송을 확인하고 녹화를 시작합니다. 방송이 열리지 않으면 지정된 종료 시간까지만 기다립니다.",
-            13,Color.rgb(181,200,216)),block(1,12));
+            13,AppleStyle.SECONDARY),block(1,12));
 
         boolean exact=ScheduledRecordingManager.exactAvailable(this);
         TextView alarm=label(exact?"✓ 정확한 예약 실행 사용 가능":
                 "⚠ 정확한 알람 권한이 꺼져 있어 예약 시각이 지연될 수 있습니다",
-                13,exact?Color.rgb(147,227,185):Color.rgb(255,208,136));
+                13,exact?AppleStyle.GREEN:AppleStyle.ACCENT);
         alarm.setPadding(dp(9),dp(12),dp(9),dp(12));
-        alarm.setBackgroundColor(Color.rgb(37,50,68));
+        alarm.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,16));
         root.addView(alarm,block(2,7));
         if(!exact && Build.VERSION.SDK_INT>=31){
             Button permission=button("알람 및 리마인더 권한 열기");
@@ -117,10 +114,10 @@ public final class RecordingScheduleActivity extends Activity {
             root.addView(permission,block(1,10));
         }
 
-        TextView header=label("새 녹화 예약",18,Color.WHITE);
+        TextView header=label("새 녹화 예약",18,AppleStyle.INK);
         header.setTypeface(null,1);
         root.addView(header,block(12,6));
-        summary=label("시작  "+stamp(chosen.getTimeInMillis()),15,Color.rgb(167,229,255));
+        summary=label("시작  "+stamp(chosen.getTimeInMillis()),15,AppleStyle.ACCENT);
         root.addView(summary,block(1,3));
 
         Button date=button("📅 날짜와 시간 선택");
@@ -133,18 +130,20 @@ public final class RecordingScheduleActivity extends Activity {
 
         Switch waiting=new Switch(this);
         waiting.setText("방송 시작까지 기다리기");
-        waiting.setTextColor(Color.WHITE);
+        waiting.setTextColor(AppleStyle.INK);
         waiting.setTextSize(14);
         waiting.setChecked(wait);
+        waiting.setThumbTintList(AppleStyle.switchThumb());
+        waiting.setTrackTintList(AppleStyle.switchTrack());
         waiting.setOnCheckedChangeListener((compound,checked)->wait=checked);
         root.addView(waiting,block(10,10));
         TextView note=label(
             "방송이 예약 시각에 열리지 않았을 때 대기하도록 설정할 수 있습니다. 예약한 종료 시각 이후에는 녹화를 시작하지 않습니다.",
-            12,Color.rgb(173,185,203));
+            12,AppleStyle.SECONDARY);
         root.addView(note,block(0,12));
 
         Button add=button("✓ 이 일정으로 녹화 예약");
-        add.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(170,0,24)));
+        AppleStyle.accent(add,true);
         add.setOnClickListener(v->{
             try{
                 ScheduledRecordingManager.Job job=ScheduledRecordingManager.add(this,
@@ -171,25 +170,25 @@ public final class RecordingScheduleActivity extends Activity {
         });
         root.addView(quick,block(0,16));
 
-        TextView listTitle=label("등록된 예약",19,Color.WHITE);
+        TextView listTitle=label("등록된 예약",19,AppleStyle.INK);
         listTitle.setTypeface(null,1);
         root.addView(listTitle,block(7,8));
         List<ScheduledRecordingManager.Job> jobs=ScheduledRecordingManager.list(this);
         if(jobs.isEmpty())root.addView(label("아직 예약된 녹화가 없어요.",13,
-            Color.rgb(174,190,206)),block(4,12));
+            AppleStyle.SECONDARY),block(4,12));
         for(ScheduledRecordingManager.Job job:jobs){
             LinearLayout item=new LinearLayout(this);
             item.setOrientation(LinearLayout.HORIZONTAL);
             item.setGravity(Gravity.CENTER_VERTICAL);
             item.setPadding(dp(10),dp(10),dp(7),dp(10));
-            item.setBackgroundColor(Color.rgb(34,48,66));
+            item.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,15));
             long next=ScheduledRecordingManager.nextStart(job,System.currentTimeMillis());
             String when=next>0?stamp(next):"지난 예약";
             TextView entry=label((RecordingService.MODE_AUDIO.equals(job.mode)?"♫ 음성":"● 영상")+
                 " · "+when+"\n"+job.durationMinutes+"분 · "+
                 (ScheduledRecordingManager.ONCE.equals(job.repeat)?"1회":
                 ScheduledRecordingManager.DAILY.equals(job.repeat)?"매일":"매주")+
-                (job.waitForLive?" · 방송 시작 대기":""),13,Color.WHITE);
+                (job.waitForLive?" · 방송 시작 대기":""),13,AppleStyle.INK);
             item.addView(entry,new LinearLayout.LayoutParams(0,-2,1));
             Button delete=button("삭제");
             delete.setTextSize(12);
@@ -223,7 +222,7 @@ public final class RecordingScheduleActivity extends Activity {
         back.setOnClickListener(v->finish());
         root.addView(back,block(2,5));
         root.addView(label("※ Wi-Fi 전용 녹화가 켜져 있으면 모바일 데이터에서 자동 녹화가 시작되지 않습니다. 인터넷·배터리 상태와 방송 서버에 따라 지연될 수 있습니다.",
-            12,Color.rgb(173,188,204)),block(7,0));
+            12,AppleStyle.SECONDARY),block(7,0));
     }
     private TextView buttonTitle(String title,Runnable click){
         Button b=button(title);
