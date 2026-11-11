@@ -83,6 +83,9 @@ public final class MobilePlayerActivity extends Activity {
         if(state!=null){
             pausedPosition=Math.max(0,state.getInt("last_video_position",0));
             audioOnly=state.getBoolean("listening_mode",false);
+        }else{
+            PlaybackSessionService playback=PlaybackSessionService.get();
+            if(playback!=null && playback.isListeningMode())audioOnly=true;
         }
         identifyVideo();
         build();
@@ -406,6 +409,7 @@ public final class MobilePlayerActivity extends Activity {
             video.setVisibility(audioOnly?View.INVISIBLE:View.VISIBLE);
             PlaybackSessionService playback=PlaybackSessionService.get();
             if(playback!=null){
+                playback.setListeningMode(audioOnly);
                 if(audioOnly)playback.attach(null);
                 else if(video.hasSurface())playback.attach(video.getHolder());
             }
