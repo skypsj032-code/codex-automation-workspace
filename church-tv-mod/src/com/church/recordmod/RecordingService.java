@@ -219,7 +219,9 @@ public class RecordingService extends Service {
             state=audio?"M4A 음성 파일 생성 중":"MP4 파일 생성 중";
             updateStatus();
             File finished=captured;
-            String ext=hls?".ts":".mp4";
+            // Android MediaStore normalizes video/mp2t to .m2ts. Use the
+            // matching extension to avoid accidental *.ts.m2ts names.
+            String ext=hls?".m2ts":".mp4";
             String mime=hls?"video/mp2t":"video/mp4";
             String conversionError=null;
             if((hls && AppSettings.preferMp4(this)) || audio) {
@@ -234,7 +236,7 @@ public class RecordingService extends Service {
                     if(audio)throw new IOException("M4A 변환 불가: "+conversionError);
                     // Never mislabel transport stream as MP4.
                     if(!hls)throw new IOException("MP4 변환 불가: "+conversionError);
-                    ext=".ts";mime="video/mp2t";finished=captured;
+                    ext=".m2ts";mime="video/mp2t";finished=captured;
                 }
             }
             String stamp=new SimpleDateFormat("yyyyMMdd_HHmmss",Locale.KOREA).format(new Date());
