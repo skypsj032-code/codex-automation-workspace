@@ -39,8 +39,11 @@ public final class ChurchQuickWidget extends AppWidgetProvider {
                 final int duration=AppSettings.widgetDuration(context);
                 start.putExtra(RecordingService.EXTRA_WIDGET_DURATION_MINUTES,duration);
                 start.putExtra(RecordingService.EXTRA_WAIT_LIVE,wait>0);
+                // A zero-minute wait still needs ONE normal live-status check.
+                // With deadline=now the original recorder would skip the check
+                // altogether. Non-wait mode exits after its first API response.
                 start.putExtra(RecordingService.EXTRA_WAIT_UNTIL,
-                    System.currentTimeMillis()+wait*60000L);
+                    System.currentTimeMillis()+(wait==0?30000L:wait*60000L));
                 try{
                     if(Build.VERSION.SDK_INT>=26)context.startForegroundService(start);
                     else context.startService(start);
