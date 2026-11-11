@@ -80,9 +80,15 @@ public final class MobileHomeActivity extends Activity {
         AppSettings.base(this);
         userId=getSavedUserId();
         buildFrame();
-        choose("home");
+        choose("live".equals(getIntent().getStringExtra("open_tab"))?"live":"home");
     }
 
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if(intent!=null && "live".equals(intent.getStringExtra("open_tab")))
+            choose("live");
+    }
     @Override public void onResume(){
         super.onResume();
         foreground=true;
@@ -150,6 +156,12 @@ public final class MobileHomeActivity extends Activity {
         TextView title=text("연세중앙교회",20,WHITE,true);
         header.addView(title,new LinearLayout.LayoutParams(0,dp(48),1));
         title.setGravity(Gravity.CENTER_VERTICAL);
+        Button schedule=button("⏰ 예약");
+        schedule.setOnClickListener(v->startActivity(
+            new Intent(this,RecordingScheduleActivity.class)));
+        LinearLayout.LayoutParams scheduleWidth=new LinearLayout.LayoutParams(dp(82),dp(43));
+        scheduleWidth.rightMargin=dp(5);
+        header.addView(schedule,scheduleWidth);
         Button settings=button("⚙ 설정");
         settings.setOnClickListener(v->startActivity(new Intent(this,SettingsActivity.class)));
         header.addView(settings,new LinearLayout.LayoutParams(dp(80),dp(43)));
