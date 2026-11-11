@@ -22,16 +22,17 @@ import android.widget.TextView;
  * read at the point of playback/recording/live/picture-in-picture behaviour.
  */
 public class SettingsActivity extends Activity {
-    private static final int BG=Color.rgb(18,24,35);
-    private static final int CARD=Color.rgb(30,40,55);
-    private static final int SUB=Color.rgb(177,192,209);
-    private static final int ACCENT=Color.rgb(111,205,255);
+    private static final int BG=AppleStyle.CANVAS;
+    private static final int CARD=AppleStyle.SURFACE;
+    private static final int SUB=AppleStyle.SECONDARY;
+    private static final int ACCENT=AppleStyle.ACCENT;
     private LinearLayout root;
     private Button widgetLengthButton;
 
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);
         AppSettings.applyOrientation(this);
+        AppleStyle.window(this);
         showMenu();
     }
     @Override public void onResume(){
@@ -50,10 +51,10 @@ public class SettingsActivity extends Activity {
         scroll.setBackgroundColor(BG);
         root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(16),dp(18),dp(16),dp(28));
+        root.setPadding(dp(16),dp(17),dp(16),dp(28));
         scroll.addView(root);
         setContentView(scroll);
-        TextView heading=makeText("⚙  로고스박스 설정",22,Color.WHITE);
+        TextView heading=makeText("설정",28,AppleStyle.INK);
         heading.setTypeface(null,1);
         root.addView(heading,full());
         TextView desc=makeText("모든 변경사항은 자동 저장돼요. 일부 재생 화면 설정은 영상을 다시 열 때 적용됩니다.",12,SUB);
@@ -79,20 +80,20 @@ public class SettingsActivity extends Activity {
         toggle("영상 화면 기능 버튼 표시","show_controls",true,
             "녹화·음성 녹음·화면 방향 버튼을 표시합니다. 설정은 홈 메뉴에서도 열 수 있어요.");
 
-        section("⏰ 자동 예약 녹화 · 홈 위젯");
-        Button planner=new Button(this);
-        planner.setAllCaps(false);
-        planner.setText("📅 자동 녹화 예약 관리");
-        planner.setTextColor(Color.WHITE);
-        planner.setBackgroundColor(Color.rgb(158,0,26));
+        section("녹화 보관함");
+        Button library=AppleStyle.button(this,"▤ 저장한 영상·음성 보기  ›",false);
+        library.setOnClickListener(v->startActivity(
+            new android.content.Intent(this,RecordingLibraryActivity.class)));
+        root.addView(library,full());
+
+        section("자동 예약 녹화 · 홈 위젯");
+        Button planner=AppleStyle.button(this,"⌚  자동 녹화 예약 관리",true);
         planner.setOnClickListener(v->startActivity(
             new android.content.Intent(this,RecordingScheduleActivity.class)));
         root.addView(planner,full());
-        Button widgetLength=new Button(this);
-        widgetLength.setAllCaps(false);
-        widgetLength.setText("⏱ 홈 위젯 녹화시간 · "+AppSettings.widgetDurationLabel(AppSettings.widgetDuration(this)));
-        widgetLength.setTextColor(Color.WHITE);
-        widgetLength.setBackgroundColor(Color.rgb(54,75,99));
+        Button widgetLength=AppleStyle.button(this,
+            "⏱  홈 위젯 녹화시간 · "+AppSettings.widgetDurationLabel(AppSettings.widgetDuration(this)),
+            false);
         widgetLength.setOnClickListener(v->startActivity(
             new android.content.Intent(this,WidgetDurationActivity.class)));
         widgetLengthButton=widgetLength;
@@ -108,10 +109,7 @@ public class SettingsActivity extends Activity {
         if(android.os.Build.VERSION.SDK_INT>=33 &&
            checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=
              android.content.pm.PackageManager.PERMISSION_GRANTED){
-            Button permission=new Button(this);
-            permission.setAllCaps(false);
-            permission.setText("🔔 알림 표시 권한 허용");
-            permission.setTextColor(Color.WHITE);
+            Button permission=AppleStyle.button(this,"🔔 알림 표시 권한 허용",false);
             permission.setOnClickListener(v->
                 requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},4300));
             root.addView(permission,full());
@@ -148,11 +146,8 @@ public class SettingsActivity extends Activity {
                 "방송이 정상적으로 열리고 재생 화면에 진입할 때만 시작");
 
         section("설정 관리");
-        Button reset=new Button(this);
-        reset.setText("설정 초기화");
-        reset.setAllCaps(false);
-        reset.setTextColor(Color.WHITE);
-        reset.setBackgroundColor(Color.rgb(66,75,93));
+        Button reset=AppleStyle.button(this,"설정 초기화",false);
+        reset.setTextColor(ACCENT);
         reset.setOnClickListener(v -> new AlertDialog.Builder(this)
             .setTitle("모든 설정 초기화")
             .setMessage("세로모드와 기본 재생·녹화 설정으로 되돌릴까요?")
@@ -168,13 +163,11 @@ public class SettingsActivity extends Activity {
         root.addView(reset,full());
         TextView foot=makeText(
             "※ 녹화는 비암호화 영상만 지원하며 DRM/접근 제한은 우회하지 않습니다. "+
-            "정해진 시간에 앱을 자동으로 실행하는 기능은 포함되지 않습니다. "+
+            "예약 시각에는 방송 확인·녹화를 시도하지만 기기 제한으로 지연될 수 있습니다. "+
             "백그라운드 녹화 중에도 알림창에서 중지할 수 있습니다.",11,SUB);
         foot.setPadding(0,dp(18),0,0);
         root.addView(foot,full());
-        Button close=new Button(this);
-        close.setAllCaps(false);
-        close.setText("← 영상/메뉴로 돌아가기");
+        Button close=AppleStyle.button(this,"← 돌아가기",false);
         close.setOnClickListener(v->finish());
         root.addView(close,full());
     }
@@ -196,7 +189,7 @@ public class SettingsActivity extends Activity {
             LinearLayout card=new LinearLayout(this);
             card.setOrientation(LinearLayout.VERTICAL);
             card.setGravity(Gravity.CENTER);
-            card.setBackgroundColor(selected?Color.rgb(30,80,107):CARD);
+            card.setBackground(AppleStyle.rounded(this,selected?AppleStyle.SOFT_RED:CARD,17));
             card.setPadding(dp(8),dp(8),dp(8),dp(10));
             ImageView preview=new ImageView(this);
             String asset=LauncherIconManager.RECORD.equals(id)?
@@ -206,7 +199,7 @@ public class SettingsActivity extends Activity {
             preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
             card.addView(preview,new LinearLayout.LayoutParams(dp(78),dp(78)));
             TextView label=makeText(LauncherIconManager.RECORD.equals(id)?
-                "● 녹화 표시 (기본)":"원본 스타일",12,Color.WHITE);
+                "● 녹화 표시 (기본)":"원본 스타일",12,AppleStyle.INK);
             label.setGravity(Gravity.CENTER);
             label.setPadding(0,dp(7),0,0);
             card.addView(label,new LinearLayout.LayoutParams(-1,-2));
@@ -241,24 +234,26 @@ public class SettingsActivity extends Activity {
         return t;
     }
     private void section(String label){
-        TextView title=makeText(label,16,ACCENT);
+        TextView title=makeText(label,13,ACCENT);
         title.setTypeface(null,1);
         title.setPadding(dp(2),dp(23),0,dp(10));
         root.addView(title,full());
     }
     private void toggle(String label,String key,boolean def,String description){
         LinearLayout card=new LinearLayout(this);
-        card.setBackgroundColor(CARD);
+        card.setBackground(AppleStyle.rounded(this,CARD,16));
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(12),dp(9),dp(12),dp(10));
         LinearLayout head=new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setOrientation(LinearLayout.HORIZONTAL);
-        TextView title=makeText(label,14,Color.WHITE);
+        TextView title=makeText(label,14,AppleStyle.INK);
         title.setTypeface(null,1);
         head.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         Switch sw=new Switch(this);
         sw.setContentDescription(label);
+        sw.setThumbTintList(AppleStyle.switchThumb());
+        sw.setTrackTintList(AppleStyle.switchTrack());
         sw.setChecked(AppSettings.prefs(this).getBoolean(key,def));
         sw.setOnCheckedChangeListener((CompoundButton v,boolean checked)->{
             AppSettings.prefs(this).edit().putBoolean(key,checked).apply();
@@ -279,14 +274,14 @@ public class SettingsActivity extends Activity {
     private void selection(String label,String key,String[] choices,
                            String[] values,String detail){
         LinearLayout card=new LinearLayout(this);
-        card.setBackgroundColor(CARD);
+        card.setBackground(AppleStyle.rounded(this,CARD,16));
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(12),dp(12),dp(12),dp(12));
-        TextView title=makeText(label,14,Color.WHITE);
+        TextView title=makeText(label,14,AppleStyle.INK);
         title.setTypeface(null,1);
         card.addView(title,full());
         String defaultValue=defaultOption(key);
-        TextView current=makeText("선택: "+labelFor(key,choices,values),13,ACCENT);
+        TextView current=makeText(labelFor(key,choices,values)+"  ›",13,ACCENT);
         current.setPadding(0,dp(6),0,dp(4));
         card.addView(current,full());
         card.addView(makeText(detail,11,SUB),full());
@@ -298,7 +293,7 @@ public class SettingsActivity extends Activity {
                 .setTitle(label)
                 .setSingleChoiceItems(choices,selected,(dialog,index)->{
                     AppSettings.prefs(this).edit().putString(key,values[index]).apply();
-                    current.setText("선택: "+choices[index]);
+                    current.setText(choices[index]+"  ›");
                     dialog.dismiss();
                     if(AppSettings.ORIENTATION.equals(key)){
                         AppSettings.applyOrientation(this);
