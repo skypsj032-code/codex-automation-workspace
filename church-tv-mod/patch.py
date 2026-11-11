@@ -243,6 +243,10 @@ services+='''
                  android:screenOrientation="portrait"
                  android:theme="@android:style/Theme.Material.Light.NoActionBar"
                  android:label="NotebookLM 음악파일 업로드" />
+        <provider android:name="com.church.recordmod.SavedPlaybackProvider"
+                  android:authorities="yonsei_church.yonsei.tv.mod.savedplayback"
+                  android:exported="false"
+                  android:grantUriPermissions="true" />
         <receiver android:name="com.church.recordmod.PipCloseReceiver"
                   android:exported="false" />
         <activity android:name="com.church.recordmod.AudioEditorActivity"
@@ -315,9 +319,9 @@ manifest.write_text(s,encoding='utf8')
 # Bump version metadata saved in apktool.yml.
 meta=root/'apktool.yml'
 y=meta.read_text(encoding='utf8')
-y,n=re.subn(r'(?m)^(\s*versionCode:\s*)[^\n]+$',lambda m:m.group(1)+"10825",y,count=1)
+y,n=re.subn(r'(?m)^(\s*versionCode:\s*)[^\n]+$',lambda m:m.group(1)+"10826",y,count=1)
 if n!=1:raise SystemExit('apktool.yml versionCode not found')
-y,n=re.subn(r'(?m)^(\s*versionName:\s*)[^\n]+$',lambda m:m.group(1)+"5.4.0-PIPlisten-Waveform",y,count=1)
+y,n=re.subn(r'(?m)^(\s*versionName:\s*)[^\n]+$',lambda m:m.group(1)+"5.4.1-Playback-S20",y,count=1)
 if n!=1:raise SystemExit('apktool.yml versionName not found')
 meta.write_text(y,encoding='utf8')
 
