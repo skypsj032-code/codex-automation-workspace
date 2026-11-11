@@ -228,6 +228,11 @@ services='''
 services+='''
         <service android:name="com.church.recordmod.PlaybackSessionService"
                  android:exported="false" android:foregroundServiceType="mediaPlayback" />
+        <activity android:name="com.church.recordmod.RecordingLibraryActivity"
+                 android:exported="false"
+                 android:screenOrientation="portrait"
+                 android:theme="@android:style/Theme.Material.NoActionBar"
+                 android:label="녹화 보관함" />
         <activity android:name="com.church.recordmod.RecordedMediaActivity"
                  android:taskAffinity="yonsei_church.yonsei.tv.mod.saved"
                  android:launchMode="singleTask"
@@ -251,7 +256,7 @@ services+='''
                   android:exported="false"
                   android:screenOrientation="unspecified"
                   android:theme="@android:style/Theme.Material.NoActionBar"
-                  android:label="연세중앙교회" />
+                  android:label="로고스박스" />
         <activity android:name="com.church.recordmod.SettingsActivity"
                   android:exported="false"
                   android:screenOrientation="portrait"
@@ -293,9 +298,9 @@ manifest.write_text(s,encoding='utf8')
 # Bump version metadata saved in apktool.yml.
 meta=root/'apktool.yml'
 y=meta.read_text(encoding='utf8')
-y,n=re.subn(r'(?m)^(\s*versionCode:\s*)[^\n]+$',lambda m:m.group(1)+"10810",y,count=1)
+y,n=re.subn(r'(?m)^(\s*versionCode:\s*)[^\n]+$',lambda m:m.group(1)+"10820",y,count=1)
 if n!=1:raise SystemExit('apktool.yml versionCode not found')
-y,n=re.subn(r'(?m)^(\s*versionName:\s*)[^\n]+$',lambda m:m.group(1)+"1.0.7-LOGOSBOX-WIDGET-DURATION",y,count=1)
+y,n=re.subn(r'(?m)^(\s*versionName:\s*)[^\n]+$',lambda m:m.group(1)+"1.0.7-APPLE-LIGHT-LIBRARY",y,count=1)
 if n!=1:raise SystemExit('apktool.yml versionName not found')
 meta.write_text(y,encoding='utf8')
 
