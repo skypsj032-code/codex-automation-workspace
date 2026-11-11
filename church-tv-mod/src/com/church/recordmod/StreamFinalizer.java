@@ -22,6 +22,7 @@ public final class StreamFinalizer {
         MediaExtractor extractor = new MediaExtractor();
         MediaMuxer muxer = null;
         boolean started = false;
+        IOException stopError=null;
         try {
             extractor.setDataSource(source.getAbsolutePath());
             int count = extractor.getTrackCount();
@@ -92,11 +93,53 @@ public final class StreamFinalizer {
             extractor.release();
             if (muxer != null) {
                 try { if (started) muxer.stop(); }
-                catch (Exception ex) { /* Caller verifies destination length. */ }
+                catch (Exception ex) {
+                    // Previously ignored: could leave a non-playable M4A that
+                    // passed the old "larger than 512 bytes" check.
+                    stopError=new IOException("M4A/MP4 파일 종료 처리 실패",ex);
+                }
                 try { muxer.release(); } catch (Exception ignored) { }
             }
         }
+        if(stopError!=null)throw stopError;
         if (!destination.isFile() || destination.length() < 512)
             throw new IOException("MP4/M4A 출력 파일이 비어 있습니다");
+        verifyPlayable(destination,audioOnly);
+    }
+
+    /** Verify that the completed container has readable encoded samples.
+     * This catches M4A files with an MP4 header but no playable audio track.
+     */
+    public static void verifyPlayable(File file,boolean audioOnly) throws IOException {
+        MediaExtractor check=new MediaExtractor();
+        boolean foundAudio=false,foundVideo=false;
+        try{
+            check.setDataSource(file.getAbsolutePath());
+            int count=check.getTrackCount();
+            for(int i=0;i<count;i++){
+                MediaFormat format=check.getTrackFormat(i);
+                String mime=format.getString(MediaFormat.KEY_MIME);
+                if(mime==null)continue;
+                boolean wanted=audioOnly?mime.startsWith("audio/"):
+                    mime.startsWith("video/");
+                if(!wanted)continue;
+                check.selectTrack(i);
+                ByteBuffer buf=ByteBuffer.allocateDirect(1024*64);
+                if(check.readSampleData(buf,0)<=0)
+                    throw new IOException("미디어 트랙은 있으나 재생할 샘플이 없습니다");
+                if(mime.startsWith("audio/"))foundAudio=true;
+                if(mime.startsWith("video/"))foundVideo=true;
+                check.unselectTrack(i);
+            }
+            if(audioOnly&&!foundAudio)
+                throw new IOException("M4A 파일에 재생 가능한 음성 트랙이 없습니다");
+            if(!audioOnly&&!foundVideo)
+                throw new IOException("MP4 파일에 재생 가능한 영상 트랙이 없습니다");
+        }catch(IOException ex){throw ex;}
+        catch(Exception ex){
+            throw new IOException("저장된 MP4/M4A를 다시 열어 검증하지 못했습니다",ex);
+        }finally{
+            try{check.release();}catch(Exception ignored){}
+        }
     }
 }
