@@ -57,6 +57,9 @@ public final class RecordedMediaActivity extends Activity {
     private boolean userPaused=false;
     private boolean pip=false;
     private boolean preparing=false;
+    private boolean retryingSavedVideo=false;
+    private int mediaGeneration=0;
+    private SavedPlaybackRecovery.Result recoveredVideo;
     private final Runnable ticker=new Runnable(){
         @Override public void run(){
             if(audio!=null&&progress!=null){
@@ -78,8 +81,27 @@ public final class RecordedMediaActivity extends Activity {
         super.onCreate(state);
         AppSettings.base(this);
         AppleStyle.window(this);
-        Intent i=getIntent();
+        loadMedia(getIntent());
+    }
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);
+        if(intent==null)return;
+        setIntent(intent);
+        // singleTask playback windows are reused by Android when opening a
+        // second recording. Rebind to the NEW URI instead of replaying stale media.
+        stopAll();
+        cleanRecoveredVideo();
+        loadMedia(intent);
+    }
+    private void loadMedia(Intent i){
+        mediaGeneration++;
+        retryingSavedVideo=false;
+        userPaused=false;
+        pip=false;
+        preparing=false;
         String raw=i.getStringExtra(EXTRA_MEDIA_URI);
+        if((raw==null||raw.isEmpty())&&i.getData()!=null)
+            raw=i.getData().toString();
         mime=i.getStringExtra(EXTRA_MIME);
         name=i.getStringExtra(EXTRA_FILENAME);
         if(name==null)name="녹화 파일";
@@ -372,16 +394,81 @@ public final class RecordedMediaActivity extends Activity {
             }
         }else{
             try{
-                video.setVideoURI(saved);
+                // Android VideoView can prepare before handlers are attached
+                // on older Samsung firmware. Attach listeners first.
+                final android.widget.VideoView currentVideo=video;
                 video.setOnPreparedListener(p->{
-                    status.setText("저장한 영상 재생 중");
-                    if(!userPaused)video.start();
+                    if(currentVideo!=video || isFinishing())return;
+                    status.setText(recoveredVideo==null?
+                        "저장한 영상 재생 중":"녹화 영상 재생 복구 완료 · 원본 보존");
+                    if(!userPaused)currentVideo.start();
                 });
                 video.setOnErrorListener((p,what,extra)->{
-                    status.setText("영상 디코더가 이 파일을 지원하지 않습니다. 다른 앱으로 열어 주세요.");
+                    if(currentVideo!=video || isFinishing())return true;
+                    if(!retryingSavedVideo){
+                        retrySavedVideo(what,extra);
+                    }else{
+                        status.setText("재생 실패 ("+what+"/"+extra+
+                            ") · 이 기기에서 지원하지 않는 코덱이거나 녹화 파일이 손상됐을 수 있어요. "+
+                            "아래의 '다른 앱으로 열기'를 눌러 주세요.");
+                    }
                     return true;
                 });
-            }catch(Exception e){status.setText("저장 영상 열기 오류: "+e.getMessage());}
+                video.setVideoURI(saved);
+                video.requestFocus();
+            }catch(Exception e){
+                android.util.Log.e("LogosboxRecordPlayer","Video URI failed",e);
+                retrySavedVideo(-1,-1);
+            }
+        }
+    }
+    private void retrySavedVideo(int what,int extra){
+        if(retryingSavedVideo||saved==null)return;
+        retryingSavedVideo=true;
+        final int generation=mediaGeneration;
+        final Uri original=saved;
+        final String originalMime=mime,originalName=name;
+        if(status!=null)status.setText("영상 재생 오류 ("+what+"/"+extra+
+            ") · 원본을 유지하면서 MP4 재생 복구를 시도합니다...");
+        Thread repair=new Thread(()->{
+            SavedPlaybackRecovery.Result result=null;
+            try{
+                result=SavedPlaybackRecovery.recover(getApplicationContext(),original,
+                    originalMime,originalName,msg->ui.post(()->{
+                        if(generation==mediaGeneration&&status!=null&&!isFinishing())
+                            status.setText(msg);
+                    }));
+                final SavedPlaybackRecovery.Result ready=result;
+                ui.post(()->{
+                    if(isFinishing()||generation!=mediaGeneration || video==null){
+                        ready.deleteTemporary();return;
+                    }
+                    cleanRecoveredVideo();
+                    recoveredVideo=ready;
+                    status.setText(ready.description);
+                    try{
+                        video.setVideoURI(ready.playbackUri);
+                        video.requestFocus();
+                    }catch(Exception error){
+                        status.setText("재생 복구 파일 열기 실패: "+error.getMessage());
+                    }
+                });
+            }catch(Exception error){
+                final String reason=error.getMessage();
+                if(result!=null)result.deleteTemporary();
+                ui.post(()->{
+                    if(generation==mediaGeneration&&status!=null&&!isFinishing())
+                        status.setText("저장 영상 복구 실패: "+reason+
+                            " · 원본은 남아 있어요. 아래 '다른 앱으로 열기'를 눌러 주세요.");
+                });
+            }
+        },"LogosboxSavedVideoRecovery");
+        repair.start();
+    }
+    private void cleanRecoveredVideo(){
+        if(recoveredVideo!=null){
+            recoveredVideo.deleteTemporary();
+            recoveredVideo=null;
         }
     }
     private void shareMedia(){
@@ -454,7 +541,9 @@ public final class RecordedMediaActivity extends Activity {
         }
     }
     @Override protected void onDestroy(){
+        mediaGeneration++;
         stopAll();
+        cleanRecoveredVideo();
         super.onDestroy();
     }
 }
