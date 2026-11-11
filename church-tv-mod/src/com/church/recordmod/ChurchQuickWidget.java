@@ -34,7 +34,8 @@ public final class ChurchQuickWidget extends AppWidgetProvider {
                 start.putExtra(RecordingService.EXTRA_MODE,
                     ACTION_AUDIO.equals(action)?RecordingService.MODE_AUDIO:"video");
                 start.putExtra(RecordingService.EXTRA_RESOLVE_LIVE,true);
-                start.putExtra(RecordingService.EXTRA_WAIT_LIVE,false);
+                // A user tapping the widget is willing to wait briefly for the official live opening.
+                start.putExtra(RecordingService.EXTRA_WAIT_LIVE,true);
                 start.putExtra(RecordingService.EXTRA_WAIT_UNTIL,
                     System.currentTimeMillis()+WIDGET_WAIT_SECONDS*1000L);
                 try{
