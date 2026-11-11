@@ -30,8 +30,8 @@ public final class RecordedMediaActivity extends Activity {
     public static final String EXTRA_MEDIA_URI="recorded_media_uri";
     public static final String EXTRA_MIME="recorded_media_mime";
     public static final String EXTRA_FILENAME="recorded_media_name";
-    private static final int BG=Color.rgb(14,22,33);
-    private static final int TEXT=Color.rgb(245,250,255);
+    private static final int BG=AppleStyle.CANVAS;
+    private static final int TEXT=AppleStyle.INK;
     private final Handler ui=new Handler(Looper.getMainLooper());
     private VideoView video;
     private FrameLayout rootFrame;
@@ -68,7 +68,7 @@ public final class RecordedMediaActivity extends Activity {
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
         AppSettings.base(this);
-        getWindow().setStatusBarColor(BG);
+        AppleStyle.window(this);
         Intent i=getIntent();
         String raw=i.getStringExtra(EXTRA_MEDIA_URI);
         mime=i.getStringExtra(EXTRA_MIME);
@@ -99,10 +99,7 @@ public final class RecordedMediaActivity extends Activity {
         return t;
     }
     private Button button(String label){
-        Button b=new Button(this);b.setText(label);b.setAllCaps(false);
-        b.setTextColor(TEXT);b.setTextSize(13);
-        b.setBackgroundColor(Color.rgb(32,50,68));
-        return b;
+        return AppleStyle.button(this,label,false);
     }
     private String formatTime(int ms){
         int sec=Math.max(0,ms/1000);
@@ -118,12 +115,14 @@ public final class RecordedMediaActivity extends Activity {
         content.setPadding(dp(12),dp(12),dp(12),dp(12));
         frame.addView(content,new FrameLayout.LayoutParams(-1,-1));
         controls=content;
-        TextView title=text(name,19);
+        TextView title=text(name,20);
         title.setTypeface(null,Typeface.BOLD);
         title.setMaxLines(2);
         content.addView(title,new LinearLayout.LayoutParams(-1,dp(68)));
         if(audioFile){
             TextView icon=text("♫ 음성 녹음 재생",20);
+            icon.setTextColor(AppleStyle.ACCENT);
+            icon.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,17));
             icon.setGravity(Gravity.CENTER);
             content.addView(icon,new LinearLayout.LayoutParams(-1,dp(155)));
             status=text("음성 파일을 여는 중…",13);
@@ -145,6 +144,7 @@ public final class RecordedMediaActivity extends Activity {
                 if(audio.isPlaying()){userPaused=true;audio.pause();}
                 else{userPaused=false;audio.start();}
             });
+            AppleStyle.accent(toggle,true);
             content.addView(toggle,new LinearLayout.LayoutParams(-1,dp(48)));
         }else{
             videoSlot=new FrameLayout(this);
