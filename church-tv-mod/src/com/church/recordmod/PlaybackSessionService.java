@@ -52,6 +52,7 @@ public final class PlaybackSessionService extends Service {
     private String currentUrl;
     private String currentTitle="연세중앙교회 영상";
     private boolean live;
+    private boolean listeningMode;
     private boolean manuallyPaused;
     private boolean ready;
     private boolean destroyed;
@@ -187,6 +188,7 @@ public final class PlaybackSessionService extends Service {
             .putString(MediaMetadata.METADATA_KEY_TITLE,currentTitle)
             .putString(MediaMetadata.METADATA_KEY_ARTIST,"연세중앙교회").build());
         live=isLive;
+        listeningMode=false;
         manuallyPaused=false;
         ready=false;
         retries=0;
@@ -318,6 +320,12 @@ public final class PlaybackSessionService extends Service {
     }
     public int getBufferPercentage(){return 0;}
     public boolean isLive(){return live;}
+    public boolean isListeningMode(){return listeningMode;}
+    public void setListeningMode(boolean value){
+        if(listeningMode==value)return;
+        listeningMode=value;
+        refreshNotification();
+    }
     public MediaPlayer getMedia(){return media;}
     public String getTitle(){return currentTitle;}
 
@@ -382,8 +390,9 @@ public final class PlaybackSessionService extends Service {
             new Notification.Builder(this,CHANNEL):new Notification.Builder(this);
         b.setSmallIcon(android.R.drawable.ic_media_play)
          .setContentTitle(currentTitle)
-         .setContentText(manuallyPaused?"일시정지됨 · 눌러 영상으로 돌아가기":
-                          "영상 재생 유지 중 · 눌러 작은창 복귀")
+         .setContentText(manuallyPaused?"일시정지됨 · 눌러 재생 화면 열기":
+                          (listeningMode?"🎧 듣기 모드 · 화면 잠금 중에도 재생":
+                           "영상 재생 유지 중 · 눌러 작은창 복귀"))
          .setOngoing(!manuallyPaused)
          .setOnlyAlertOnce(true)
          .setGroup("church_active_media_playback")
@@ -418,6 +427,7 @@ public final class PlaybackSessionService extends Service {
         main.removeCallbacksAndMessages(null);
         releaseMedia();
         currentUrl=null;
+        listeningMode=false;
         manuallyPaused=true;
         ready=false;
         dispatchState();
