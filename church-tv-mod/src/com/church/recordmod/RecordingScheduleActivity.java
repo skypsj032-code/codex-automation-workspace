@@ -40,6 +40,13 @@ public final class RecordingScheduleActivity extends Activity {
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
         AppSettings.applyOrientation(this);
+        // A user configuring timed recording should know whether Android can
+        // actually show its start/progress/completion notifications.
+        if(Build.VERSION.SDK_INT>=33 &&
+           checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=
+               android.content.pm.PackageManager.PERMISSION_GRANTED){
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},6201);
+        }
         chosen.setTimeInMillis(System.currentTimeMillis()+3600000L);
         chosen.set(Calendar.SECOND,0);
         chosen.set(Calendar.MILLISECOND,0);
