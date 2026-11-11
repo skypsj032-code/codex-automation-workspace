@@ -200,6 +200,18 @@ public final class RecordingScheduleActivity extends Activity {
         Button widget=button("▣ 홈 화면 위젯 추가");
         widget.setOnClickListener(v->requestWidget());
         root.addView(widget,block(14,7));
+        Button battery=button("⚡ 배터리 제한 설정 확인");
+        battery.setOnClickListener(v->{
+            try{
+                Intent appDetails=new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                appDetails.setData(Uri.parse("package:"+getPackageName()));
+                startActivity(appDetails);
+            }catch(Exception error){
+                Toast.makeText(this,"휴대폰 설정에서 앱 배터리 제한을 확인해 주세요",
+                    Toast.LENGTH_LONG).show();
+            }
+        });
+        root.addView(battery,block(2,7));
         Button back=button("← 설정으로 돌아가기");
         back.setOnClickListener(v->finish());
         root.addView(back,block(2,5));
