@@ -2,6 +2,10 @@ package com.church.recordmod;
 
 import android.app.Activity;
 import android.app.PictureInPictureParams;
+import android.app.PendingIntent;
+import android.app.RemoteAction;
+import android.graphics.Rect;
+import android.graphics.drawable.Icon;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.Color;
@@ -25,6 +29,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.lang.reflect.Method;
+import java.lang.ref.WeakReference;
+import java.util.Arrays;
 
 /** Touch-friendly video screen for phone, with original TV player as fallback. */
 public final class MobilePlayerActivity extends Activity {
@@ -44,6 +50,9 @@ public final class MobilePlayerActivity extends Activity {
     private LinearLayout additionalActions;
     private Button originalFallback;
     private TextView hintView;
+    private TextView listeningOverlay;
+    private static volatile WeakReference<MobilePlayerActivity> currentPlayer=
+        new WeakReference<MobilePlayerActivity>(null);
     private boolean pipTransition=false;
     private int originalVideoHeight=0;
     private PersistentVideoSurface video;
@@ -70,7 +79,11 @@ public final class MobilePlayerActivity extends Activity {
         super.onCreate(state);
         AppleStyle.window(this);
         AppSettings.base(this);
-        if(state!=null)pausedPosition=Math.max(0,state.getInt("last_video_position",0));
+        currentPlayer=new WeakReference<MobilePlayerActivity>(this);
+        if(state!=null){
+            pausedPosition=Math.max(0,state.getInt("last_video_position",0));
+            audioOnly=state.getBoolean("listening_mode",false);
+        }
         identifyVideo();
         build();
         requestNotificationPermission();
@@ -161,6 +174,11 @@ public final class MobilePlayerActivity extends Activity {
         FrameLayout area=new FrameLayout(this);
         videoFrame=area;
         area.setBackgroundColor(Color.BLACK);
+        listeningOverlay=text("♫ 듣기 모드\n\n영상 화면을 끄고 소리만 듣습니다\n홈 화면·잠금 화면에서도 계속 재생돼요",15,WHITE,true);
+        listeningOverlay.setGravity(Gravity.CENTER);
+        listeningOverlay.setBackgroundColor(Color.rgb(42,42,46));
+        listeningOverlay.setVisibility(View.GONE);
+        area.addView(listeningOverlay,new FrameLayout.LayoutParams(-1,-1));
         video=new PersistentVideoSurface(this);
         video.setSessionDetails(title,live);
         video.setKeepScreenOn(true);
@@ -198,6 +216,7 @@ public final class MobilePlayerActivity extends Activity {
             }else{
                 userPaused=false;video.start();
             }
+            refreshPipParams();
         });
         addSpacedButton(playbackControls,toggle);
         Button pip=button("▣ 작은창");
@@ -228,7 +247,7 @@ public final class MobilePlayerActivity extends Activity {
 
         LinearLayout other=row();
         additionalActions=other;
-        Button background=button("♫ 음성만 듣기");
+        Button background=button("♫ 듣기 모드");
         audioOnlyButton=background;
         background.setOnClickListener(v->toggleAudio());
         addSpacedButton(other,background);
@@ -294,6 +313,8 @@ public final class MobilePlayerActivity extends Activity {
                 userPaused=service!=null&&service.isPausedByUser();
                 status.setText(userPaused?"사용자가 일시정지함":
                     (live?"● 라이브 계속 재생 중":"영상 계속 재생 중"));
+                if(audioOnly)applyListeningMode();
+                else refreshPipParams();
                 // PlaybackSessionService started the stream. Do not call
                 // start()/seekTo() here: returning from PIP must not rewind.
             });
@@ -367,21 +388,88 @@ public final class MobilePlayerActivity extends Activity {
         }
         startRecord(voice);
     }
-    /**
-     * "Audio only" is just a view-mode switch. The same MediaPlayer service
-     * keeps decoding audio: no teardown, duplicate player or restart.
-     */
+    /** Listening mode preserves the same foreground MediaPlayer and playback position. */
     private void toggleAudio(){
         if(!AppSettings.enabled(this,AppSettings.BACKGROUND_AUDIO)){
-            toast("설정에서 화면 꺼짐 음성 재생이 꺼져 있습니다");
-            return;
+            toast("설정에서 화면 꺼짐 음성 재생이 꺼져 있습니다");return;
         }
         audioOnly=!audioOnly;
+        applyListeningMode();
+    }
+    private void applyListeningMode(){
         if(audioOnlyButton!=null)
-            audioOnlyButton.setText(audioOnly?"■ 영상 화면으로":"♫ 음성만 듣기");
-        if(video!=null)video.setVisibility(audioOnly?View.INVISIBLE:View.VISIBLE);
-        status.setText(audioOnly?"음성만 재생 중 · 화면을 꺼도 계속됩니다":
-            "기존 영상 재생으로 돌아왔습니다");
+            audioOnlyButton.setText(audioOnly?"▶ 영상으로 돌아가기":"♫ 듣기 모드");
+        if(listeningOverlay!=null)
+            listeningOverlay.setVisibility(audioOnly?View.VISIBLE:View.GONE);
+        if(video!=null){
+            video.setKeepScreenOn(!audioOnly);
+            video.setVisibility(audioOnly?View.INVISIBLE:View.VISIBLE);
+            PlaybackSessionService playback=PlaybackSessionService.get();
+            if(playback!=null){
+                if(audioOnly)playback.attach(null);
+                else if(video.hasSurface())playback.attach(video.getHolder());
+            }
+        }
+        if(status!=null)status.setText(audioOnly?
+            "♫ 듣기 모드 · 화면을 끄거나 다른 앱으로 이동해도 소리가 계속됩니다":
+            (live?"● 라이브 영상 재생 중":"영상 화면으로 돌아왔습니다"));
+        refreshPipParams();
+    }
+    public static void closeFromPip(){
+        MobilePlayerActivity player=currentPlayer.get();
+        if(player!=null)player.runOnUiThread(()->{
+            player.userStopped=true;
+            try{player.finishAndRemoveTask();}catch(Exception ex){player.finish();}
+        });
+    }
+    private PendingIntent pipCommand(String action,int request){
+        Intent i=new Intent(this,PlaybackSessionService.class);
+        i.setAction(action);
+        int flags=PendingIntent.FLAG_UPDATE_CURRENT;
+        if(Build.VERSION.SDK_INT>=23)flags|=PendingIntent.FLAG_IMMUTABLE;
+        return PendingIntent.getService(this,request,i,flags);
+    }
+    private PictureInPictureParams pipParams(boolean automatic){
+        PictureInPictureParams.Builder b=new PictureInPictureParams.Builder()
+            .setAspectRatio(new Rational(16,9));
+        RemoteAction playPause=new RemoteAction(
+            Icon.createWithResource(this,android.R.drawable.ic_media_play),
+            "재생·일시정지","재생·일시정지",
+            pipCommand(PlaybackSessionService.ACTION_TOGGLE,9811));
+        RemoteAction stop=new RemoteAction(
+            Icon.createWithResource(this,android.R.drawable.ic_menu_close_clear_cancel),
+            "재생 종료","재생 종료",
+            pipCommand(PlaybackSessionService.ACTION_STOP,9812));
+        b.setActions(Arrays.asList(playPause,stop));
+        if(video!=null&&!audioOnly&&video.getWidth()>0&&video.getHeight()>0){
+            int[] position=new int[2];
+            video.getLocationInWindow(position);
+            if(position[0]>=0&&position[1]>=0)
+                b.setSourceRectHint(new Rect(position[0],position[1],
+                    position[0]+video.getWidth(),position[1]+video.getHeight()));
+        }
+        if(Build.VERSION.SDK_INT>=31){
+            b.setSeamlessResizeEnabled(true);
+            b.setAutoEnterEnabled(automatic&&!audioOnly&&!userStopped&&prepared&&
+                video!=null&&video.isPlaying());
+        }
+        if(Build.VERSION.SDK_INT>=33){
+            Intent closeIntent=new Intent(this,PipCloseReceiver.class);
+            closeIntent.setAction("com.church.recordmod.CLOSE_PIP");
+            int flags=PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE;
+            PendingIntent intent=PendingIntent.getBroadcast(this,9813,closeIntent,flags);
+            b.setCloseAction(new RemoteAction(
+                Icon.createWithResource(this,android.R.drawable.ic_menu_close_clear_cancel),
+                "작은창 닫기","작은창을 닫고 재생을 종료합니다",intent));
+        }
+        return b.build();
+    }
+    private void refreshPipParams(){
+        if(Build.VERSION.SDK_INT<26||userStopped)return;
+        try{
+            setPictureInPictureParams(pipParams(
+                AppSettings.enabled(this,AppSettings.PIP_HOME)));
+        }catch(Exception ignored){}
     }
     private void toast(String msg){Toast.makeText(this,msg,Toast.LENGTH_SHORT).show();}
     /** Move the same, still-playing activity to PiP before opening a screen. */
@@ -399,8 +487,7 @@ public final class MobilePlayerActivity extends Activity {
                 pipTransition=true;
                 // A user navigating within the app should get the same mini
                 // video overlay as when leaving for any other app.
-                entered=enterPictureInPictureMode(new PictureInPictureParams.Builder()
-                    .setAspectRatio(new Rational(16,9)).build());
+                entered=enterPictureInPictureMode(pipParams(false));
                 pipTransition=entered;
             }catch(Exception ignored){pipTransition=false;}
         }
@@ -428,7 +515,7 @@ public final class MobilePlayerActivity extends Activity {
             userStopped=false;
             userPaused=false;
             audioOnly=false;
-            if(video!=null)video.setVisibility(View.VISIBLE);
+            applyListeningMode();
             if(playbackTitle!=null)playbackTitle.setText(title);
             startVideo();
         }else{
@@ -439,22 +526,24 @@ public final class MobilePlayerActivity extends Activity {
 
     private void enterPip(){
         if(Build.VERSION.SDK_INT<26||!AppSettings.enabled(this,AppSettings.PIP_BUTTON))return;
+        if(audioOnly){toast("듣기 모드에서는 작은창이 필요하지 않아요");return;}
+        if(inPip)return;
         try{
-            boolean success=enterPictureInPictureMode(new PictureInPictureParams.Builder()
-                .setAspectRatio(new Rational(16,9)).build());
+            boolean success=enterPictureInPictureMode(pipParams(false));
             if(!success)toast("작은창을 열지 못했습니다");
-        }catch(Exception e){toast("작은창 설정을 확인해 주세요");}
+        }catch(Exception e){toast("작은창 권한을 확인해 주세요");}
     }
     @Override protected void onUserLeaveHint(){
         super.onUserLeaveHint();
         if(openingSettings){openingSettings=false;return;}
-        if(inPip || (Build.VERSION.SDK_INT>=26 && isInPictureInPictureMode()))return;
-        if(AppSettings.enabled(this,AppSettings.PIP_HOME))pipTransition=true;
-        if(Build.VERSION.SDK_INT>=26&&Build.VERSION.SDK_INT<31 &&
+        if(audioOnly||userStopped||inPip||
+            (Build.VERSION.SDK_INT>=26&&isInPictureInPictureMode()))return;
+        // Android 12+ uses automatic PiP for smooth gesture transitions.
+        if(Build.VERSION.SDK_INT>=31){refreshPipParams();return;}
+        if(Build.VERSION.SDK_INT>=26&&prepared&&video!=null&&video.isPlaying()&&
             AppSettings.enabled(this,AppSettings.PIP_HOME)){
-            try{enterPictureInPictureMode(new PictureInPictureParams.Builder()
-                .setAspectRatio(new Rational(16,9)).build());}
-            catch(Exception ignored){}
+            try{pipTransition=enterPictureInPictureMode(pipParams(false));}
+            catch(Exception ignored){pipTransition=false;}
         }
     }
     @Override public void onPictureInPictureModeChanged(boolean pip,Configuration conf){
@@ -504,12 +593,8 @@ public final class MobilePlayerActivity extends Activity {
         if(recordAudio!=null)recordAudio.setText(
             RecordingService.activeNow&&RecordingService.recordingAudioNow?
             "■ 음성 종료":"♪ 음성 녹음");
-        if(Build.VERSION.SDK_INT>=31){
-            try{setPictureInPictureParams(new PictureInPictureParams.Builder()
-                .setAspectRatio(new Rational(16,9))
-                .setAutoEnterEnabled(AppSettings.enabled(this,AppSettings.PIP_HOME)).build());
-            }catch(Exception ignored){}
-        }
+        if(audioOnly)applyListeningMode();
+        else refreshPipParams();
         // No audio-only player switch on resume: the foreground stream
         // remains the same object and preserves timestamp automatically.
         PlaybackSessionService session=PlaybackSessionService.get();
@@ -529,6 +614,7 @@ public final class MobilePlayerActivity extends Activity {
     }
     @Override protected void onSaveInstanceState(Bundle out){
         if(video!=null && !live)out.putInt("last_video_position",Math.max(0,video.getCurrentPosition()));
+        out.putBoolean("listening_mode",audioOnly);
         super.onSaveInstanceState(out);
     }
     @Override public void onConfigurationChanged(Configuration next){
@@ -554,6 +640,7 @@ public final class MobilePlayerActivity extends Activity {
         // Detaching the video surface must NOT destroy the foreground player.
         // The user may be in PiP or returning to the home/settings screen.
         if(video!=null)video.disposeSurface();
+        if(currentPlayer.get()==this)currentPlayer.clear();
         handler.removeCallbacksAndMessages(null);
         super.onDestroy();
     }
