@@ -1,0 +1,276 @@
+package com.church.recordmod;
+
+import android.app.Activity;
+import android.app.AlarmManager;
+import android.app.AlertDialog;
+import android.app.DatePickerDialog;
+import android.app.TimePickerDialog;
+import android.appwidget.AppWidgetManager;
+import android.content.ComponentName;
+import android.content.Intent;
+import android.graphics.Color;
+import android.os.Build;
+import android.os.Bundle;
+import android.provider.Settings;
+import android.net.Uri;
+import android.view.Gravity;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Switch;
+import android.widget.TextView;
+import android.widget.Toast;
+import java.text.SimpleDateFormat;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+
+/** User-facing schedules: date, time, duration, weekly/daily, video/audio. */
+public final class RecordingScheduleActivity extends Activity {
+    private final Calendar chosen=Calendar.getInstance();
+    private int minutes=120;
+    private String mode="video";
+    private String repeat=ScheduledRecordingManager.ONCE;
+    private boolean wait=true;
+    private LinearLayout root;
+    private TextView summary,modeView,repeatView,durationView;
+    private boolean opened=false;
+
+    @Override public void onCreate(Bundle b){
+        super.onCreate(b);
+        AppSettings.applyOrientation(this);
+        chosen.setTimeInMillis(System.currentTimeMillis()+3600000L);
+        chosen.set(Calendar.SECOND,0);
+        chosen.set(Calendar.MILLISECOND,0);
+        render();
+    }
+    @Override public void onResume(){
+        super.onResume();
+        if(opened)render();
+        opened=true;
+    }
+    private int dp(int x){return (int)(x*getResources().getDisplayMetrics().density+0.5f);}
+    private TextView label(String text,int size,int color){
+        TextView t=new TextView(this);
+        t.setText(text);t.setTextSize(size);t.setTextColor(color);
+        return t;
+    }
+    private LinearLayout.LayoutParams block(int top,int bottom){
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);
+        p.topMargin=dp(top);p.bottomMargin=dp(bottom);
+        return p;
+    }
+    private Button button(String text){
+        Button b=new Button(this);
+        b.setAllCaps(false);b.setText(text);b.setTextSize(14);
+        b.setTextColor(Color.WHITE);b.setBackgroundTintList(
+            android.content.res.ColorStateList.valueOf(Color.rgb(56,65,89)));
+        b.setMinHeight(dp(48));return b;
+    }
+    private String stamp(long millis){
+        return new SimpleDateFormat("yyyy-MM-dd (E) HH:mm",Locale.KOREA)
+            .format(new Date(millis));
+    }
+    private void render(){
+        ScrollView scroll=new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(Color.rgb(16,25,38));
+        root=new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(15),dp(15),dp(15),dp(25));
+        scroll.addView(root);
+        setContentView(scroll);
+        TextView title=label("⏰ 자동 예약 녹화",23,Color.WHITE);
+        title.setTypeface(null,1);
+        root.addView(title,block(2,8));
+        root.addView(label(
+            "지정한 날짜·시간이 되면 앱을 직접 열지 않아도 라이브 방송을 확인하고 녹화를 시작합니다. 방송이 열리지 않으면 지정된 종료 시간까지만 기다립니다.",
+            13,Color.rgb(181,200,216)),block(1,12));
+
+        boolean exact=ScheduledRecordingManager.exactAvailable(this);
+        TextView alarm=label(exact?"✓ 정확한 예약 실행 사용 가능":
+                "⚠ 정확한 알람 권한이 꺼져 있어 예약 시각이 지연될 수 있습니다",
+                13,exact?Color.rgb(147,227,185):Color.rgb(255,208,136));
+        alarm.setPadding(dp(9),dp(12),dp(9),dp(12));
+        alarm.setBackgroundColor(Color.rgb(37,50,68));
+        root.addView(alarm,block(2,7));
+        if(!exact && Build.VERSION.SDK_INT>=31){
+            Button permission=button("알람 및 리마인더 권한 열기");
+            permission.setOnClickListener(v->{
+                try{
+                    Intent i=new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM);
+                    i.setData(Uri.parse("package:"+getPackageName()));
+                    startActivity(i);
+                }catch(Exception error){
+                    Toast.makeText(this,"휴대폰 설정 → 앱 → 특별한 접근 → 알람 및 리마인더에서 허용하세요",
+                        Toast.LENGTH_LONG).show();
+                }
+            });
+            root.addView(permission,block(1,10));
+        }
+
+        TextView header=label("새 녹화 예약",18,Color.WHITE);
+        header.setTypeface(null,1);
+        root.addView(header,block(12,6));
+        summary=label("시작  "+stamp(chosen.getTimeInMillis()),15,Color.rgb(167,229,255));
+        root.addView(summary,block(1,3));
+
+        Button date=button("📅 날짜와 시간 선택");
+        date.setOnClickListener(v->chooseDateTime());
+        root.addView(date,block(1,7));
+        modeView=buttonTitle("● 녹화 종류",()->chooseMode());
+        durationView=buttonTitle("⏱ 녹화 길이",()->chooseDuration());
+        repeatView=buttonTitle("🔁 반복 예약",()->chooseRepeat());
+        updateLabels();
+
+        Switch waiting=new Switch(this);
+        waiting.setText("방송 시작까지 기다리기");
+        waiting.setTextColor(Color.WHITE);
+        waiting.setTextSize(14);
+        waiting.setChecked(wait);
+        waiting.setOnCheckedChangeListener((compound,checked)->wait=checked);
+        root.addView(waiting,block(10,10));
+        TextView note=label(
+            "방송이 예약 시각에 열리지 않았을 때 대기하도록 설정할 수 있습니다. 예약한 종료 시각 이후에는 녹화를 시작하지 않습니다.",
+            12,Color.rgb(173,185,203));
+        root.addView(note,block(0,12));
+
+        Button add=button("✓ 이 일정으로 녹화 예약");
+        add.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(170,0,24)));
+        add.setOnClickListener(v->{
+            try{
+                ScheduledRecordingManager.Job job=ScheduledRecordingManager.add(this,
+                    chosen.getTimeInMillis(),minutes,repeat,mode,wait);
+                Toast.makeText(this,"예약 완료 · "+job.description(),Toast.LENGTH_LONG).show();
+                chosen.setTimeInMillis(System.currentTimeMillis()+3600000L);
+                chosen.set(Calendar.SECOND,0);
+                render();
+            }catch(Exception e){
+                new AlertDialog.Builder(this).setTitle("예약할 수 없습니다")
+                    .setMessage(e.getMessage()).setPositiveButton("확인",null).show();
+            }
+        });
+        root.addView(add,block(1,17));
+
+        TextView listTitle=label("등록된 예약",19,Color.WHITE);
+        listTitle.setTypeface(null,1);
+        root.addView(listTitle,block(7,8));
+        List<ScheduledRecordingManager.Job> jobs=ScheduledRecordingManager.list(this);
+        if(jobs.isEmpty())root.addView(label("아직 예약된 녹화가 없어요.",13,
+            Color.rgb(174,190,206)),block(4,12));
+        for(ScheduledRecordingManager.Job job:jobs){
+            LinearLayout item=new LinearLayout(this);
+            item.setOrientation(LinearLayout.HORIZONTAL);
+            item.setGravity(Gravity.CENTER_VERTICAL);
+            item.setPadding(dp(10),dp(10),dp(7),dp(10));
+            item.setBackgroundColor(Color.rgb(34,48,66));
+            long next=ScheduledRecordingManager.nextStart(job,System.currentTimeMillis());
+            String when=next>0?stamp(next):"지난 예약";
+            TextView entry=label((RecordingService.MODE_AUDIO.equals(job.mode)?"♫ 음성":"● 영상")+
+                " · "+when+"\n"+job.durationMinutes+"분 · "+
+                (ScheduledRecordingManager.ONCE.equals(job.repeat)?"1회":
+                ScheduledRecordingManager.DAILY.equals(job.repeat)?"매일":"매주")+
+                (job.waitForLive?" · 방송 시작 대기":""),13,Color.WHITE);
+            item.addView(entry,new LinearLayout.LayoutParams(0,-2,1));
+            Button delete=button("삭제");
+            delete.setTextSize(12);
+            delete.setOnClickListener(v->new AlertDialog.Builder(this)
+                .setTitle("예약 삭제")
+                .setMessage(job.description()+"\n이 예약을 삭제할까요?")
+                .setNegativeButton("취소",null)
+                .setPositiveButton("삭제",(dialog,which)->{
+                    ScheduledRecordingManager.delete(this,job.id);
+                    render();
+                }).show());
+            item.addView(delete,new LinearLayout.LayoutParams(dp(67),dp(43)));
+            root.addView(item,block(0,8));
+        }
+        Button widget=button("▣ 홈 화면 위젯 추가");
+        widget.setOnClickListener(v->requestWidget());
+        root.addView(widget,block(14,7));
+        Button back=button("← 설정으로 돌아가기");
+        back.setOnClickListener(v->finish());
+        root.addView(back,block(2,5));
+        root.addView(label("※ Wi-Fi 전용 녹화가 켜져 있으면 모바일 데이터에서 자동 녹화가 시작되지 않습니다. 인터넷·배터리 상태와 방송 서버에 따라 지연될 수 있습니다.",
+            12,Color.rgb(173,188,204)),block(7,0));
+    }
+    private TextView buttonTitle(String title,Runnable click){
+        Button b=button(title);
+        root.addView(b,block(1,8));
+        b.setOnClickListener(v->click.run());
+        return b;
+    }
+    private void updateLabels(){
+        if(summary!=null)summary.setText("시작  "+stamp(chosen.getTimeInMillis()));
+        if(modeView!=null)modeView.setText("● 녹화 종류: "+
+            (RecordingService.MODE_AUDIO.equals(mode)?"M4A 음성만":"MP4 영상"));
+        if(durationView!=null)durationView.setText("⏱ 녹화 길이: "+minutes+"분");
+        if(repeatView!=null)repeatView.setText("🔁 반복: "+
+            (ScheduledRecordingManager.ONCE.equals(repeat)?"1회":
+             ScheduledRecordingManager.DAILY.equals(repeat)?"매일":"매주"));
+    }
+    private void chooseDateTime(){
+        final Calendar temp=(Calendar)chosen.clone();
+        DatePickerDialog date=new DatePickerDialog(this,(view,y,m,d)->{
+            temp.set(Calendar.YEAR,y);temp.set(Calendar.MONTH,m);
+            temp.set(Calendar.DAY_OF_MONTH,d);
+            TimePickerDialog time=new TimePickerDialog(this,(picker,h,min)->{
+                temp.set(Calendar.HOUR_OF_DAY,h);
+                temp.set(Calendar.MINUTE,min);
+                temp.set(Calendar.SECOND,0);
+                temp.set(Calendar.MILLISECOND,0);
+                chosen.setTimeInMillis(temp.getTimeInMillis());
+                updateLabels();
+            },temp.get(Calendar.HOUR_OF_DAY),temp.get(Calendar.MINUTE),true);
+            time.show();
+        },temp.get(Calendar.YEAR),temp.get(Calendar.MONTH),temp.get(Calendar.DAY_OF_MONTH));
+        date.getDatePicker().setMinDate(System.currentTimeMillis()-1000);
+        date.show();
+    }
+    private void chooseMode(){
+        new AlertDialog.Builder(this).setTitle("녹화 종류")
+            .setSingleChoiceItems(new String[]{"● MP4 영상 녹화","♫ M4A 음성 녹음"},
+            RecordingService.MODE_AUDIO.equals(mode)?1:0,(d,index)->{
+                mode=index==0?"video":RecordingService.MODE_AUDIO;
+                updateLabels();d.dismiss();
+            }).setNegativeButton("취소",null).show();
+    }
+    private void chooseDuration(){
+        final int[] values={15,30,60,90,120,180,240,360};
+        String[] labels=new String[values.length];
+        int selected=4;
+        for(int i=0;i<values.length;i++){
+            labels[i]=values[i]+"분";
+            if(values[i]==minutes)selected=i;
+        }
+        new AlertDialog.Builder(this).setTitle("녹화 시간")
+            .setSingleChoiceItems(labels,selected,(d,index)->{
+                minutes=values[index];updateLabels();d.dismiss();
+            }).setNegativeButton("취소",null).show();
+    }
+    private void chooseRepeat(){
+        String[] labels={"한 번만","매일 같은 시각","매주 같은 요일"};
+        int selected=ScheduledRecordingManager.DAILY.equals(repeat)?1:
+            ScheduledRecordingManager.WEEKLY.equals(repeat)?2:0;
+        new AlertDialog.Builder(this).setTitle("반복 예약")
+            .setSingleChoiceItems(labels,selected,(d,index)->{
+                repeat=index==0?ScheduledRecordingManager.ONCE:
+                    index==1?ScheduledRecordingManager.DAILY:ScheduledRecordingManager.WEEKLY;
+                updateLabels();d.dismiss();
+            }).setNegativeButton("취소",null).show();
+    }
+    private void requestWidget(){
+        if(Build.VERSION.SDK_INT>=26){
+            try{
+                AppWidgetManager mgr=AppWidgetManager.getInstance(this);
+                ComponentName widget=new ComponentName(this,ChurchQuickWidget.class);
+                if(mgr.isRequestPinAppWidgetSupported()&&mgr.requestPinAppWidget(widget,null,null))
+                    return;
+            }catch(Exception ignored){}
+        }
+        new AlertDialog.Builder(this).setTitle("홈 화면 위젯 추가")
+            .setMessage("갤럭시 홈 화면의 빈 곳을 길게 누르고 → 위젯 → 연세중앙교회 녹화판 → 빠른 녹화 위젯을 선택하세요.")
+            .setPositiveButton("확인",null).show();
+    }
+}
