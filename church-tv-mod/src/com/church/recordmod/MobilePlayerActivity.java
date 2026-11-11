@@ -28,10 +28,10 @@ import java.lang.reflect.Method;
 
 /** Touch-friendly video screen for phone, with original TV player as fallback. */
 public final class MobilePlayerActivity extends Activity {
-    private static final int BG=Color.rgb(10,17,28);
-    private static final int PANEL=Color.rgb(23,39,56);
-    private static final int WHITE=Color.rgb(241,248,251);
-    private static final int SOFT=Color.rgb(156,184,204);
+    private static final int BG=AppleStyle.CANVAS;
+    private static final int PANEL=AppleStyle.SURFACE;
+    private static final int WHITE=AppleStyle.INK;
+    private static final int SOFT=AppleStyle.SECONDARY;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private LinearLayout root;
     private ScrollView scroller;
@@ -67,8 +67,7 @@ public final class MobilePlayerActivity extends Activity {
 
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
-        getWindow().setStatusBarColor(BG);
-        getWindow().setNavigationBarColor(BG);
+        AppleStyle.window(this);
         AppSettings.base(this);
         if(state!=null)pausedPosition=Math.max(0,state.getInt("last_video_position",0));
         identifyVideo();
@@ -103,14 +102,7 @@ public final class MobilePlayerActivity extends Activity {
         return t;
     }
     private Button button(String label){
-        Button b=new Button(this);
-        b.setText(label);b.setAllCaps(false);b.setTextSize(13);
-        b.setTextColor(WHITE);
-        b.setBackgroundColor(PANEL);
-        b.setMinHeight(dp(46));
-        b.setMinimumHeight(dp(46));
-        b.setPadding(dp(9),0,dp(9),0);
-        return b;
+        return AppleStyle.button(this,label,false);
     }
     private LinearLayout row(){
         LinearLayout l=new LinearLayout(this);
@@ -151,7 +143,7 @@ public final class MobilePlayerActivity extends Activity {
         Button back=button("‹ 뒤로");
         bar.addView(back,new LinearLayout.LayoutParams(dp(75),dp(43)));
         back.setOnClickListener(v->minimizeTo(new Intent(this,MobileHomeActivity.class)));
-        TextView heading=text("연세중앙교회",17,WHITE,true);
+        TextView heading=text("로고스박스",17,WHITE,true);
         heading.setGravity(Gravity.CENTER);
         bar.addView(heading,new LinearLayout.LayoutParams(0,dp(43),1));
         Button settings=button("⚙");
@@ -221,13 +213,13 @@ public final class MobilePlayerActivity extends Activity {
         recorderActions=mainControls;
         recordVideo=button(RecordingService.activeNow&&!RecordingService.recordingAudioNow?
             "■ 영상 종료":"● 영상 녹화");
-        recordVideo.setTextColor(Color.rgb(255,175,175));
+        recordVideo.setTextColor(AppleStyle.ACCENT);
         recordVideo.setOnClickListener(v->toggleRecord(false));
         if(AppSettings.enabled(this,AppSettings.VIDEO_RECORD))
             addSpacedButton(mainControls,recordVideo);
         recordAudio=button(RecordingService.activeNow&&RecordingService.recordingAudioNow?
             "■ 음성 종료":"♪ 음성 녹음");
-        recordAudio.setTextColor(Color.rgb(162,224,253));
+        recordAudio.setTextColor(AppleStyle.ACCENT);
         recordAudio.setOnClickListener(v->toggleRecord(true));
         if(AppSettings.enabled(this,AppSettings.AUDIO_RECORD))
             addSpacedButton(mainControls,recordAudio);
@@ -244,7 +236,7 @@ public final class MobilePlayerActivity extends Activity {
         addSpacedButton(other,rotate);
         addRow(root,other,8);
         Button stopVideo=button("■ 영상 완전히 종료");
-        stopVideo.setTextColor(Color.rgb(255,179,179));
+        stopVideo.setTextColor(AppleStyle.ACCENT);
         LinearLayout.LayoutParams stopParams=new LinearLayout.LayoutParams(-1,dp(47));
         stopParams.topMargin=dp(7);
         root.addView(stopVideo,stopParams);
