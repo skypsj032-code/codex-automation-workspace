@@ -190,7 +190,7 @@ s,count=re.subn(pattern,lambda m: m.group(1)+' android:supportsPictureInPicture=
 if count!=1: raise SystemExit('PlaybackActivity manifest entry not found')
 services='''
         <receiver android:name="com.church.recordmod.RecordingAlarmReceiver"
-                  android:exported="true">
+                  android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.TIME_SET" />
