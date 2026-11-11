@@ -162,6 +162,8 @@ public class RecordingService extends Service {
         OutputStream destStream=null;
         boolean published=false;
         boolean audio=recordingAudioNow;
+        boolean fallbackAac=false;
+        boolean originalPreserved=false;
         String outcome="녹화 종료";
         try {
             PowerManager pm=(PowerManager)getSystemService(POWER_SERVICE);
@@ -237,10 +239,35 @@ public class RecordingService extends Service {
                     mime=audio?"audio/mp4":"video/mp4";
                 }catch(Exception error){
                     conversionError=error.getMessage();
-                    if(audio)throw new IOException("M4A 변환 불가: "+conversionError);
-                    // Never mislabel transport stream as MP4.
-                    if(!hls)throw new IOException("MP4 변환 불가: "+conversionError);
-                    ext=".m2ts";mime="video/mp2t";finished=captured;
+                    android.util.Log.w("ChurchRecorder",
+                        "MP4/M4A remux unavailable; preserving audio via fallback",error);
+                    if(audio){
+                        // Do not delete the user's full recording when the
+                        // device's MediaMuxer rejects live PTS. AAC ADTS is
+                        // losslessly playable and avoids the fragile MP4 muxer.
+                        if(converted!=null)converted.delete();
+                        converted=File.createTempFile("church_audio_recovery_",".aac",cache);
+                        try{
+                            StreamFinalizer.extractAdtsAac(captured,converted);
+                            ext=".aac";
+                            mime="audio/aac";
+                            finished=converted;
+                            fallbackAac=true;
+                        }catch(Exception audioError){
+                            android.util.Log.w("ChurchRecorder",
+                                "AAC recovery failed; preserving original capture",audioError);
+                            // Even when audio extraction fails, don't erase a
+                            // long stream. Preserve the original readable media.
+                            finished=captured;
+                            ext=hls?".m2ts":".mp4";
+                            mime=hls?"video/mp2t":"video/mp4";
+                            originalPreserved=true;
+                        }
+                    }else{
+                        // Never label an MPEG-TS stream as MP4.
+                        if(!hls)throw new IOException("MP4 변환 불가: "+conversionError);
+                        ext=".m2ts";mime="video/mp2t";finished=captured;
+                    }
                 }
             }
             String stamp=new SimpleDateFormat("yyyyMMdd_HHmmss",Locale.KOREA).format(new Date());
@@ -267,7 +294,10 @@ public class RecordingService extends Service {
             savedMediaMime=mime;
             savedMediaName=name;
             published=true;
-            outcome=audio?"음성 저장 완료: "+name:
+            outcome=audio?
+                (originalPreserved?"음성 분리 실패 · 원본 방송 저장: ":
+                 fallbackAac?"AAC 음성 저장 완료(M4A 변환 오류): ":
+                 "M4A 음성 저장 완료: ")+name:
                 (conversionError==null?"MP4 저장 완료: ":"TS 저장 완료(MP4 미지원): ")+name;
         }catch(Exception ex){
             outcome="녹화 저장 오류: "+ex.getMessage();
