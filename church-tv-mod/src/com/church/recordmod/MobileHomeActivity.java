@@ -57,6 +57,7 @@ public final class MobileHomeActivity extends Activity {
     private LinearLayout page;
     private LinearLayout tabs;
     private LinearLayout bottomTabs;
+    private HorizontalScrollView categoryScroll;
     private ScrollView scroll;
     private String current="home";
     private String currentKey="";
@@ -162,6 +163,7 @@ public final class MobileHomeActivity extends Activity {
         head.addView(settings,settingsP);
         all.addView(head,new LinearLayout.LayoutParams(-1,dp(77)));
         HorizontalScrollView hscroll=new HorizontalScrollView(this);
+        categoryScroll=hscroll;
         hscroll.setHorizontalScrollBarEnabled(false);
         hscroll.setFillViewport(false);
         tabs=row();
@@ -187,6 +189,13 @@ public final class MobileHomeActivity extends Activity {
         rebuildTabs();
     }
     private void rebuildTabs(){
+        // Main home/live use quiet four-tab navigation. Browse chips are only
+        // useful when viewing a specific content category or search page.
+        if(categoryScroll!=null){
+            categoryScroll.setVisibility(
+                "home".equals(current)||"live".equals(current)||
+                "more".equals(current)?View.GONE:View.VISIBLE);
+        }
         tabs.removeAllViews();
         addTab("worship","예배");
         addTab("praise","찬양");
@@ -225,7 +234,13 @@ public final class MobileHomeActivity extends Activity {
         b.setOnClickListener(v->choose(code));
     }
     private void bottom(String code,String symbol,String label){
-        boolean selected=code.equals(current);
+        boolean selected=code.equals(current)||
+            ("more".equals(code)&&(
+                "category".equals(current)||"worship".equals(current)||
+                "praise".equals(current)||"prayer".equals(current)||
+                "replay".equals(current)||"news".equals(current)||
+                "culture".equals(current)||"special".equals(current)||
+                "kids".equals(current)||"search".equals(current)));
         LinearLayout item=column();
         item.setGravity(Gravity.CENTER);
         item.setContentDescription(label);
@@ -434,6 +449,10 @@ public final class MobileHomeActivity extends Activity {
     private interface Consumer{void got(String value)throws Exception;}
 
     private void loadHome(){
+        // Show recording controls immediately, independently of network
+        // catalog latency. async() may refresh the page after loading.
+        pageHeading("로고스박스","빠른 녹화와 최신 예배 영상을 만나보세요");
+        homeQuickActions();
         async("tv_home.php?mt="+encoded(userId)+"&pg=1&list_qty=50","최신 영상",
             value->{
                 JSONArray sections=new JSONArray(value);
