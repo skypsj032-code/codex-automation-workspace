@@ -1,0 +1,78 @@
+name: Logosbox Galaxy S20 Android 13 saved recording QA
+on:
+  push:
+    paths:
+      - ".github/workflows/logosbox-s20-playback-qa.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  android-13-saved-media:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch signed compatible APK from latest successful matching branch build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p qa7-apk qa8-apk
+          RUN_ID=$(gh run list --repo "$GITHUB_REPOSITORY" \
+            --workflow build-church-tv-mod.yml --branch "$GITHUB_REF_NAME" \
+            --status success --limit 8 --json databaseId \
+            --jq '.[0].databaseId')
+          test -n "$RUN_ID"
+          echo "TESTING_BUILD_RUN=$RUN_ID"
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" \
+            --name Church-TV-PIP-Background-Recording-APK --dir qa7-apk
+          test -s qa7-apk/church_tv_mod_pip_background_recording.apk
+          cp qa7-apk/church_tv_mod_pip_background_recording.apk qa8-apk/
+      - name: Make unprotected video plus audio TS test fixture
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg >/dev/null
+          mkdir -p hls
+          ffmpeg -hide_banner -loglevel error -y \
+             -f lavfi -i testsrc2=size=320x180:rate=15 \
+             -f lavfi -i sine=frequency=500:sample_rate=44100 \
+             -t 2 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 30 \
+             -c:a aac -b:a 96k -ar 44100 -f mpegts hls/sample.ts
+          test -s hls/sample.ts
+          bash -n church-tv-mod/qa7_recording_library_test.sh
+          bash -n church-tv-mod/qa8_audio_record_playback.sh
+          bash -n church-tv-mod/qa9_s20_saved_video_replay.sh
+      - name: Enable emulator acceleration
+        run: sudo chmod 666 /dev/kvm || true
+      - name: Android 13 API 33 recording to in-app video and audio playback
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 2
+          ram-size: 2048M
+          heap-size: 512M
+          emulator-boot-timeout: 800
+          disable-animations: true
+          script: |
+            set -e
+            bash church-tv-mod/qa7_recording_library_test.sh
+            bash church-tv-mod/qa9_s20_saved_video_replay.sh
+            bash church-tv-mod/qa8_audio_record_playback.sh
+            echo 'GALAXY_S20_ANDROID13_EQUIVALENT_API33_RECORD_TO_PLAYBACK_PASS'
+      - name: Save replay screenshots and diagnostic logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Logosbox-Android13-Record-Replay-QA
+          path: |
+            qa7-*
+            qa8-*
+            qa9-*
+          if-no-files-found: ignore
+          retention-days: 7
