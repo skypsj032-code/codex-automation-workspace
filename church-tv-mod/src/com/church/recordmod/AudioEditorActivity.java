@@ -16,6 +16,7 @@ import android.provider.OpenableColumns;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -40,6 +41,7 @@ public final class AudioEditorActivity extends Activity {
     private AudioWaveformView waveform;
     private TextView status,filename,selection,selectedRange;
     private Button startButton,endButton,previewButton,shareButton,exportButton;
+    private CheckBox preciseCut;
     private MediaPlayer preview;
     private long durationMs=1;
     private boolean busy;
@@ -143,6 +145,12 @@ public final class AudioEditorActivity extends Activity {
         previewButton=button("▶ 선택 구간 미리 듣기",false);
         previewButton.setOnClickListener(v->togglePreview());
         root.addView(previewButton,new LinearLayout.LayoutParams(-1,dp(49)));
+        preciseCut=new CheckBox(this);
+        preciseCut.setText("🎯 정밀 자르기 (WAV 저장 · 파일 용량 증가)");
+        preciseCut.setTextColor(AppleStyle.INK);
+        preciseCut.setTextSize(14);
+        preciseCut.setChecked(false);
+        root.addView(preciseCut,space(9,0));
         exportButton=button("✂ 선택한 구간 잘라서 저장",true);
         exportButton.setOnClickListener(v->saveTrim());
         root.addView(exportButton,space(10,0));
@@ -318,10 +326,11 @@ public final class AudioEditorActivity extends Activity {
         final Uri uri=source;
         final String name=sourceName;
         final long begin=waveform.startMs(),end=waveform.endMs();
+        final boolean precise=preciseCut.isChecked();
         status.setText("선택한 구간 저장 중...");
         jobs.submit(()->{
             try{
-                AudioClipEngine.Saved saved=AudioClipEngine.trim(this,uri,name,begin,end,
+                AudioClipEngine.Saved saved=AudioClipEngine.trim(this,uri,name,begin,end,precise,
                     p->{if(p%10==0)handler.post(()->{
                         if(uri.equals(source)&&status!=null&&!isFinishing())
                             status.setText("선택 구간 저장 중 "+p+"%");
