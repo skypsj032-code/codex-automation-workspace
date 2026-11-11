@@ -12,13 +12,16 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Download original v5.2.2 signed APK
+      - name: Download patched v5.2.3 signed APK with M4A PTS fix and AAC recovery
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           mkdir -p qa8-apk
-          gh run download 42983096650 --repo "$GITHUB_REPOSITORY" --name Church-TV-PIP-Background-Recording-APK --dir qa8-apk
+          for retry in $(seq 1 18); do
+            if gh run download 42984523140 --repo "$GITHUB_REPOSITORY" --name Church-TV-PIP-Background-Recording-APK --dir qa8-apk; then break; fi
+            sleep 8
+          done
           test -s qa8-apk/church_tv_mod_pip_background_recording.apk
           bash -n church-tv-mod/qa8_audio_record_playback.sh
       - name: Install audio fixture tools and prepare unprotected 2s TS
@@ -59,6 +62,6 @@ jobs:
             qa8-*.json
             qa8-*.png
             qa8-*.log
-            qa8-recorded.m4a
+            qa8-recorded-audio.bin
           retention-days: 7
           if-no-files-found: ignore
