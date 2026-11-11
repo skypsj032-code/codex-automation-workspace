@@ -88,7 +88,10 @@ adb shell uiautomator dump /sdcard/qa8-player.xml >/dev/null || true
 adb exec-out cat /sdcard/qa8-player.xml > qa8-player.xml || true
 adb exec-out screencap -p > qa8-player.png
 adb logcat -d -v threadtime > qa8-final-logcat.txt
-if ! grep -q '녹음 재생 중' qa8-player.xml;then
+# A short audio fixture may already have reached OnCompletion by the
+# time uiautomator finishes collecting the hierarchy. Both states prove
+# the saved audio passed MediaPlayer.prepare/start.
+if ! grep -Eq '녹음 재생 중|녹음 재생 완료' qa8-player.xml;then
  echo QA8_AUDIO_UI_NOT_PLAYING
  grep -E 'MediaPlayer|AudioTrack|녹음|AudioFlinger|FATAL EXCEPTION|file open' qa8-final-logcat.txt | tail -65 || true
  exit 75
