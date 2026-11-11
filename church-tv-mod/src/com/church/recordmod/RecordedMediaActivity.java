@@ -8,6 +8,12 @@ import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.media.MediaPlayer;
+import android.media.AudioAttributes;
+import android.media.AudioManager;
+import android.media.AudioFocusRequest;
+import android.content.res.AssetFileDescriptor;
+import android.os.PowerManager;
+import java.util.Locale;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -37,6 +43,9 @@ public final class RecordedMediaActivity extends Activity {
     private FrameLayout rootFrame;
     private FrameLayout videoSlot;
     private MediaPlayer audio;
+    private AudioManager audioManager;
+    private AudioFocusRequest focusRequest;
+    private boolean hasAudioFocus=false;
     private SeekBar progress;
     private TextView position;
     private TextView status;
@@ -74,13 +83,31 @@ public final class RecordedMediaActivity extends Activity {
         mime=i.getStringExtra(EXTRA_MIME);
         name=i.getStringExtra(EXTRA_FILENAME);
         if(name==null)name="녹화 파일";
-        if(mime==null)mime="video/mp4";
-        audioFile=mime.startsWith("audio/");
         if(raw==null || raw.isEmpty()){
             Toast.makeText(this,"저장된 파일 경로를 찾을 수 없습니다",Toast.LENGTH_LONG).show();
             finish();return;
         }
         saved=Uri.parse(raw);
+        // Android MediaStore can return video/mp4 or an empty MIME for some
+        // audio/mp4 (M4A) entries. Detect the actual audio collection and file
+        // extension instead of silently opening the audio file in VideoView.
+        String ext=name.toLowerCase(Locale.US);
+        String contentType=null;
+        try{contentType=getContentResolver().getType(saved);}catch(Exception ignored){}
+        boolean byName=ext.endsWith(".m4a")||ext.endsWith(".aac")||
+            ext.endsWith(".mp3")||ext.endsWith(".wav")||ext.endsWith(".ogg")||
+            ext.endsWith(".flac");
+        boolean byUri=raw.contains("/audio/media/")||raw.contains("/audio/");
+        audioFile=byName||byUri||(mime!=null&&mime.startsWith("audio/"))||
+            (contentType!=null&&contentType.startsWith("audio/"));
+        if(audioFile){
+            if(mime==null||!mime.startsWith("audio/"))
+                mime=contentType!=null&&contentType.startsWith("audio/")?
+                    contentType:"audio/mp4";
+        }else if(mime==null||mime.isEmpty())mime=
+            contentType==null?"video/mp4":contentType;
+        android.util.Log.i("LogosboxRecordPlayer",
+            "Recording type detected="+mime+" audio="+audioFile+" scheme="+saved.getScheme());
         // The user selected a different recording from the notification.
         // Pause the previous live video by this explicit action so two
         // programs don't produce overlapping sound.
@@ -140,9 +167,25 @@ public final class RecordedMediaActivity extends Activity {
             });
             Button toggle=button("⏯ 재생 / 일시정지");
             toggle.setOnClickListener(v->{
-                if(audio==null || preparing)return;
-                if(audio.isPlaying()){userPaused=true;audio.pause();}
-                else{userPaused=false;audio.start();}
+                if(audio==null || preparing){
+                    Toast.makeText(this,"음성 파일을 여는 중입니다",Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                try{
+                    if(audio.isPlaying()){
+                        userPaused=true;audio.pause();
+                        status.setText("녹음 일시정지");
+                    }else{
+                        userPaused=false;
+                        if(audio.getDuration()>0 &&
+                           audio.getCurrentPosition()>=audio.getDuration()-500)
+                            audio.seekTo(0);
+                        audio.start();
+                        status.setText("녹음 재생 중");
+                    }
+                }catch(Exception e){
+                    status.setText("재생 오류 · 다른 앱으로 열기를 시도해 주세요");
+                }
             });
             AppleStyle.accent(toggle,true);
             content.addView(toggle,new LinearLayout.LayoutParams(-1,dp(48)));
@@ -195,25 +238,116 @@ public final class RecordedMediaActivity extends Activity {
         video.setLayoutParams(params);
     }
 
+    private void requestAudioFocus(){
+        try{
+            audioManager=(AudioManager)getSystemService(AUDIO_SERVICE);
+            if(audioManager==null)return;
+            if(Build.VERSION.SDK_INT>=26){
+                focusRequest=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                    .setAudioAttributes(new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                    .setWillPauseWhenDucked(false)
+                    .setOnAudioFocusChangeListener(change->{
+                        if(audio==null)return;
+                        if(change==AudioManager.AUDIOFOCUS_LOSS||
+                           change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT){
+                            if(audio.isPlaying())audio.pause();
+                        }else if(change==AudioManager.AUDIOFOCUS_GAIN &&
+                            !userPaused&&!preparing){
+                            try{if(!audio.isPlaying())audio.start();}
+                            catch(Exception ignored){}
+                        }
+                    }).build();
+                hasAudioFocus=audioManager.requestAudioFocus(focusRequest)==
+                    AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+            }else{
+                hasAudioFocus=audioManager.requestAudioFocus(null,
+                    AudioManager.STREAM_MUSIC,AudioManager.AUDIOFOCUS_GAIN)==
+                    AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+            }
+        }catch(Exception ex){
+            android.util.Log.w("LogosboxRecordPlayer","Audio focus request failed",ex);
+        }
+    }
+    private void releaseAudioFocus(){
+        try{
+            if(audioManager!=null&&hasAudioFocus){
+                if(Build.VERSION.SDK_INT>=26&&focusRequest!=null)
+                    audioManager.abandonAudioFocusRequest(focusRequest);
+                else audioManager.abandonAudioFocus(null);
+            }
+        }catch(Exception ignored){}
+        audioManager=null;
+        focusRequest=null;
+        hasAudioFocus=false;
+    }
+    private void setAudioSource(MediaPlayer player)throws Exception{
+        try{
+            player.setDataSource(this,saved);
+        }catch(Exception first){
+            // A few provider implementations reject the context-URI overload.
+            // Retry using the media file descriptor, without requiring broad
+            // external storage permissions.
+            try(AssetFileDescriptor file=getContentResolver()
+                    .openAssetFileDescriptor(saved,"r")){
+                if(file==null)throw first;
+                long length=file.getLength();
+                if(length==AssetFileDescriptor.UNKNOWN_LENGTH)
+                    player.setDataSource(file.getFileDescriptor());
+                else player.setDataSource(file.getFileDescriptor(),
+                    file.getStartOffset(),length);
+            }catch(Exception second){
+                second.addSuppressed(first);
+                throw second;
+            }
+        }
+    }
     private void startSavedMedia(){
         if(audioFile){
             try{
                 preparing=true;
+                requestAudioFocus();
                 audio=new MediaPlayer();
-                audio.setDataSource(this,saved);
+                audio.setAudioAttributes(new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
+                audio.setWakeMode(getApplicationContext(),PowerManager.PARTIAL_WAKE_LOCK);
+                setAudioSource(audio);
                 audio.setOnPreparedListener(p->{
                     preparing=false;
-                    if(!userPaused){p.start();status.setText("녹음 재생 중");}
-                    ui.post(ticker);
+                    try{
+                        int length=p.getDuration();
+                        if(length>0 && progress!=null)progress.setMax(length);
+                        if(!userPaused){
+                            p.start();
+                            status.setText("녹음 재생 중");
+                        }else status.setText("녹음 일시정지");
+                        ui.post(ticker);
+                    }catch(Exception ex){
+                        android.util.Log.e("LogosboxRecordPlayer",
+                            "Audio start failed",ex);
+                        status.setText("녹음 재생 시작 오류 · 다른 앱으로 열기를 눌러 주세요");
+                    }
+                });
+                audio.setOnCompletionListener(p->{
+                    userPaused=true;
+                    if(status!=null)status.setText("녹음 재생 완료 · 재생 버튼으로 다시 듣기");
                 });
                 audio.setOnErrorListener((p,what,extra)->{
-                    preparing=false;status.setText("음성 파일을 열 수 없습니다. 다른 앱으로 열기를 사용해 주세요.");
+                    preparing=false;
+                    android.util.Log.e("LogosboxRecordPlayer",
+                        "M4A playback failure what="+what+" extra="+extra);
+                    status.setText("음성 재생 오류 ("+what+"/"+extra+
+                        ") · 다른 앱으로 열기를 눌러 주세요");
                     return true;
                 });
                 audio.prepareAsync();
             }catch(Exception e){
                 preparing=false;
-                status.setText("파일 열기 오류: "+e.getMessage());
+                android.util.Log.e("LogosboxRecordPlayer","M4A open error",e);
+                status.setText("파일을 열 수 없습니다 ("+e.getClass().getSimpleName()+
+                    ") · 다른 앱으로 열기를 눌러 주세요");
             }
         }else{
             try{
@@ -252,6 +386,7 @@ public final class RecordedMediaActivity extends Activity {
         ui.removeCallbacks(ticker);
         if(video!=null)try{video.stopPlayback();}catch(Exception ignored){}
         if(audio!=null){try{audio.reset();audio.release();}catch(Exception ignored){}audio=null;}
+        releaseAudioFocus();
     }
     @Override public void onBackPressed(){
         // Back is a navigation action, not an implicit "stop playback".
