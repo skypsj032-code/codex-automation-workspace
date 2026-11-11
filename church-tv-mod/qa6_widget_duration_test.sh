@@ -107,14 +107,21 @@ echo QA6_ZERO_NO_AUTOSTOP_WHILE_SCREEN_LOCKED_PASS
 adb shell input keyevent 26
 adb shell am startservice -n "$PKG/com.church.recordmod.RecordingService" \
     -a com.church.recordmod.REC_STOP || true
-sleep 9
+for n in $(seq 1 30);do
+  if ! adb shell dumpsys activity services | grep -q 'RecordingService';then break;fi
+  sleep 2
+done
 
 # One-minute custom duration must end itself (not the live-start wait timer).
 adb shell am start-foreground-service -n "$PKG/com.church.recordmod.RecordingService" \
     -a com.church.recordmod.REC_START \
     --es record_url "$URL" --es record_mode video --ei widget_duration_minutes 1
 adb shell input keyevent 26
-sleep 69
+sleep 67
+for n in $(seq 1 15);do
+  if ! adb shell dumpsys activity services | grep -q 'RecordingService';then break;fi
+  sleep 2
+done
 adb shell dumpsys activity services > qa6-timed-services.txt || true
 adb logcat -d -v brief > qa6-timed-logcat.txt
 grep -F 'WIDGET_RECORD_STOP_POLICY min=1' qa6-timed-logcat.txt
