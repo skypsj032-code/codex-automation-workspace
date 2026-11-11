@@ -216,6 +216,14 @@ public final class RecordedMediaActivity extends Activity {
         sp.topMargin=dp(13);
         content.addView(share,sp);
         share.setOnClickListener(v->shareMedia());
+        if(audioFile){
+            Button notebook=button("⇧ NotebookLM에 업로드");
+            LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(-1,dp(47));
+            np.topMargin=dp(7);
+            content.addView(notebook,np);
+            notebook.setOnClickListener(v->
+                NotebookShare.shareAudio(this,saved,mime,name));
+        }
         Button open=button("다른 앱으로 열기");
         content.addView(open,new LinearLayout.LayoutParams(-1,dp(47)));
         open.setOnClickListener(v->openExternal());
