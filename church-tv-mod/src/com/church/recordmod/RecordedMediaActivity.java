@@ -223,6 +223,19 @@ public final class RecordedMediaActivity extends Activity {
             content.addView(notebook,np);
             notebook.setOnClickListener(v->
                 NotebookShare.shareAudio(this,saved,mime,name));
+            Button editor=button("✂ 파형 확대·정밀 자르기");
+            LinearLayout.LayoutParams ep=new LinearLayout.LayoutParams(-1,dp(47));
+            ep.topMargin=dp(7);
+            content.addView(editor,ep);
+            editor.setOnClickListener(v->{
+                stopAll();
+                Intent i=new Intent(this,AudioEditorActivity.class);
+                i.putExtra(AudioEditorActivity.EXTRA_URI,saved.toString());
+                i.putExtra(AudioEditorActivity.EXTRA_NAME,name);
+                i.setClipData(ClipData.newUri(getContentResolver(),name,saved));
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivity(i);
+            });
         }
         Button open=button("다른 앱으로 열기");
         content.addView(open,new LinearLayout.LayoutParams(-1,dp(47)));
