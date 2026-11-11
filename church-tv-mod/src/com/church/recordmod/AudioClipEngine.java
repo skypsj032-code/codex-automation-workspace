@@ -331,7 +331,7 @@ public final class AudioClipEngine {
         }catch(Exception e){target.delete();throw e;}
     }
     public static Saved trim(Context context,Uri uri,String original,long startMs,
-                             long endMs,Progress callback) throws Exception{
+                             long endMs,boolean exactWav,Progress callback) throws Exception{
         Info info=probe(context,uri);
         long s=Math.max(0,startMs)*1000L;
         long e=Math.min(info.durationMs,endMs)*1000L;
@@ -342,7 +342,8 @@ public final class AudioClipEngine {
         String extension;
         String type;
         try{
-            if(aac||mp3){
+            if(exactWav)tmp=decodeWave(context,uri,s,e,callback);
+            else if(aac||mp3){
                 try{tmp=frameCopy(context,uri,s,e,mp3,callback);}
                 catch(Exception directError){tmp=decodeWave(context,uri,s,e,callback);}
             }else tmp=decodeWave(context,uri,s,e,callback);
