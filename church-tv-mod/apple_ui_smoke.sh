@@ -9,15 +9,29 @@ adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
 adb logcat -c || true
 
 dump(){
-  adb shell uiautomator dump /sdcard/apple-ui.xml >/dev/null
-  adb exec-out cat /sdcard/apple-ui.xml > "apple-$1.xml"
   adb exec-out screencap -p > "apple-$1.png"
+  adb shell dumpsys activity activities > "apple-$1-tasks.txt" || true
+  adb logcat -d -v threadtime > "apple-$1-logcat.txt" || true
+  for attempt in 1 2 3 4;do
+    adb shell uiautomator dump /sdcard/apple-ui.xml >/dev/null 2>&1 || true
+    adb exec-out cat /sdcard/apple-ui.xml > "apple-$1.xml" || true
+    if grep -q '<hierarchy' "apple-$1.xml";then return 0;fi
+    echo "Retrying accessibility hierarchy for $1" >&2
+    sleep 3
+  done
+  echo "FAIL_UI_DUMP $1"
+  return 4
 }
 screen(){
   adb shell am start -n "$PKG/com.church.recordmod.$1"
   sleep 7
   dump "$2"
 }
+# The stock TV splash can open asynchronously on the very first start.
+# Let it settle, then bring the phone-native page back to the foreground.
+adb shell am force-stop "$PKG" || true
+adb shell am start -n "$PKG/com.church.recordmod.MobileHomeActivity"
+sleep 18
 screen MobileHomeActivity home
 grep -q '로고스박스' apple-home.xml
 for label in 홈 라이브 보관함 더보기;do
