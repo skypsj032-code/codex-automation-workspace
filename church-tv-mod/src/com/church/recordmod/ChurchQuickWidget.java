@@ -25,8 +25,14 @@ public final class ChurchQuickWidget extends AppWidgetProvider {
     }
     @Override public void onReceive(Context context,Intent intent){
         super.onReceive(context,intent);
-        if(intent==null)return;
-        String action=intent.getAction();
+        // Intentionally never execute record/pause commands here. This widget
+        // provider is exported for system updates; clicks use a private receiver.
+        if(intent!=null && ACTION_REFRESH.equals(intent.getAction()))
+            updateAll(context);
+    }
+
+    public static void handleQuickAction(Context context,String action){
+        if(action==null)return;
         if(ACTION_VIDEO.equals(action)||ACTION_AUDIO.equals(action)){
             if(!RecordingService.activeNow){
                 Intent start=new Intent(context,RecordingService.class);
@@ -63,13 +69,14 @@ public final class ChurchQuickWidget extends AppWidgetProvider {
             updateAll(context);
         }
     }
+
     private static int flags(){
         int f=PendingIntent.FLAG_UPDATE_CURRENT;
         if(Build.VERSION.SDK_INT>=23)f|=PendingIntent.FLAG_IMMUTABLE;
         return f;
     }
     private static PendingIntent broadcast(Context c,String action,int request){
-        Intent i=new Intent(c,ChurchQuickWidget.class);
+        Intent i=new Intent(c,ChurchWidgetActionReceiver.class);
         i.setAction(action);
         return PendingIntent.getBroadcast(c,request,i,flags());
     }
