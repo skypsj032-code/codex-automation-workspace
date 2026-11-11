@@ -22,10 +22,10 @@ import android.widget.Toast;
  * the live program is an unrelated, separately configured interval.
  */
 public final class WidgetDurationActivity extends Activity {
-    private static final int BACK=Color.rgb(18,26,40);
-    private static final int PANEL=Color.rgb(33,47,65);
-    private static final int TEXT=Color.WHITE;
-    private static final int SECONDARY=Color.rgb(185,202,219);
+    private static final int BACK=AppleStyle.CANVAS;
+    private static final int PANEL=AppleStyle.SURFACE;
+    private static final int TEXT=AppleStyle.INK;
+    private static final int SECONDARY=AppleStyle.SECONDARY;
     private EditText durationInput;
     private EditText waitInput;
 
@@ -40,14 +40,7 @@ public final class WidgetDurationActivity extends Activity {
         return t;
     }
     private Button action(String name){
-        Button b=new Button(this);
-        b.setAllCaps(false);
-        b.setText(name);
-        b.setTextColor(Color.WHITE);
-        b.setTextSize(14);
-        b.setBackgroundTintList(ColorStateList.valueOf(PANEL));
-        b.setMinHeight(dp(45));
-        return b;
+        return AppleStyle.button(this,name,false);
     }
     private LinearLayout vertical(){
         LinearLayout l=new LinearLayout(this);
@@ -70,13 +63,14 @@ public final class WidgetDurationActivity extends Activity {
         field.setText(String.valueOf(current));
         field.setHint(hint);
         field.setPadding(dp(14),dp(6),dp(14),dp(6));
-        field.setBackgroundTintList(ColorStateList.valueOf(Color.rgb(130,202,247)));
+        field.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,14));
         return field;
     }
 
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
         AppSettings.applyOrientation(this);
+        AppleStyle.window(this);
         showEditor();
     }
 
@@ -140,16 +134,16 @@ public final class WidgetDurationActivity extends Activity {
         TextView currently=label(
             "현재 위젯: "+AppSettings.widgetDurationLabel(AppSettings.widgetDuration(this))+
             " 녹화 · 방송 시작 대기 "+AppSettings.widgetWaitMinutes(this)+"분",
-            13,Color.rgb(168,229,250));
+            13,AppleStyle.ACCENT);
         root.addView(currently,margins(0,12));
         if(RecordingService.activeNow){
             root.addView(label(
                 "현재 녹화는 진행 중입니다. 이 화면에서 변경한 길이는 다음 녹화부터 적용돼요.",
-                12,Color.rgb(255,215,147)),margins(0,12));
+                12,AppleStyle.ACCENT),margins(0,12));
         }
 
         Button save=action("✓ 위젯 녹화시간 저장");
-        save.setBackgroundTintList(ColorStateList.valueOf(Color.rgb(149,19,35)));
+        AppleStyle.accent(save,true);
         save.setOnClickListener(v->save());
         root.addView(save,margins(3,11));
         Button back=action("← 돌아가기");
