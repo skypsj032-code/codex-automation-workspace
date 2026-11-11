@@ -213,12 +213,12 @@ services='''
         <activity android:name="com.church.recordmod.WidgetDurationActivity"
                   android:exported="false"
                   android:screenOrientation="portrait"
-                  android:theme="@android:style/Theme.Material.NoActionBar"
+                  android:theme="@android:style/Theme.Material.Light.NoActionBar"
                   android:label="위젯 녹화시간" />
         <activity android:name="com.church.recordmod.RecordingScheduleActivity"
                   android:exported="false"
                   android:screenOrientation="portrait"
-                  android:theme="@android:style/Theme.Material.NoActionBar"
+                  android:theme="@android:style/Theme.Material.Light.NoActionBar"
                   android:label="자동 예약 녹화" />
         <service android:name="com.church.recordmod.RecordingService"
                  android:exported="false" android:foregroundServiceType="dataSync" />
@@ -231,7 +231,7 @@ services+='''
         <activity android:name="com.church.recordmod.RecordingLibraryActivity"
                  android:exported="false"
                  android:screenOrientation="portrait"
-                 android:theme="@android:style/Theme.Material.NoActionBar"
+                 android:theme="@android:style/Theme.Material.Light.NoActionBar"
                  android:label="녹화 보관함" />
         <activity android:name="com.church.recordmod.RecordedMediaActivity"
                  android:taskAffinity="yonsei_church.yonsei.tv.mod.saved"
@@ -240,7 +240,7 @@ services+='''
                  android:resizeableActivity="true"
                  android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
                  android:screenOrientation="unspecified"
-                 android:theme="@android:style/Theme.Material.NoActionBar"
+                 android:theme="@android:style/Theme.Material.Light.NoActionBar"
                  android:label="저장 영상 재생" />
         <activity android:name="com.church.recordmod.MobilePlayerActivity"
                   android:launchMode="singleTask"
@@ -250,17 +250,17 @@ services+='''
                   android:supportsPictureInPicture="true"
                   android:resizeableActivity="true"
                   android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
-                  android:theme="@android:style/Theme.Material.NoActionBar"
+                  android:theme="@android:style/Theme.Material.Light.NoActionBar"
                   android:label="영상 재생" />
         <activity android:name="com.church.recordmod.MobileHomeActivity"
                   android:exported="false"
                   android:screenOrientation="unspecified"
-                  android:theme="@android:style/Theme.Material.NoActionBar"
+                  android:theme="@android:style/Theme.Material.Light.NoActionBar"
                   android:label="로고스박스" />
         <activity android:name="com.church.recordmod.SettingsActivity"
                   android:exported="false"
                   android:screenOrientation="portrait"
-                  android:theme="@android:style/Theme.Material.NoActionBar"
+                  android:theme="@android:style/Theme.Material.Light.NoActionBar"
                   android:label="설정" />
 '''
 
@@ -298,9 +298,9 @@ manifest.write_text(s,encoding='utf8')
 # Bump version metadata saved in apktool.yml.
 meta=root/'apktool.yml'
 y=meta.read_text(encoding='utf8')
-y,n=re.subn(r'(?m)^(\s*versionCode:\s*)[^\n]+$',lambda m:m.group(1)+"10820",y,count=1)
+y,n=re.subn(r'(?m)^(\s*versionCode:\s*)[^\n]+$',lambda m:m.group(1)+"10821",y,count=1)
 if n!=1:raise SystemExit('apktool.yml versionCode not found')
-y,n=re.subn(r'(?m)^(\s*versionName:\s*)[^\n]+$',lambda m:m.group(1)+"1.0.7-APPLE-LIGHT-LIBRARY",y,count=1)
+y,n=re.subn(r'(?m)^(\s*versionName:\s*)[^\n]+$',lambda m:m.group(1)+"1.0.7-APPLE-LIGHT-LIBRARY-REV1",y,count=1)
 if n!=1:raise SystemExit('apktool.yml versionName not found')
 meta.write_text(y,encoding='utf8')
 
