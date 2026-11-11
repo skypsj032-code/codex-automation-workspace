@@ -5,6 +5,7 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.os.SystemClock;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Intent;
@@ -39,11 +40,24 @@ import java.util.Set;
 public class RecordingService extends Service {
     public static final String ACTION_START="com.church.recordmod.REC_START";
     public static final String ACTION_STOP="com.church.recordmod.REC_STOP";
+    public static final String ACTION_STOP_SCHEDULE="com.church.recordmod.REC_STOP_SCHEDULE";
+    public static final String EXTRA_RESOLVE_LIVE="resolve_live";
+    public static final String EXTRA_WAIT_LIVE="wait_for_live";
+    public static final String EXTRA_WAIT_UNTIL="live_deadline";
+    public static final String EXTRA_SCHEDULE_ID="schedule_id";
     public static final String EXTRA_URL="record_url";
     public static final String EXTRA_MODE="record_mode";
     public static final String MODE_AUDIO="audio";
     public static volatile boolean activeNow=false;
     public static volatile boolean recordingAudioNow=false;
+    private static volatile String widgetState="";
+    public static String publicStatus(){return widgetState;}
+    private volatile boolean resolveLive;
+    private volatile boolean waitForLive;
+    private volatile long deadlineMillis;
+    private volatile int scheduleId=-1;
+    private volatile long startWallClock;
+    private volatile long lastUiUpdate;
     private static final String CHANNEL="church_recording_v1";
     private static final String FINISHED_CHANNEL="church_completed_recording_v2";
     private static final int ID=9212;
@@ -72,7 +86,13 @@ public class RecordingService extends Service {
 
     @Override public int onStartCommand(Intent intent,int flags,int startId){
         if(intent==null)return START_NOT_STICKY;
-        if(ACTION_STOP.equals(intent.getAction())) {
+        if(ACTION_STOP.equals(intent.getAction()) ||
+           ACTION_STOP_SCHEDULE.equals(intent.getAction())) {
+            if(ACTION_STOP_SCHEDULE.equals(intent.getAction())&&
+                 (scheduleId<0||scheduleId!=intent.getIntExtra(EXTRA_SCHEDULE_ID,-1)))
+                return START_NOT_STICKY;
+            state="녹화 종료 요청 · 파일 정리 중";
+            updateStatus();
             running=false;
             Thread t=task;if(t!=null)t.interrupt();
             HttpURLConnection c=current;if(c!=null)c.disconnect();
@@ -81,11 +101,21 @@ public class RecordingService extends Service {
         }
         if(!ACTION_START.equals(intent.getAction())||running)return START_NOT_STICKY;
         final String url=intent.getStringExtra(EXTRA_URL);
-        if(url==null||!(url.startsWith("https://")||url.startsWith("http://"))) {
+        resolveLive=intent.getBooleanExtra(EXTRA_RESOLVE_LIVE,false);
+        waitForLive=intent.getBooleanExtra(EXTRA_WAIT_LIVE,false);
+        deadlineMillis=intent.getLongExtra(EXTRA_WAIT_UNTIL,0);
+        scheduleId=intent.getIntExtra(EXTRA_SCHEDULE_ID,-1);
+        if(scheduleId>=0 && !AppSettings.enabled(this,AppSettings.SCHEDULE_ENABLED)){
+            announceFailure("자동 예약 녹화가 설정에서 꺼져 있습니다");
+            stopSelf();return START_NOT_STICKY;
+        }
+        if(!resolveLive &&
+           (url==null||!(url.startsWith("https://")||url.startsWith("http://")))) {
+            announceFailure("녹화할 방송 주소가 없습니다");
             stopSelf();return START_NOT_STICKY;
         }
         if(!AppSettings.wifiAllowed(this)){
-            state="Wi-Fi 전용 녹화 설정으로 시작되지 않았습니다";
+            announceFailure("Wi-Fi 전용 녹화 설정으로 시작되지 않았습니다");
             stopSelf();return START_NOT_STICKY;
         }
         recordingAudioNow=MODE_AUDIO.equals(intent.getStringExtra(EXTRA_MODE));
@@ -95,9 +125,14 @@ public class RecordingService extends Service {
         if(!recordingAudioNow && !AppSettings.enabled(this,AppSettings.VIDEO_RECORD)){
             stopSelf();return START_NOT_STICKY;
         }
-        running=true;activeNow=true;written=0;state=recordingAudioNow?"음성 녹음 연결 중":"영상 녹화 연결 중";
+        startWallClock=System.currentTimeMillis();
+        running=true;activeNow=true;written=0;
+        state=resolveLive?"라이브 방송 시작 확인 중":
+            (recordingAudioNow?"음성 녹음 연결 중":"영상 녹화 연결 중");
         destination=null;savedMediaUri=null;savedMediaMime=null;savedMediaName=null;originalStreamUrl=url;
+        widgetState=state;
         startForeground(ID,notifyBuild(state,true));
+        ChurchQuickWidget.updateAll(this);
         task=new Thread(new Runnable(){
             @Override public void run(){record(url);}
         },"ChurchRecorder");
@@ -122,7 +157,16 @@ public class RecordingService extends Service {
             }
             File cache=getExternalCacheDir();
             if(cache==null)cache=getCacheDir();
-            boolean hls=isHls(url);
+            String workingUrl=url;
+            if(resolveLive){
+                workingUrl=waitForAvailableLive();
+                if(workingUrl==null)throw new IOException(
+                    waitForLive?"예약 종료까지 라이브 방송이 열리지 않았습니다":
+                        "현재 진행 중인 라이브 방송이 없습니다");
+                originalStreamUrl=workingUrl;
+            }
+            if(!running)throw new InterruptedException();
+            boolean hls=isHls(workingUrl);
             captured=File.createTempFile("church_capture_",hls?".ts":".mp4",cache);
             state=audio?"음성 녹음 중":"영상 녹화 중";
             updateStatus();
@@ -130,9 +174,10 @@ public class RecordingService extends Service {
             OutputStream raw=null;
             try {
                 raw=new FileOutputStream(captured);
-                if(hls)recordHls(url,raw);else copy(url,raw);
+                if(hls)recordHls(workingUrl,raw);else copy(workingUrl,raw);
             }catch(InterruptedException stop){
-                outcome="사용자가 녹화를 중지했습니다";
+                outcome=deadlineReached()?"예약된 녹화 시간이 끝났습니다":
+                    "녹화가 중지되었습니다";
                 Thread.interrupted(); // clear interrupt so we can finalize the file
             }catch(Exception error){
                 captureError=error.getMessage();
@@ -144,7 +189,7 @@ public class RecordingService extends Service {
                 HttpURLConnection c=current;if(c!=null)c.disconnect();
                 current=null;
             }
-            if(captured.length()<512){
+            if(captured==null || captured.length()<512){
                 if(captureError!=null)throw new IOException("저장할 데이터가 없습니다: "+captureError);
                 throw new IOException("저장할 영상 데이터가 없습니다");
             }
@@ -200,6 +245,8 @@ public class RecordingService extends Service {
             if(!published)finishOutput(false);
         }finally{
             running=false;activeNow=false;recordingAudioNow=false;
+            resolveLive=false;waitForLive=false;deadlineMillis=0;scheduleId=-1;
+            widgetState=outcome;
             HttpURLConnection c=current;if(c!=null)c.disconnect();
             current=null;
             if(destStream!=null)try{destStream.close();}catch(IOException ignored){}
@@ -209,10 +256,53 @@ public class RecordingService extends Service {
             state=outcome;
             NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
             nm.notify(ID+1,notifyBuild(state,false));
+            ChurchQuickWidget.updateAll(this);
             task=null;
             stopForeground(true);
             stopSelf();
         }
+    }
+
+    private boolean deadlineReached(){
+        return deadlineMillis>0 && System.currentTimeMillis()>=deadlineMillis;
+    }
+    /** Check the public liveflag rather than trying to bypass scheduled access. */
+    private String waitForAvailableLive() throws Exception {
+        String lastProblem="";
+        long until=deadlineMillis>0?deadlineMillis:System.currentTimeMillis()+120000L;
+        while(running&&!Thread.currentThread().isInterrupted()&&System.currentTimeMillis()<until){
+            try{
+                LiveBroadcastApi.LiveInfo info=LiveBroadcastApi.current(this);
+                if(info.open && info.url!=null)return info.url;
+                lastProblem=info.message;
+                state="라이브 시작 대기 중";
+            }catch(Exception ex){
+                lastProblem=ex.getMessage()==null?"서버 통신 오류":ex.getMessage();
+                state="라이브 서버 재연결 중";
+            }
+            updateStatus();
+            if(!waitForLive)break;
+            long remaining=until-System.currentTimeMillis();
+            if(remaining<=0)break;
+            Thread.sleep(Math.max(200,Math.min(10000,remaining)));
+        }
+        if(!running)throw new InterruptedException();
+        if(!lastProblem.isEmpty())
+            android.util.Log.i("ChurchRecorder","Live unavailable: "+lastProblem);
+        return null;
+    }
+    private void announceFailure(String message){
+        state=message;widgetState=message;
+        try{
+            NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
+            nm.notify(ID+1,notifyBuild(message,false));
+        }catch(Exception ignored){}
+        ChurchQuickWidget.updateAll(this);
+    }
+    private static String duration(long millis){
+        long t=Math.max(0,millis/1000L);
+        return String.format(Locale.KOREA,"%02d:%02d:%02d",
+            t/3600,(t/60)%60,t%60);
     }
 
     private OutputStream openOutput(String name,String type) throws IOException {
@@ -321,7 +411,7 @@ public class RecordingService extends Service {
         }
         Set<String> seen=new HashSet<String>();
         int noUpdate=0;
-        while(running&&!Thread.currentThread().isInterrupted()){
+        while(running&&!Thread.currentThread().isInterrupted()&&!deadlineReached()){
             String m=playlist(target);
             if(!m.trim().startsWith("#EXTM3U"))throw new IOException("HLS 재생목록이 아닙니다");
             if(m.contains("#EXT-X-MAP"))throw new IOException("fMP4 HLS는 지원하지 않습니다");
@@ -329,7 +419,7 @@ public class RecordingService extends Service {
             boolean end=false,expects=false;
             int newCount=0,period=2000;
             for(String raw:m.split("\\r?\\n")){
-                if(!running)throw new InterruptedException();
+                if(!running||deadlineReached())throw new InterruptedException();
                 String line=raw.trim();
                 if(line.startsWith("#EXT-X-KEY:")&&!line.contains("METHOD=NONE"))
                     throw new IOException("암호화/DRM HLS 녹화는 지원하지 않습니다");
@@ -346,6 +436,7 @@ public class RecordingService extends Service {
                 }
             }
             if(end)return;
+            updateStatus();
             noUpdate=newCount==0?noUpdate+1:0;
             if(noUpdate>40)throw new IOException("방송 데이터가 갱신되지 않습니다");
             Thread.sleep(Math.max(1000,Math.min(5000,period/2)));
@@ -358,15 +449,17 @@ public class RecordingService extends Service {
         try {
             InputStream in=c.getInputStream();
             byte[] buf=new byte[32768];int n;
-            while(running&&!Thread.currentThread().isInterrupted()&&(n=in.read(buf))!=-1) {
+            while(running&&!Thread.currentThread().isInterrupted()&&!deadlineReached()&&
+                   (n=in.read(buf))!=-1) {
                 out.write(buf,0,n);
                 written+=n;
-                if(written-lastUpdate>8L*1024*1024){
+                if(written-lastUpdate>1024*1024){
                     lastUpdate=written;updateStatus();
                 }
             }
             out.flush();
-            if(!running||Thread.currentThread().isInterrupted())throw new InterruptedException();
+            if(!running||Thread.currentThread().isInterrupted()||deadlineReached())
+                throw new InterruptedException();
         }finally{c.disconnect();current=null;}
     }
 
@@ -376,37 +469,58 @@ public class RecordingService extends Service {
         return flags;
     }
 
+    private PendingIntent openPlayer(){
+        Intent i;
+        if(originalStreamUrl!=null){
+            i=new Intent(this,MobilePlayerActivity.class);
+            i.putExtra("liveUrl",originalStreamUrl);
+        }else{
+            i=new Intent(this,MobileHomeActivity.class);
+            i.putExtra("open_tab","live");
+        }
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        return PendingIntent.getActivity(this,92,i,mutableFlags());
+    }
     private Notification notifyBuild(String message,boolean ongoing) {
+        boolean details=AppSettings.enabled(this,AppSettings.NOTIFICATION_DETAIL);
         Notification.Builder b=Build.VERSION.SDK_INT>=26?
               new Notification.Builder(this,ongoing?CHANNEL:FINISHED_CHANNEL):
               new Notification.Builder(this);
+        String title=ongoing?(recordingAudioNow?"♫ 연세중앙교회 음성 녹음 중":
+            "● 연세중앙교회 영상 녹화 중"):
+            savedMediaUri!=null?"녹화 저장 완료 · 탭하여 열기":"연세중앙교회 녹화 결과";
+        long elapsed=startWallClock>0?System.currentTimeMillis()-startWallClock:0;
+        String size=String.format(Locale.KOREA,"%.1f MB",written/1048576.0);
+        String detail=details && ongoing?
+            duration(elapsed)+" 경과  ·  "+size+
+            (scheduleId>=0?"  ·  예약 녹화":"  ·  수동 녹화"):
+            message;
+        String content=ongoing?(details?message+"  |  "+detail:message):message;
         b.setSmallIcon(ongoing?android.R.drawable.stat_sys_download:
                        android.R.drawable.stat_sys_download_done)
-         .setContentTitle(ongoing?(recordingAudioNow?"연세중앙교회 음성 녹음 중":"연세중앙교회 영상 녹화 중"):
-             (savedMediaUri!=null?"녹화 저장 완료 · 탭하여 열기":"연세중앙교회 녹화 결과"))
-         .setContentText(message).setOnlyAlertOnce(ongoing).setOngoing(ongoing)
-         .setAutoCancel(!ongoing)
-         // Distinct explicit groups/channels prevent Android from folding the
-         // saved-file action into the live playback/recording service bundle.
+         .setContentTitle(title)
+         .setContentText(content)
+         .setSubText(ongoing&&details?"연세중앙교회 · 녹화 진행 정보":null)
+         .setWhen(startWallClock>0?startWallClock:System.currentTimeMillis())
+         .setShowWhen(true)
+         .setOnlyAlertOnce(ongoing).setOngoing(ongoing).setAutoCancel(!ongoing)
          .setGroup(ongoing?"church_active_recording":"church_completed_recording")
          .setCategory(ongoing?Notification.CATEGORY_SERVICE:Notification.CATEGORY_STATUS)
-         .setStyle(new Notification.BigTextStyle().bigText(message));
+         .setStyle(new Notification.BigTextStyle().bigText(content));
         if(ongoing){
             Intent stop=new Intent(this,RecordingService.class);
             stop.setAction(ACTION_STOP);
             PendingIntent stopButton=PendingIntent.getService(this,83,stop,mutableFlags());
-            b.addAction(android.R.drawable.ic_media_pause,"녹화 중지",stopButton);
-            if(originalStreamUrl!=null){
-                Intent reopen=new Intent(this,MobilePlayerActivity.class);
-                reopen.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP|
-                                Intent.FLAG_ACTIVITY_NEW_TASK);
-                reopen.putExtra("liveUrl",originalStreamUrl);
-                PendingIntent openCurrent=PendingIntent.getActivity(this,92,reopen,mutableFlags());
-                b.setContentIntent(openCurrent);
-            }
+            b.addAction(android.R.drawable.ic_media_pause,"■ 중지·저장",stopButton);
+            PendingIntent now=openPlayer();
+            b.setContentIntent(now);
+            b.addAction(android.R.drawable.ic_media_play,"▶ 방송 보기",now);
+            Intent schedules=new Intent(this,RecordingScheduleActivity.class);
+            schedules.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            PendingIntent calendar=PendingIntent.getActivity(this,96,schedules,mutableFlags());
+            b.addAction(android.R.drawable.ic_menu_my_calendar,"⏰ 예약",calendar);
         }else if(savedMediaUri!=null){
-            // Explicit in-app receiver plays the completed MediaStore URI. The
-            // foreground notification is removed, but this final result remains.
             Intent result=new Intent(this,RecordedMediaActivity.class);
             result.setAction("com.church.recordmod.OPEN_SAVED_RECORDING");
             result.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -417,15 +531,28 @@ public class RecordingService extends Service {
             result.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             PendingIntent openSaved=PendingIntent.getActivity(this,94,result,mutableFlags());
             b.setContentIntent(openSaved);
-            b.addAction(android.R.drawable.ic_media_play,"저장한 파일 열기",openSaved);
+            b.addAction(android.R.drawable.ic_media_play,"▶ 녹화 파일 재생",openSaved);
+            Intent share=new Intent(result);
+            share.setAction("com.church.recordmod.SHARE_SAVED_RECORDING");
+            share.putExtra("share_now",true);
+            PendingIntent shareIntent=PendingIntent.getActivity(this,95,share,mutableFlags());
+            b.addAction(android.R.drawable.ic_menu_share,"공유",shareIntent);
+        }else{
+            Intent schedules=new Intent(this,RecordingScheduleActivity.class);
+            PendingIntent open=PendingIntent.getActivity(this,96,schedules,mutableFlags());
+            b.setContentIntent(open);
         }
         return b.build();
     }
-
     private void updateStatus() {
+        long now=System.currentTimeMillis();
+        if(now-lastUiUpdate<1300) return;
+        lastUiUpdate=now;
+        widgetState=state+" · "+duration(now-startWallClock)+" · "+
+            String.format(Locale.KOREA,"%.1f MB",written/1048576.0);
         NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
-        nm.notify(ID,notifyBuild(state+" / "+
-             String.format(Locale.US,"%.1f MB",written/1048576.0),true));
+        nm.notify(ID,notifyBuild(state,true));
+        ChurchQuickWidget.updateAll(this);
     }
     @Override public void onDestroy() {
         running=false;
