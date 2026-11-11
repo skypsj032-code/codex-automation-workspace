@@ -27,6 +27,7 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.MediaController;
 import android.widget.SeekBar;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.widget.VideoView;
@@ -159,11 +160,17 @@ public final class RecordedMediaActivity extends Activity {
         rootFrame=frame;
         frame.setBackgroundColor(BG);
         setContentView(frame);
+        ScrollView contentScroll=new ScrollView(this);
+        contentScroll.setFillViewport(true);
+        contentScroll.setVerticalScrollBarEnabled(true);
+        frame.addView(contentScroll,new FrameLayout.LayoutParams(-1,-1));
         LinearLayout content=new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(12),dp(12),dp(12),dp(12));
-        frame.addView(content,new FrameLayout.LayoutParams(-1,-1));
-        controls=content;
+        content.setPadding(dp(12),dp(12),dp(12),dp(22));
+        contentScroll.addView(content,new ScrollView.LayoutParams(-1,-2));
+        if(Build.VERSION.SDK_INT>=23)
+            contentScroll.setOnScrollChangeListener((v,x,y,ox,oy)->positionVideo());
+        controls=contentScroll;
         TextView title=text(name,20);
         title.setTypeface(null,Typeface.BOLD);
         title.setMaxLines(2);
@@ -175,7 +182,9 @@ public final class RecordedMediaActivity extends Activity {
             icon.setGravity(Gravity.CENTER);
             content.addView(icon,new LinearLayout.LayoutParams(-1,dp(155)));
             status=text("음성 파일을 여는 중…",13);
-            content.addView(status,new LinearLayout.LayoutParams(-1,dp(45)));
+            status.setMinHeight(dp(45));
+            status.setPadding(dp(4),dp(9),dp(4),dp(8));
+            content.addView(status,new LinearLayout.LayoutParams(-1,-2));
             progress=new SeekBar(this);
             content.addView(progress,new LinearLayout.LayoutParams(-1,dp(42)));
             position=text("00:00",13);position.setGravity(Gravity.CENTER);
@@ -221,7 +230,9 @@ public final class RecordedMediaActivity extends Activity {
             videoSlot.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,oright,obottom)->positionVideo());
             videoSlot.post(this::positionVideo);
             status=text("저장한 영상 여는 중…",13);
-            content.addView(status,new LinearLayout.LayoutParams(-1,dp(44)));
+            status.setMinHeight(dp(44));
+            status.setPadding(dp(4),dp(9),dp(4),dp(8));
+            content.addView(status,new LinearLayout.LayoutParams(-1,-2));
             Button toggle=button("⏯ 영상 재생 / 일시정지");
             toggle.setOnClickListener(v->{
                 if(video==null)return;
