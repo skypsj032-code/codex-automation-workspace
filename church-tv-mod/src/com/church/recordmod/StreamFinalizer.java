@@ -58,7 +58,28 @@ public final class StreamFinalizer {
             ByteBuffer buffer = ByteBuffer.allocateDirect(4 * 1024 * 1024);
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
             long[] previousPts = new long[count];
+            long[] previousSourcePts = new long[count];
+            long[] firstSourcePts = new long[count];
+            long[] timeShift = new long[count];
+            long[] nominalStep = new long[count];
             Arrays.fill(previousPts, -1L);
+            Arrays.fill(previousSourcePts, -1L);
+            Arrays.fill(firstSourcePts, -1L);
+            Arrays.fill(nominalStep, 23000L); // AAC 1024 samples at 44.1/48kHz
+            for(int i=0;i<count;i++){
+                if(mapped[i]<0)continue;
+                MediaFormat fmt=extractor.getTrackFormat(i);
+                String trackMime=fmt.getString(MediaFormat.KEY_MIME);
+                if(trackMime!=null && trackMime.startsWith("audio/") &&
+                    fmt.containsKey(MediaFormat.KEY_SAMPLE_RATE)){
+                    int rate=fmt.getInteger(MediaFormat.KEY_SAMPLE_RATE);
+                    if(rate>0)nominalStep[i]=Math.max(1L,1024000000L/rate);
+                }else if(trackMime!=null && trackMime.startsWith("video/") &&
+                    fmt.containsKey(MediaFormat.KEY_FRAME_RATE)){
+                    int fps=fmt.getInteger(MediaFormat.KEY_FRAME_RATE);
+                    if(fps>0)nominalStep[i]=1000000L/fps;
+                }
+            }
             int samples = 0;
             while (true) {
                 int originalTrack = extractor.getSampleTrackIndex();
@@ -74,13 +95,25 @@ public final class StreamFinalizer {
                     if (!extractor.advance()) break;
                     continue;
                 }
-                long pts = extractor.getSampleTime();
-                if (pts < 0) break;
-                // Discontinuous live transport streams can restart timestamps;
-                // keep each output track monotonically increasing.
-                if (previousPts[originalTrack] >= 0 && pts <= previousPts[originalTrack])
-                    pts = previousPts[originalTrack] + 1;
-                previousPts[originalTrack] = pts;
+                long sourcePts = extractor.getSampleTime();
+                if (sourcePts < 0) break;
+                if(firstSourcePts[originalTrack]<0)
+                    firstSourcePts[originalTrack]=sourcePts;
+                long pts=sourcePts-firstSourcePts[originalTrack]+timeShift[originalTrack];
+                // HLS MPEG-TS segments can repeat/reset their PTS. The old
+                // code incremented by one MICROSECOND, which creates invalid
+                // AAC sample durations and fails native MP4Writer with -1007.
+                // Preserve a full AAC frame duration when timestamps reset.
+                if(previousPts[originalTrack]>=0){
+                    long sourceDelta=sourcePts-previousSourcePts[originalTrack];
+                    if(sourceDelta<=0 || pts<=previousPts[originalTrack]){
+                        long corrected=previousPts[originalTrack]+nominalStep[originalTrack];
+                        timeShift[originalTrack]+=corrected-pts;
+                        pts=corrected;
+                    }
+                }
+                previousSourcePts[originalTrack]=sourcePts;
+                previousPts[originalTrack]=pts;
                 info.set(0, size, pts, extractor.getSampleFlags() & 1);
                 muxer.writeSampleData(mapped[originalTrack], buffer, info);
                 samples++;
@@ -105,6 +138,69 @@ public final class StreamFinalizer {
         if (!destination.isFile() || destination.length() < 512)
             throw new IOException("MP4/M4A 출력 파일이 비어 있습니다");
         verifyPlayable(destination,audioOnly);
+    }
+
+    /**
+     * Safe lossless alternative if an Android device cannot mux a discontinuous
+     * live TS into M4A: store its existing AAC access units as playable ADTS
+     * .aac frames (no decoder/re-encoder or DRM bypass).
+     */
+    public static void extractAdtsAac(File source, File destination)throws IOException {
+        MediaExtractor extractor=new MediaExtractor();
+        try{
+            extractor.setDataSource(source.getAbsolutePath());
+            int track=-1;
+            int sampling=0,channels=0;
+            for(int i=0;i<extractor.getTrackCount();i++){
+                MediaFormat fmt=extractor.getTrackFormat(i);
+                if("audio/mp4a-latm".equals(fmt.getString(MediaFormat.KEY_MIME))){
+                    track=i;
+                    sampling=fmt.getInteger(MediaFormat.KEY_SAMPLE_RATE);
+                    channels=fmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
+                    break;
+                }
+            }
+            if(track<0)throw new IOException("AAC 오디오 트랙이 없습니다");
+            final int[] rates={96000,88200,64000,48000,44100,32000,24000,
+                22050,16000,12000,11025,8000,7350};
+            int rateIndex=-1;
+            for(int i=0;i<rates.length;i++)if(rates[i]==sampling){rateIndex=i;break;}
+            if(rateIndex<0||channels<1||channels>7)
+                throw new IOException("AAC 샘플 주파수 또는 채널을 지원하지 않습니다");
+            extractor.selectTrack(track);
+            ByteBuffer buffer=ByteBuffer.allocateDirect(4*1024*1024);
+            int written=0;
+            try(java.io.FileOutputStream output=new java.io.FileOutputStream(destination)){
+                while(true){
+                    buffer.clear();
+                    int size=extractor.readSampleData(buffer,0);
+                    if(size<0)break;
+                    if(size==0){if(!extractor.advance())break;continue;}
+                    if(size>4*1024*1024-7)
+                        throw new IOException("AAC 프레임이 너무 큽니다");
+                    int frame=size+7;
+                    byte[] header=new byte[7];
+                    header[0]=(byte)0xff;
+                    header[1]=(byte)0xf1;
+                    header[2]=(byte)((1<<6)|(rateIndex<<2)|(channels>>2));
+                    header[3]=(byte)(((channels&3)<<6)|((frame>>11)&3));
+                    header[4]=(byte)((frame>>3)&255);
+                    header[5]=(byte)(((frame&7)<<5)|0x1f);
+                    header[6]=(byte)0xfc;
+                    output.write(header);
+                    byte[] payload=new byte[size];
+                    buffer.position(0);
+                    buffer.get(payload);
+                    output.write(payload);
+                    written++;
+                    if(!extractor.advance())break;
+                }
+            }
+            if(written<2)throw new IOException("녹음된 AAC 샘플이 부족합니다");
+        }catch(IOException ex){throw ex;}
+        catch(Exception ex){throw new IOException("원본 AAC 음성 분리 실패",ex);}
+        finally{try{extractor.release();}catch(Exception ignored){}}
+        verifyPlayable(destination,true);
     }
 
     /** Verify that the completed container has readable encoded samples.
