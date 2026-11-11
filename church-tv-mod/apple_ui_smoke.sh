@@ -9,16 +9,29 @@ adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
 adb logcat -c || true
 
 dump(){
-  adb exec-out screencap -p > "apple-$1.png"
   adb shell dumpsys activity activities > "apple-$1-tasks.txt" || true
   adb logcat -d -v threadtime > "apple-$1-logcat.txt" || true
-  for attempt in 1 2 3 4;do
+  for attempt in 1 2 3 4 5;do
     adb shell uiautomator dump /sdcard/apple-ui.xml >/dev/null 2>&1 || true
     adb exec-out cat /sdcard/apple-ui.xml > "apple-$1.xml" || true
-    if grep -q '<hierarchy' "apple-$1.xml";then return 0;fi
+    if grep -q "Quickstep isn't responding" "apple-$1.xml";then
+      echo "Closing broken emulator launcher ANR, not Logosbox" >&2
+      adb shell input tap 540 1206
+      sleep 4
+      if [ "$1" = home ];then
+        adb shell am start -n "$PKG/com.church.recordmod.MobileHomeActivity" || true
+        sleep 3
+      fi
+      continue
+    fi
+    if grep -q '<hierarchy' "apple-$1.xml";then
+      adb exec-out screencap -p > "apple-$1.png"
+      return 0
+    fi
     echo "Retrying accessibility hierarchy for $1" >&2
-    sleep 3
+    sleep 4
   done
+  adb exec-out screencap -p > "apple-$1.png" || true
   echo "FAIL_UI_DUMP $1"
   return 4
 }
