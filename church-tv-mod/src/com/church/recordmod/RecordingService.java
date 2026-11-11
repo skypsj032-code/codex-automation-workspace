@@ -54,7 +54,8 @@ public class RecordingService extends Service {
     public static String publicStatus(){return widgetState;}
     private volatile boolean resolveLive;
     private volatile boolean waitForLive;
-    private volatile long deadlineMillis;
+    private volatile long liveWaitDeadlineMillis;
+    private volatile long scheduledStopMillis;
     private volatile int scheduleId=-1;
     private volatile long startWallClock;
     private volatile long lastUiUpdate;
@@ -103,8 +104,11 @@ public class RecordingService extends Service {
         final String url=intent.getStringExtra(EXTRA_URL);
         resolveLive=intent.getBooleanExtra(EXTRA_RESOLVE_LIVE,false);
         waitForLive=intent.getBooleanExtra(EXTRA_WAIT_LIVE,false);
-        deadlineMillis=intent.getLongExtra(EXTRA_WAIT_UNTIL,0);
+        liveWaitDeadlineMillis=intent.getLongExtra(EXTRA_WAIT_UNTIL,0);
         scheduleId=intent.getIntExtra(EXTRA_SCHEDULE_ID,-1);
+        // Only calendar reservations have an automatic recording END time.
+        // Widget/manual quick recording never auto-stops after its URL lookup.
+        scheduledStopMillis=scheduleId>=0?liveWaitDeadlineMillis:0;
         if(scheduleId>=0 && !AppSettings.enabled(this,AppSettings.SCHEDULE_ENABLED)){
             announceFailure("자동 예약 녹화가 설정에서 꺼져 있습니다");
             stopSelf();return START_NOT_STICKY;
@@ -245,7 +249,8 @@ public class RecordingService extends Service {
             if(!published)finishOutput(false);
         }finally{
             running=false;activeNow=false;recordingAudioNow=false;
-            resolveLive=false;waitForLive=false;deadlineMillis=0;scheduleId=-1;
+            resolveLive=false;waitForLive=false;liveWaitDeadlineMillis=0;
+            scheduledStopMillis=0;scheduleId=-1;
             widgetState=outcome;
             HttpURLConnection c=current;if(c!=null)c.disconnect();
             current=null;
@@ -264,12 +269,14 @@ public class RecordingService extends Service {
     }
 
     private boolean deadlineReached(){
-        return deadlineMillis>0 && System.currentTimeMillis()>=deadlineMillis;
+        return scheduledStopMillis>0 &&
+            System.currentTimeMillis()>=scheduledStopMillis;
     }
     /** Check the public liveflag rather than trying to bypass scheduled access. */
     private String waitForAvailableLive() throws Exception {
         String lastProblem="";
-        long until=deadlineMillis>0?deadlineMillis:System.currentTimeMillis()+120000L;
+        long until=liveWaitDeadlineMillis>0?liveWaitDeadlineMillis:
+            System.currentTimeMillis()+120000L;
         while(running&&!Thread.currentThread().isInterrupted()&&System.currentTimeMillis()<until){
             try{
                 LiveBroadcastApi.LiveInfo info=LiveBroadcastApi.current(this);
