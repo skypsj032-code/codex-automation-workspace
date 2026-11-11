@@ -66,6 +66,7 @@ public class RecordingService extends Service {
     private static final String FINISHED_CHANNEL="church_completed_recording_v2";
     private static final int ID=9212;
     private static final int PLAYLIST_LIMIT=2*1024*1024;
+    private static final long MIN_CACHE_FREE_BYTES=96L*1024L*1024L;
     private volatile boolean running;
     private volatile Thread task;
     private volatile HttpURLConnection current;
@@ -429,6 +430,14 @@ public class RecordingService extends Service {
         return best;
     }
 
+    /** Avoid filling all free phone storage during a 0-minute recording. */
+    private void checkStorage() throws IOException{
+        File directory=getExternalCacheDir();
+        if(directory==null)directory=getCacheDir();
+        if(directory!=null && directory.getUsableSpace()<MIN_CACHE_FREE_BYTES)
+            throw new IOException("녹화 저장 공간이 96MB 미만으로 줄었습니다. 녹화를 종료하고 저장합니다.");
+    }
+
     private void recordHls(String input,OutputStream out)throws Exception {
         String target=input;
         for(int i=0;i<4;i++){
@@ -438,6 +447,7 @@ public class RecordingService extends Service {
         Set<String> seen=new HashSet<String>();
         int noUpdate=0;
         while(running&&!Thread.currentThread().isInterrupted()&&!deadlineReached()){
+            checkStorage();
             String m=playlist(target);
             if(!m.trim().startsWith("#EXTM3U"))throw new IOException("HLS 재생목록이 아닙니다");
             if(m.contains("#EXT-X-MAP"))throw new IOException("fMP4 HLS는 지원하지 않습니다");
@@ -480,7 +490,9 @@ public class RecordingService extends Service {
                 out.write(buf,0,n);
                 written+=n;
                 if(written-lastUpdate>1024*1024){
-                    lastUpdate=written;updateStatus();
+                    lastUpdate=written;
+                    checkStorage();
+                    updateStatus();
                 }
             }
             out.flush();
