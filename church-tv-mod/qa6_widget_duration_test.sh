@@ -42,7 +42,11 @@ for n in root.iter('node'):
 PY
 test "$(wc -w < qa6-edit-coords.txt)" -eq 2
 adb shell input tap $(cat qa6-edit-coords.txt)
+sleep 2
+adb shell input keyevent 123
+adb shell input keyevent 67
 adb shell input text 17
+sleep 1
 adb shell input keyevent 4 || true
 adb shell uiautomator dump /sdcard/qa6-widget-editor2.xml >/dev/null || true
 adb exec-out cat /sdcard/qa6-widget-editor2.xml > qa6-widget-editor2.xml
@@ -75,7 +79,12 @@ for n in root.iter('node'):
         if len(c)==4:print((c[0]+c[2])//2,(c[1]+c[3])//2);break
 PY
 adb shell input tap $(cat qa6-edit-coords.txt)
+sleep 2
+adb shell input keyevent 123
+adb shell input keyevent 67
+adb shell input keyevent 67
 adb shell input text 0
+sleep 1
 adb shell input keyevent 4 || true
 adb shell uiautomator dump /sdcard/qa6-widget-editor2.xml >/dev/null
 adb exec-out cat /sdcard/qa6-widget-editor2.xml > qa6-widget-editor2.xml
