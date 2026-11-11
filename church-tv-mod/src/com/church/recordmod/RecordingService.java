@@ -170,6 +170,7 @@ public class RecordingService extends Service {
         boolean audio=recordingAudioNow;
         boolean fallbackAac=false;
         boolean originalPreserved=false;
+        boolean playbackUnverified=false;
         String outcome="녹화 종료";
         try {
             PowerManager pm=(PowerManager)getSystemService(POWER_SERVICE);
@@ -278,26 +279,27 @@ public class RecordingService extends Service {
                     }
                 }
             }
-            // Never publish a file that only has a container header or
-            // unparseable codec track. This avoids non-playable 'completed' entries.
+            // Validate both tracks and the container before advertising replay.
+            // IMPORTANT: never delete a captured worship service merely because
+            // this device's MediaExtractor cannot verify its format.
             try{
-                StreamFinalizer.verifyPlayable(finished,audio &&
-                    (mime.startsWith("audio/")));
+                StreamFinalizer.verifyPlayable(finished,
+                    audio && mime.startsWith("audio/"));
             }catch(Exception verifyError){
-                if(!audio && hls && finished!=captured){
-                    // On older Samsung codecs a remux can fail even though the
-                    // original TS contains valid H.264/AAC samples. Preserve it
-                    // as TS, not as a bogus MP4.
-                    StreamFinalizer.verifyPlayable(captured,false);
-                    finished=captured;ext=".m2ts";mime="video/mp2t";
-                    conversionError="MP4 재생 호환성 검사 실패: "+verifyError.getMessage();
-                }else{
-                    throw new IOException("녹화 파일의 재생 데이터 검사 실패: "+
-                        verifyError.getMessage(),verifyError);
-                }
+                android.util.Log.w("ChurchRecorder",
+                    "Playable media verification failed; preserving capture",verifyError);
+                if(captured==null || captured.length()<512)
+                    throw new IOException("녹화 원본 파일이 비어 있습니다",verifyError);
+                finished=captured;
+                ext=hls?".m2ts":".mp4";
+                mime=hls?"video/mp2t":"video/mp4";
+                originalPreserved=true;
+                playbackUnverified=true;
+                conversionError="이 기기에서 재생 확인이 되지 않음";
             }
             String name=RecordingNames.generatedName(audio,ext,recordingEndedAt);
-            state="파일 검사 완료 · 저장 중: "+name;
+            state=(playbackUnverified?"원본 보존 · 재생 확인 실패 · 저장 중: ":
+                "재생 데이터 검사 완료 · 저장 중: ")+name;
             updateStatus();
             destStream=openOutput(name,mime);
             FileInputStream input=new FileInputStream(finished);
@@ -320,7 +322,9 @@ public class RecordingService extends Service {
             savedMediaName=name;
             RecordingNames.enqueue(this,savedMediaUri,name,mime);
             published=true;
-            outcome=audio?
+            outcome=playbackUnverified?
+                "녹화 원본 보존(앱 재생 확인 실패) · 다른 앱 또는 복구 필요: "+name:
+                audio?
                 (originalPreserved?"음성 분리 실패 · 원본 방송 저장: ":
                  fallbackAac?"AAC 음성 저장 완료(M4A 변환 오류): ":
                  "M4A 음성 저장 완료: ")+name:
