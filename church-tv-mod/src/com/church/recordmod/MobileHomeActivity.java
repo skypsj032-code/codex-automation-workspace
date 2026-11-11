@@ -46,16 +46,17 @@ import java.util.concurrent.Executors;
  */
 public final class MobileHomeActivity extends Activity {
     private static final String API="http://app.yonsei.or.kr/pro/";
-    private static final int BACK=Color.rgb(10,17,28);
-    private static final int PANEL=Color.rgb(24,36,52);
-    private static final int ACCENT=Color.rgb(118,206,249);
-    private static final int WHITE=Color.rgb(247,250,253);
-    private static final int MUTED=Color.rgb(162,178,196);
+    private static final int BACK=AppleStyle.CANVAS;
+    private static final int PANEL=AppleStyle.SURFACE;
+    private static final int ACCENT=AppleStyle.ACCENT;
+    private static final int WHITE=AppleStyle.INK;
+    private static final int MUTED=AppleStyle.SECONDARY;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final ExecutorService workers=Executors.newFixedThreadPool(3);
     private final LruCache<String,Bitmap> imageCache=new LruCache<String,Bitmap>(16);
     private LinearLayout page;
     private LinearLayout tabs;
+    private LinearLayout bottomTabs;
     private ScrollView scroll;
     private String current="home";
     private String currentKey="";
@@ -75,7 +76,7 @@ public final class MobileHomeActivity extends Activity {
 
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
-        getWindow().setStatusBarColor(BACK);
+        AppleStyle.window(this);
         getWindow().setNavigationBarColor(BACK);
         AppSettings.base(this);
         userId=getSavedUserId();
@@ -126,21 +127,10 @@ public final class MobileHomeActivity extends Activity {
         return l;
     }
     private GradientDrawable bg(int color,int radius){
-        GradientDrawable d=new GradientDrawable();
-        d.setColor(color);d.setCornerRadius(dp(radius));
-        return d;
+        return AppleStyle.rounded(this,color,radius);
     }
-    private Button button(String label){
-        Button b=new Button(this);
-        b.setAllCaps(false);
-        b.setText(label);
-        b.setTextSize(13);
-        b.setTextColor(WHITE);
-        b.setBackground(bg(PANEL,12));
-        b.setPadding(dp(10),0,dp(10),0);
-        b.setMinHeight(dp(44));
-        b.setMinimumHeight(dp(44));
-        return b;
+    private Button button(String title){
+        return AppleStyle.button(this,title,false);
     }
     private LinearLayout.LayoutParams verticalSpace(int top,int bottom){
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);
@@ -148,73 +138,116 @@ public final class MobileHomeActivity extends Activity {
         return p;
     }
     private void buildFrame(){
+        AppleStyle.window(this);
         LinearLayout all=column();
         all.setBackgroundColor(BACK);
         setContentView(all);
-        LinearLayout header=row();
-        header.setPadding(dp(18),dp(11),dp(12),dp(8));
-        TextView title=text("연세중앙교회\n로고스박스",16,WHITE,true);
-        header.addView(title,new LinearLayout.LayoutParams(0,dp(48),1));
-        title.setGravity(Gravity.CENTER_VERTICAL);
-        Button schedule=button("⏰ 예약");
-        schedule.setOnClickListener(v->startActivity(
-            new Intent(this,RecordingScheduleActivity.class)));
-        LinearLayout.LayoutParams scheduleWidth=new LinearLayout.LayoutParams(dp(82),dp(43));
-        scheduleWidth.rightMargin=dp(5);
-        header.addView(schedule,scheduleWidth);
-        Button settings=button("⚙ 설정");
+        LinearLayout head=row();
+        head.setPadding(dp(19),dp(6),dp(16),dp(5));
+        LinearLayout branding=column();
+        TextView small=text("연세중앙교회",12,MUTED,false);
+        branding.addView(small);
+        TextView big=text("로고스박스",25,WHITE,true);
+        big.setPadding(0,dp(2),0,0);
+        branding.addView(big);
+        head.addView(branding,new LinearLayout.LayoutParams(0,-2,1));
+        Button schedule=button("⌚ 예약");
+        schedule.setOnClickListener(v->startActivity(new Intent(this,RecordingScheduleActivity.class)));
+        head.addView(schedule,new LinearLayout.LayoutParams(dp(76),dp(42)));
+        Button settings=button("⚙");
+        settings.setContentDescription("설정 열기");
         settings.setOnClickListener(v->startActivity(new Intent(this,SettingsActivity.class)));
-        header.addView(settings,new LinearLayout.LayoutParams(dp(80),dp(43)));
-        all.addView(header,new LinearLayout.LayoutParams(-1,dp(68)));
-
+        LinearLayout.LayoutParams settingsP=new LinearLayout.LayoutParams(dp(45),dp(42));
+        settingsP.leftMargin=dp(7);
+        head.addView(settings,settingsP);
+        all.addView(head,new LinearLayout.LayoutParams(-1,dp(77)));
         HorizontalScrollView hscroll=new HorizontalScrollView(this);
         hscroll.setHorizontalScrollBarEnabled(false);
         hscroll.setFillViewport(false);
         tabs=row();
-        tabs.setPadding(dp(12),0,dp(12),dp(6));
-        hscroll.addView(tabs,new HorizontalScrollView.LayoutParams(-2,dp(56)));
-        all.addView(hscroll,new LinearLayout.LayoutParams(-1,dp(56)));
+        tabs.setPadding(dp(12),0,dp(12),dp(8));
+        hscroll.addView(tabs,new HorizontalScrollView.LayoutParams(-2,dp(54)));
+        all.addView(hscroll,new LinearLayout.LayoutParams(-1,dp(54)));
 
-        View hairline=new View(this);
-        hairline.setBackgroundColor(Color.rgb(33,53,71));
-        all.addView(hairline,new LinearLayout.LayoutParams(-1,dp(1)));
         scroll=new ScrollView(this);
         scroll.setFillViewport(true);
+        scroll.setVerticalScrollBarEnabled(false);
         page=column();
-        page.setPadding(dp(16),dp(15),dp(16),dp(32));
+        page.setPadding(dp(16),dp(14),dp(16),dp(28));
         scroll.addView(page,new ScrollView.LayoutParams(-1,-2));
         all.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+
+        View divider=new View(this);
+        divider.setBackgroundColor(AppleStyle.SEPARATOR);
+        all.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
+        bottomTabs=row();
+        bottomTabs.setBackgroundColor(AppleStyle.SURFACE);
+        bottomTabs.setPadding(dp(11),dp(5),dp(11),dp(6));
+        all.addView(bottomTabs,new LinearLayout.LayoutParams(-1,dp(61)));
         rebuildTabs();
     }
     private void rebuildTabs(){
         tabs.removeAllViews();
-        addTab("home","홈");
-        addTab("live","● 라이브");
         addTab("worship","예배");
         addTab("praise","찬양");
+        addTab("prayer","기도음악");
+        addTab("replay","다시보기");
         addTab("news","뉴스");
         addTab("culture","문화·행사");
         addTab("special","기획·특집");
         addTab("kids","어린이");
-        addTab("prayer","기도음악");
-        addTab("replay","다시보기");
-        addTab("search","검색");
+        addTab("search","⌕ 검색");
+
+        bottomTabs.removeAllViews();
+        bottom("home","⌂","홈");
+        bottom("live","●","라이브");
+        bottom("library","▤","보관함");
+        bottom("more","•••","더보기");
+    }
+    private boolean categorySelected(String code){
+        return code.equals(current)||("category".equals(current)&&
+            (("B139".equals(currentKey)&&"worship".equals(code))||
+            ("B140".equals(currentKey)&&"praise".equals(code))||
+            ("B141".equals(currentKey)&&"news".equals(code))||
+            ("B142".equals(currentKey)&&"culture".equals(code))||
+            ("B143".equals(currentKey)&&"special".equals(code))||
+            ("B144".equals(currentKey)&&"kids".equals(code))||
+            ("P000".equals(currentKey)&&"prayer".equals(code))));
     }
     private void addTab(String code,String title){
-        Button b=button(title);
-        boolean on=code.equals(current) || ("category".equals(current)&&
-                (("B139".equals(currentKey)&&"worship".equals(code))||
-                ("B140".equals(currentKey)&&"praise".equals(code))||
-                ("B141".equals(currentKey)&&"news".equals(code))||
-                ("B142".equals(currentKey)&&"culture".equals(code))||
-                ("B143".equals(currentKey)&&"special".equals(code))||
-                ("B144".equals(currentKey)&&"kids".equals(code))||
-                ("P000".equals(currentKey)&&"prayer".equals(code))));
-        if(on)b.setBackground(bg(Color.rgb(24,93,124),12));
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,dp(43));
+        boolean selected=categorySelected(code);
+        Button b=AppleStyle.button(this,title,selected);
+        b.setTextSize(13);
+        if(!selected)b.setBackground(bg(AppleStyle.SURFACE,19));
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,dp(40));
         p.leftMargin=dp(4);p.rightMargin=dp(4);
         tabs.addView(b,p);
         b.setOnClickListener(v->choose(code));
+    }
+    private void bottom(String code,String symbol,String label){
+        boolean selected=code.equals(current);
+        LinearLayout item=column();
+        item.setGravity(Gravity.CENTER);
+        item.setContentDescription(label);
+        item.setClickable(true);
+        item.setFocusable(true);
+        item.setBackground(bg(selected?AppleStyle.SOFT_RED:AppleStyle.SURFACE,14));
+        TextView icon=text(symbol,20,selected?ACCENT:AppleStyle.TERTIARY,true);
+        icon.setGravity(Gravity.CENTER);
+        item.addView(icon);
+        TextView caption=text(label,11,selected?ACCENT:AppleStyle.SECONDARY,selected);
+        caption.setGravity(Gravity.CENTER);
+        item.addView(caption);
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(50),1);
+        p.leftMargin=dp(3);p.rightMargin=dp(3);
+        bottomTabs.addView(item,p);
+        item.setOnClickListener(v->{
+            if("library".equals(code)){
+                startActivity(new Intent(this,RecordingLibraryActivity.class));
+                return;
+            }
+            choose(code);
+        });
     }
     private void choose(String mode){
         generation++;
@@ -236,6 +269,78 @@ public final class MobileHomeActivity extends Activity {
         else if("prayer".equals(mode))loadCategory("기도음악","P000",false);
         else if("live".equals(mode))renderLiveWelcome();
         else if("search".equals(mode))renderSearch();
+        else if("more".equals(mode))renderMore();
+    }
+    private void renderMore(){
+        pageHeading("더보기","콘텐츠 분류와 로고스박스 기능");
+        addMenuAction("⌕  영상 검색","search",null);
+        addMenuAction("✝  예배","worship",null);
+        addMenuAction("♫  찬양","praise",null);
+        addMenuAction("▤  기도음악","prayer",null);
+        addMenuAction("↶  다시보기","replay",null);
+        addMenuAction("▣  뉴스","news",null);
+        addMenuAction("▥  문화·행사","culture",null);
+        addMenuAction("✧  기획·특집","special",null);
+        addMenuAction("♧  어린이","kids",null);
+        addMenuAction("⌚  자동 녹화 예약",null,RecordingScheduleActivity.class);
+        addMenuAction("▣  녹화 보관함",null,RecordingLibraryActivity.class);
+        addMenuAction("⚙  설정",null,SettingsActivity.class);
+    }
+    private void addMenuAction(String label,String mode,Class<?> destination){
+        Button item=button(label+"   ›");
+        item.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);
+        item.setTextSize(15);
+        item.setMinHeight(dp(55));
+        item.setBackground(bg(AppleStyle.SURFACE,14));
+        page.addView(item,verticalSpace(2,6));
+        item.setOnClickListener(v->{
+            if(destination!=null)startActivity(new Intent(this,destination));
+            else choose(mode);
+        });
+    }
+    private void homeQuickActions(){
+        LinearLayout card=column();
+        card.setPadding(dp(14),dp(14),dp(14),dp(14));
+        card.setBackground(bg(AppleStyle.SURFACE,19));
+        TextView label=text("빠른 실행",16,WHITE,true);
+        card.addView(label,verticalSpace(0,11));
+        LinearLayout actions=row();
+        quick(actions,"● 녹화",true,()->quickRecord(false));
+        quick(actions,"♫ 녹음",false,()->quickRecord(true));
+        card.addView(actions);
+        LinearLayout extras=row();
+        quick(extras,"⌚ 예약",false,()->
+            startActivity(new Intent(this,RecordingScheduleActivity.class)));
+        quick(extras,"▤ 보관함",false,()->
+            startActivity(new Intent(this,RecordingLibraryActivity.class)));
+        card.addView(extras,verticalSpace(8,0));
+        TextView info=text(RecordingService.activeNow?
+            "● 녹화 진행 중 · 알림에서 종료하거나 저장할 수 있어요":
+            "위젯 녹화시간: "+AppSettings.widgetDurationLabel(AppSettings.widgetDuration(this)),
+            12,RecordingService.activeNow?ACCENT:MUTED,false);
+        info.setPadding(0,dp(11),0,0);
+        card.addView(info);
+        page.addView(card,verticalSpace(0,12));
+    }
+    private void quick(LinearLayout parent,String label,boolean primary,Runnable action){
+        Button b=AppleStyle.button(this,label,primary);
+        b.setOnClickListener(v->action.run());
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(48),1);
+        p.leftMargin=dp(3);p.rightMargin=dp(3);
+        parent.addView(b,p);
+    }
+    private void quickRecord(boolean audio){
+        if(RecordingService.activeNow){
+            Toast.makeText(this,"진행 중인 녹화는 알림창에서 종료하세요",Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if(!AppSettings.wifiAllowed(this)){
+            Toast.makeText(this,"Wi-Fi에서만 녹화 설정이 켜져 있어요",Toast.LENGTH_SHORT).show();
+            return;
+        }
+        ChurchQuickWidget.handleQuickAction(this,
+            audio?ChurchQuickWidget.ACTION_AUDIO:ChurchQuickWidget.ACTION_VIDEO);
+        Toast.makeText(this,"라이브 연결을 확인하고 녹화를 시작합니다",Toast.LENGTH_SHORT).show();
     }
     private void pageHeading(String main,String desc){
         TextView header=text(main,22,WHITE,true);
