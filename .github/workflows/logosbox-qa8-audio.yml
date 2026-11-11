@@ -1,0 +1,64 @@
+name: Logosbox QA8 M4A Audio Record-to-Playback
+on:
+  push:
+    paths: [".github/workflows/logosbox-qa8-audio.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audio-record-play:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download original v5.2.2 signed APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p qa8-apk
+          gh run download 42983096650 --repo "$GITHUB_REPOSITORY" --name Church-TV-PIP-Background-Recording-APK --dir qa8-apk
+          test -s qa8-apk/church_tv_mod_pip_background_recording.apk
+          bash -n church-tv-mod/qa8_audio_record_playback.sh
+      - name: Install audio fixture tools and prepare unprotected 2s TS
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg >/dev/null
+          mkdir -p hls
+          ffmpeg -hide_banner -loglevel error -y \
+            -f lavfi -i testsrc2=size=320x180:rate=15 \
+            -f lavfi -i sine=frequency=500:sample_rate=44100 \
+            -t 2 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 30 \
+            -c:a aac -b:a 96k -ar 44100 -f mpegts hls/sample.ts
+          test -s hls/sample.ts
+      - name: Enable KVM
+        run: sudo chmod 666 /dev/kvm || true
+      - name: Test audio capture, M4A conversion, MediaStore and in-app playback
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 2
+          ram-size: 2048M
+          heap-size: 512M
+          disable-animations: true
+          emulator-boot-timeout: 800
+          script: bash church-tv-mod/qa8_audio_record_playback.sh
+      - name: Upload audio and playback diagnostics even when failing
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Logosbox-QA8-Audio-Playback-Evidence
+          path: |
+            qa8-*.txt
+            qa8-*.xml
+            qa8-*.json
+            qa8-*.png
+            qa8-*.log
+            qa8-recorded.m4a
+          retention-days: 7
+          if-no-files-found: ignore
