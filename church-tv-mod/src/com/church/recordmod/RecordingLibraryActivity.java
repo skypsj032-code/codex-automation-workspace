@@ -191,6 +191,16 @@ public final class RecordingLibraryActivity extends Activity {
             notebook.setOnClickListener(v->
                 NotebookShare.shareAudio(this,e.uri,e.mime,e.name));
             card.addView(notebook,block(7,0));
+            Button edit=AppleStyle.button(this,"✂ 파형 편집·정밀 자르기",false);
+            edit.setOnClickListener(v->{
+                Intent intent=new Intent(this,AudioEditorActivity.class);
+                intent.putExtra(AudioEditorActivity.EXTRA_URI,e.uri.toString());
+                intent.putExtra(AudioEditorActivity.EXTRA_NAME,e.name);
+                intent.setClipData(ClipData.newUri(getContentResolver(),e.name,e.uri));
+                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivity(intent);
+            });
+            card.addView(edit,block(7,0));
         }
         list.addView(card,block(0,9));
     }
