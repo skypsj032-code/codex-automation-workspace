@@ -31,7 +31,7 @@ adb shell input keyevent 26
 adb shell am startservice -n "$PKG/com.church.recordmod.RecordingService" \
   -a com.church.recordmod.REC_STOP || true
 for n in $(seq 1 50);do
- adb shell 'find /sdcard/Music -type f \( -name "*.m4a" -o -name "*.mp4" \)' > qa8-saved-files.txt 2>/dev/null || true
+ adb shell 'find /sdcard/Music -type f \( -name "*.m4a" -o -name "*.aac" -o -name "*.mp4" \)' > qa8-saved-files.txt 2>/dev/null || true
  if [ -s qa8-saved-files.txt ] && ! adb shell dumpsys activity services | grep -q 'RecordingService';then break;fi
  sleep 2
 done
@@ -41,23 +41,23 @@ adb shell 'content query --uri content://media/external/audio/media --projection
 echo QA8_AUDIO_FILES
 cat qa8-saved-files.txt
 if [ ! -s qa8-saved-files.txt ];then
- echo QA8_M4A_FILE_MISSING
+ echo QA8_M4A_AND_AAC_FILES_MISSING
  grep -E '녹화 저장 오류|M4A|MediaMuxer|MediaExtractor|ChurchRecorder|FATAL EXCEPTION' qa8-record-logcat.txt | tail -60 || true
  exit 73
 fi
 FILE=$(head -n1 qa8-saved-files.txt | tr -d '\r')
-adb pull "$FILE" qa8-recorded.m4a >/dev/null
+adb pull "$FILE" qa8-recorded-audio.bin >/dev/null
 ffprobe -hide_banner -v error -show_entries stream=codec_type,codec_name,sample_rate,duration \
-  -show_entries format=format_name,duration,size -of json qa8-recorded.m4a > qa8-audio-ffprobe.json
+  -show_entries format=format_name,duration,size -of json qa8-recorded-audio.bin > qa8-audio-ffprobe.json
 cat qa8-audio-ffprobe.json
 python3 - <<'PY'
 import json
 data=json.load(open('qa8-audio-ffprobe.json'))
 audio=[s for s in data.get('streams',[]) if s.get('codec_type')=='audio']
-assert audio, 'M4A has no audio track'
-assert data.get('format',{}).get('format_name'), 'M4A container not recognized'
-assert float(data['format'].get('duration','0'))>0.5, 'M4A has zero duration'
-print('QA8_SAVED_M4A_AUDIO_TRACK_VALID',audio[0].get('codec_name'),
+assert audio, 'Saved audio file has no audio track'
+assert data.get('format',{}).get('format_name'), 'Audio container not recognized'
+assert float(data['format'].get('duration','0'))>0.5, 'Audio file has zero duration'
+print('QA8_SAVED_AUDIO_TRACK_VALID',audio[0].get('codec_name'),
       data['format'].get('duration'))
 PY
 python3 - <<'PY' > qa8-content-uri.txt
@@ -72,10 +72,14 @@ for line in src.splitlines():
 PY
 if [ ! -s qa8-content-uri.txt ];then echo QA8_AUDIO_MEDIASTORE_URI_MISSING; exit 74;fi
 URI=$(cat qa8-content-uri.txt)
-echo "QA8_OPENING_AUDIO_SAVED_URI $URI"
+case "$FILE" in
+  *.aac) AUDIO_MIME="audio/aac" ;;
+  *) AUDIO_MIME="audio/mp4" ;;
+esac
+echo "QA8_OPENING_AUDIO_SAVED_URI $URI mime=$AUDIO_MIME"
 adb shell am start -n "$PKG/com.church.recordmod.RecordedMediaActivity" \
- --es recorded_media_uri "$URI" --es recorded_media_mime 'audio/mp4' \
- --es recorded_media_name 'QA8_Recorded_Audio.m4a'
+ --es recorded_media_uri "$URI" --es recorded_media_mime "$AUDIO_MIME" \
+ --es recorded_media_name "QA8_Recorded_Audio.${FILE##*.}"
 sleep 7
 adb shell uiautomator dump /sdcard/qa8-player.xml >/dev/null || true
 adb exec-out cat /sdcard/qa8-player.xml > qa8-player.xml || true
@@ -86,7 +90,7 @@ if ! grep -q '녹음 재생 중' qa8-player.xml;then
  grep -E 'MediaPlayer|AudioTrack|녹음|AudioFlinger|FATAL EXCEPTION|file open' qa8-final-logcat.txt | tail -65 || true
  exit 75
 fi
-echo QA8_M4A_PLAYBACK_SCREEN_STARTED
+echo QA8_M4A_OR_AAC_PLAYBACK_SCREEN_STARTED
 sleep 3
 adb shell uiautomator dump /sdcard/qa8-player-after.xml >/dev/null || true
 adb exec-out cat /sdcard/qa8-player-after.xml > qa8-player-after.xml || true
