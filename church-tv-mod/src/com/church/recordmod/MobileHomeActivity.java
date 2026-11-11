@@ -153,7 +153,7 @@ public final class MobileHomeActivity extends Activity {
         setContentView(all);
         LinearLayout header=row();
         header.setPadding(dp(18),dp(11),dp(12),dp(8));
-        TextView title=text("연세중앙교회",20,WHITE,true);
+        TextView title=text("연세중앙교회\n로고스박스",16,WHITE,true);
         header.addView(title,new LinearLayout.LayoutParams(0,dp(48),1));
         title.setGravity(Gravity.CENTER_VERTICAL);
         Button schedule=button("⏰ 예약");
