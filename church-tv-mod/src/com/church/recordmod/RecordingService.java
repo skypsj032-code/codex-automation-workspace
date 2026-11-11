@@ -76,6 +76,8 @@ public class RecordingService extends Service {
     private volatile String savedMediaName;
     private volatile String originalStreamUrl;
     private volatile long written;
+    private volatile File captureTempFile;
+    private volatile boolean captureNeedsRemux;
     private volatile String state="녹화 준비 중";
 
     @Override public void onCreate(){
@@ -179,6 +181,7 @@ public class RecordingService extends Service {
             }
             if(!running)throw new InterruptedException();
             boolean hls=isHls(workingUrl);
+            captureNeedsRemux=audio || (hls && AppSettings.preferMp4(this));
             // A widget's configured 90 minutes means 90 minutes of actual
             // recording, not 90 minutes including live-start waiting.
             if(fromQuickWidget && scheduleId<0 && widgetDurationMinutes>0){
@@ -191,6 +194,7 @@ public class RecordingService extends Service {
                 android.util.Log.i("ChurchRecorder","WIDGET_RECORD_STOP_POLICY unlimited");
             }
             captured=File.createTempFile("church_capture_",hls?".ts":".mp4",cache);
+            captureTempFile=captured;
             state=audio?"음성 녹음 중":"영상 녹화 중";
             updateStatus();
             String captureError=null;
@@ -279,6 +283,8 @@ public class RecordingService extends Service {
             if(destStream!=null)try{destStream.close();}catch(IOException ignored){}
             if(captured!=null)captured.delete();
             if(converted!=null)converted.delete();
+            captureTempFile=null;
+            captureNeedsRemux=false;
             if(cpu!=null&&cpu.isHeld())cpu.release();
             state=outcome;
             NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
@@ -432,12 +438,29 @@ public class RecordingService extends Service {
         return best;
     }
 
-    /** Avoid filling all free phone storage during a 0-minute recording. */
+    /**
+     * Reserve room for the finished MediaStore file. For HLS->MP4 or M4A,
+     * both the converted temp file and the final output may coexist with
+     * the capture temp file, so stopping only at 96MB was unsafe.
+     */
     private void checkStorage() throws IOException{
         File directory=getExternalCacheDir();
         if(directory==null)directory=getCacheDir();
-        if(directory!=null && directory.getUsableSpace()<MIN_CACHE_FREE_BYTES)
-            throw new IOException("녹화 저장 공간이 96MB 미만으로 줄었습니다. 녹화를 종료하고 저장합니다.");
+        if(directory==null)return;
+        long extra=MIN_CACHE_FREE_BYTES;
+        File capturedNow=captureTempFile;
+        if(capturedNow!=null){
+            long size=Math.max(0,capturedNow.length());
+            int copies=captureNeedsRemux?2:1;
+            if(size>(Long.MAX_VALUE-extra)/copies)
+                extra=Long.MAX_VALUE;
+            else extra+=size*copies;
+        }
+        long free=directory.getUsableSpace();
+        if(free<extra)
+            throw new IOException("녹화본 변환 및 저장에 필요한 공간이 부족해 "+
+                "파일 보존을 위해 녹화를 종료합니다. "+
+                "필요한 여유 공간: "+(extra/1048576L)+"MB, 현재: "+(free/1048576L)+"MB");
     }
 
     private void recordHls(String input,OutputStream out)throws Exception {
