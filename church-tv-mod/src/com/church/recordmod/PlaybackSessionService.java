@@ -32,6 +32,7 @@ public final class PlaybackSessionService extends Service {
     public static final String ACTION_PLAY="com.church.recordmod.SESSION_PLAY";
     public static final String ACTION_PAUSE="com.church.recordmod.SESSION_PAUSE";
     public static final String ACTION_RESUME="com.church.recordmod.SESSION_RESUME";
+    public static final String ACTION_TOGGLE="com.church.recordmod.SESSION_TOGGLE";
     public static final String ACTION_STOP="com.church.recordmod.SESSION_STOP";
     public static final String EXTRA_URL="session_url";
     public static final String EXTRA_TITLE="session_title";
@@ -134,6 +135,10 @@ public final class PlaybackSessionService extends Service {
         }
         if(ACTION_PAUSE.equals(action)){
             userPause();return START_STICKY;
+        }
+        if(ACTION_TOGGLE.equals(action)){
+            if(isPlaying())userPause();else userResume();
+            return START_STICKY;
         }
         if(ACTION_RESUME.equals(action)){
             userResume();return START_STICKY;
