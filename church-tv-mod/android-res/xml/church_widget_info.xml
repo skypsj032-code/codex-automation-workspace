@@ -5,5 +5,4 @@
     android:initialLayout="@layout/church_quick_widget"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"
-    android:updatePeriodMillis="0"
-    android:description="@string/app_name" />
+    android:updatePeriodMillis="0" />
