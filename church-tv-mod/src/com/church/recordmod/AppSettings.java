@@ -41,6 +41,7 @@ public final class AppSettings {
     public static final String ICON_STYLE="launcher_icon_style";
     public static final String SCHEDULE_ENABLED="schedule_enabled";
     public static final String WIDGET_DURATION_MINUTES="widget_duration_minutes";
+    public static final String WIDGET_WAIT_MINUTES="widget_wait_minutes";
     public static final String NOTIFICATION_DETAIL="notification_detail";
     private static final String STORE="church_tv_user_options_v3";
     // Widget quick-record duration: 0 means no app-defined automatic stop.
@@ -54,6 +55,16 @@ public final class AppSettings {
         if(minutes<0 || minutes>MAX_WIDGET_DURATION_MINUTES)
             throw new IllegalArgumentException("녹화 길이는 0~10080분 사이여야 합니다.");
         prefs(c).edit().putInt(WIDGET_DURATION_MINUTES,minutes).apply();
+        ChurchQuickWidget.updateAll(c);
+    }
+    public static int widgetWaitMinutes(Context c){
+        int value=prefs(c).getInt(WIDGET_WAIT_MINUTES,2);
+        return value>=0 && value<=120?value:2;
+    }
+    public static void saveWidgetWaitMinutes(Context c,int minutes){
+        if(minutes<0 || minutes>120)
+            throw new IllegalArgumentException("라이브 대기는 0~120분으로 설정해 주세요.");
+        prefs(c).edit().putInt(WIDGET_WAIT_MINUTES,minutes).apply();
         ChurchQuickWidget.updateAll(c);
     }
     public static String widgetDurationLabel(int minutes){
