@@ -57,6 +57,7 @@ jobs:
           cores: 2
           ram-size: 2048M
           heap-size: 512M
+          disk-size: 2048M
           emulator-boot-timeout: 800
           disable-animations: true
           script: |
