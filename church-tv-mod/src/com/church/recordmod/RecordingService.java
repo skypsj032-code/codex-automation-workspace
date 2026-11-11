@@ -45,6 +45,7 @@ public class RecordingService extends Service {
     public static final String EXTRA_WAIT_LIVE="wait_for_live";
     public static final String EXTRA_WAIT_UNTIL="live_deadline";
     public static final String EXTRA_SCHEDULE_ID="schedule_id";
+    public static final String EXTRA_WIDGET_DURATION_MINUTES="widget_duration_minutes";
     public static final String EXTRA_URL="record_url";
     public static final String EXTRA_MODE="record_mode";
     public static final String MODE_AUDIO="audio";
@@ -57,6 +58,8 @@ public class RecordingService extends Service {
     private volatile long liveWaitDeadlineMillis;
     private volatile long scheduledStopMillis;
     private volatile int scheduleId=-1;
+    private volatile int widgetDurationMinutes=0;
+    private volatile boolean fromQuickWidget=false;
     private volatile long startWallClock;
     private volatile long lastUiUpdate;
     private static final String CHANNEL="church_recording_v1";
@@ -106,8 +109,12 @@ public class RecordingService extends Service {
         waitForLive=intent.getBooleanExtra(EXTRA_WAIT_LIVE,false);
         liveWaitDeadlineMillis=intent.getLongExtra(EXTRA_WAIT_UNTIL,0);
         scheduleId=intent.getIntExtra(EXTRA_SCHEDULE_ID,-1);
-        // Only calendar reservations have an automatic recording END time.
-        // Widget/manual quick recording never auto-stops after its URL lookup.
+        fromQuickWidget=intent.hasExtra(EXTRA_WIDGET_DURATION_MINUTES);
+        int configured=intent.getIntExtra(EXTRA_WIDGET_DURATION_MINUTES,0);
+        widgetDurationMinutes=(fromQuickWidget && configured>=0 &&
+            configured<=AppSettings.MAX_WIDGET_DURATION_MINUTES)?configured:0;
+        // Calendar reservations stop at their own absolute end time.
+        // Widget duration is timed separately after the live stream opens.
         scheduledStopMillis=scheduleId>=0?liveWaitDeadlineMillis:0;
         if(scheduleId>=0 && !AppSettings.enabled(this,AppSettings.SCHEDULE_ENABLED)){
             announceFailure("자동 예약 녹화가 설정에서 꺼져 있습니다");
@@ -171,6 +178,17 @@ public class RecordingService extends Service {
             }
             if(!running)throw new InterruptedException();
             boolean hls=isHls(workingUrl);
+            // A widget's configured 90 minutes means 90 minutes of actual
+            // recording, not 90 minutes including live-start waiting.
+            if(fromQuickWidget && scheduleId<0 && widgetDurationMinutes>0){
+                long recordStarted=System.currentTimeMillis();
+                scheduledStopMillis=recordStarted+widgetDurationMinutes*60000L;
+                android.util.Log.i("ChurchRecorder","WIDGET_RECORD_STOP_POLICY min="+
+                    widgetDurationMinutes+" endsAt="+scheduledStopMillis);
+            }else if(fromQuickWidget && scheduleId<0){
+                scheduledStopMillis=0;
+                android.util.Log.i("ChurchRecorder","WIDGET_RECORD_STOP_POLICY unlimited");
+            }
             captured=File.createTempFile("church_capture_",hls?".ts":".mp4",cache);
             state=audio?"음성 녹음 중":"영상 녹화 중";
             updateStatus();
@@ -180,7 +198,7 @@ public class RecordingService extends Service {
                 raw=new FileOutputStream(captured);
                 if(hls)recordHls(workingUrl,raw);else copy(workingUrl,raw);
             }catch(InterruptedException stop){
-                outcome=deadlineReached()?"예약된 녹화 시간이 끝났습니다":
+                outcome=deadlineReached()?"설정한 녹화 시간이 끝났습니다":
                     "녹화가 중지되었습니다";
                 Thread.interrupted(); // clear interrupt so we can finalize the file
             }catch(Exception error){
@@ -251,6 +269,7 @@ public class RecordingService extends Service {
             running=false;activeNow=false;recordingAudioNow=false;
             resolveLive=false;waitForLive=false;liveWaitDeadlineMillis=0;
             scheduledStopMillis=0;scheduleId=-1;
+            widgetDurationMinutes=0;fromQuickWidget=false;
             widgetState=outcome;
             HttpURLConnection c=current;if(c!=null)c.disconnect();
             current=null;
@@ -499,9 +518,14 @@ public class RecordingService extends Service {
             savedMediaUri!=null?"녹화 저장 완료 · 탭하여 열기":"연세중앙교회 녹화 결과";
         long elapsed=startWallClock>0?System.currentTimeMillis()-startWallClock:0;
         String size=String.format(Locale.KOREA,"%.1f MB",written/1048576.0);
+        String recorderMode=scheduleId>=0?"예약 녹화":
+            (fromQuickWidget?"위젯 녹화":"수동 녹화");
+        String remaining=fromQuickWidget&&widgetDurationMinutes==0?
+            " · 수동 종료": scheduledStopMillis>0?
+            " · 남은 "+duration(Math.max(0,scheduledStopMillis-System.currentTimeMillis())):"";
         String detail=details && ongoing?
             duration(elapsed)+" 경과  ·  "+size+
-            (scheduleId>=0?"  ·  예약 녹화":"  ·  수동 녹화"):
+            "  ·  "+recorderMode+remaining:
             message;
         String content=ongoing?(details?message+"  |  "+detail:message):message;
         b.setSmallIcon(ongoing?android.R.drawable.stat_sys_download:
