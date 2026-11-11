@@ -1,0 +1,70 @@
+package com.church.recordmod;
+
+import android.content.ContentProvider;
+import android.content.ContentValues;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.ParcelFileDescriptor;
+import java.io.File;
+import java.io.FileNotFoundException;
+import java.io.IOException;
+
+/**
+ * Read-only provider for a temporary repaired recording.
+ * Android's media process reads the file descriptor through this content URI,
+ * so playback does not depend on access to app-private filesystem paths.
+ */
+public final class SavedPlaybackProvider extends ContentProvider {
+    public static final String AUTHORITY="yonsei_church.yonsei.tv.mod.savedplayback";
+
+    public static File recoveryDirectory(android.content.Context context) throws IOException {
+        File cache=context.getExternalCacheDir();
+        if(cache==null)cache=context.getCacheDir();
+        if(cache==null)throw new IOException("영상 복구 임시 저장소가 없습니다");
+        File dir=new File(cache,"saved_playback");
+        if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("영상 복구 폴더를 만들지 못했습니다");
+        return dir;
+    }
+    public static Uri uriFor(File file){
+        return new Uri.Builder().scheme("content").authority(AUTHORITY)
+            .appendPath("temp").appendPath(file.getName()).build();
+    }
+    @Override public boolean onCreate(){return true;}
+    private File resolve(Uri uri)throws FileNotFoundException {
+        if(uri==null||!AUTHORITY.equals(uri.getAuthority()) ||
+           uri.getPathSegments().size()!=2 ||
+           !"temp".equals(uri.getPathSegments().get(0)))
+            throw new FileNotFoundException("허용되지 않은 경로");
+        try {
+            File root=recoveryDirectory(getContext()).getCanonicalFile();
+            File file=new File(root,uri.getLastPathSegment()).getCanonicalFile();
+            if(!root.equals(file.getParentFile())||!file.isFile())
+                throw new FileNotFoundException("임시 녹화파일이 없습니다");
+            return file;
+        }catch(IOException error){
+            throw new FileNotFoundException(error.getMessage());
+        }
+    }
+    @Override public ParcelFileDescriptor openFile(Uri uri,String mode)
+            throws FileNotFoundException {
+        if(!"r".equals(mode))throw new FileNotFoundException("읽기만 지원");
+        return ParcelFileDescriptor.open(resolve(uri),ParcelFileDescriptor.MODE_READ_ONLY);
+    }
+    @Override public String getType(Uri uri){
+        String name=uri==null?"":uri.getLastPathSegment();
+        return name!=null&&(name.endsWith(".ts")||name.endsWith(".m2ts"))?
+            "video/mp2t":"video/mp4";
+    }
+    @Override public Cursor query(Uri u,String[] p,String s,String[] a,String sort){
+        return null;
+    }
+    @Override public Uri insert(Uri u,ContentValues v){
+        throw new UnsupportedOperationException("읽기 전용");
+    }
+    @Override public int delete(Uri u,String s,String[] a){
+        throw new UnsupportedOperationException("읽기 전용");
+    }
+    @Override public int update(Uri u,ContentValues v,String s,String[] a){
+        throw new UnsupportedOperationException("읽기 전용");
+    }
+}
