@@ -45,7 +45,7 @@ public class SettingsActivity extends Activity {
         root.setPadding(dp(16),dp(18),dp(16),dp(28));
         scroll.addView(root);
         setContentView(scroll);
-        TextView heading=makeText("⚙  연세중앙교회 녹화판 설정",22,Color.WHITE);
+        TextView heading=makeText("⚙  로고스박스 설정",22,Color.WHITE);
         heading.setTypeface(null,1);
         root.addView(heading,full());
         TextView desc=makeText("모든 변경사항은 자동 저장돼요. 일부 재생 화면 설정은 영상을 다시 열 때 적용됩니다.",12,SUB);
@@ -80,6 +80,18 @@ public class SettingsActivity extends Activity {
         planner.setOnClickListener(v->startActivity(
             new android.content.Intent(this,RecordingScheduleActivity.class)));
         root.addView(planner,full());
+        Button widgetLength=new Button(this);
+        widgetLength.setAllCaps(false);
+        widgetLength.setText("⏱ 홈 위젯 녹화시간 · "+AppSettings.widgetDurationLabel(AppSettings.widgetDuration(this)));
+        widgetLength.setTextColor(Color.WHITE);
+        widgetLength.setBackgroundColor(Color.rgb(54,75,99));
+        widgetLength.setOnClickListener(v->startActivity(
+            new android.content.Intent(this,WidgetDurationActivity.class)));
+        root.addView(widgetLength,full());
+        TextView widgetWaitNote=makeText(
+            "위젯 녹화길이 0분 = 자동 종료 없음. 방송 시작 대기시간은 별도로 설정할 수 있어요.",
+            12,SUB);
+        root.addView(widgetWaitNote,full());
         toggle("자동 예약 녹화 사용","schedule_enabled",true,
             "꺼두면 등록된 예약을 보관하지만 시간이 되어도 자동 녹화를 시작하지 않습니다.");
         toggle("녹화 알림 자세히 표시","notification_detail",true,
@@ -96,7 +108,7 @@ public class SettingsActivity extends Activity {
             root.addView(permission,full());
         }
         TextView widgetHint=makeText(
-            "위젯은 홈 화면을 길게 누른 뒤 → 위젯 → 연세중앙교회 녹화판에서 추가하거나 예약 관리 화면에서 바로 추가할 수 있어요.",
+            "위젯은 홈 화면을 길게 누른 뒤 → 위젯 → 연세중앙교회 로고스박스에서 추가하거나 예약 관리 화면에서 바로 추가할 수 있어요.",
             12,SUB);
         widgetHint.setPadding(dp(3),dp(8),dp(3),dp(16));
         root.addView(widgetHint,full());
