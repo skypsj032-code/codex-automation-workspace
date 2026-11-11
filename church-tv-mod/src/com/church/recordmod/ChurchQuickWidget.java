@@ -19,7 +19,7 @@ public final class ChurchQuickWidget extends AppWidgetProvider {
     public static final String ACTION_AUDIO="com.church.recordmod.WIDGET_AUDIO";
     public static final String ACTION_STOP="com.church.recordmod.WIDGET_STOP";
     public static final String ACTION_REFRESH="com.church.recordmod.WIDGET_REFRESH";
-    private static final int WIDGET_WAIT_SECONDS=120;
+    // Wait time and recording duration are separate persisted preferences.
     @Override public void onUpdate(Context context,AppWidgetManager manager,int[] ids){
         for(int id:ids)manager.updateAppWidget(id,views(context));
     }
@@ -35,9 +35,12 @@ public final class ChurchQuickWidget extends AppWidgetProvider {
                     ACTION_AUDIO.equals(action)?RecordingService.MODE_AUDIO:"video");
                 start.putExtra(RecordingService.EXTRA_RESOLVE_LIVE,true);
                 // A user tapping the widget is willing to wait briefly for the official live opening.
-                start.putExtra(RecordingService.EXTRA_WAIT_LIVE,true);
+                final int wait=AppSettings.widgetWaitMinutes(context);
+                final int duration=AppSettings.widgetDuration(context);
+                start.putExtra(RecordingService.EXTRA_WIDGET_DURATION_MINUTES,duration);
+                start.putExtra(RecordingService.EXTRA_WAIT_LIVE,wait>0);
                 start.putExtra(RecordingService.EXTRA_WAIT_UNTIL,
-                    System.currentTimeMillis()+WIDGET_WAIT_SECONDS*1000L);
+                    System.currentTimeMillis()+wait*60000L);
                 try{
                     if(Build.VERSION.SDK_INT>=26)context.startForegroundService(start);
                     else context.startService(start);
@@ -88,6 +91,8 @@ public final class ChurchQuickWidget extends AppWidgetProvider {
             broadcast(c,ACTION_STOP,613));
         v.setOnClickPendingIntent(res(c,"church_widget_schedules","id"),
             open(c,RecordingScheduleActivity.class,614,null));
+        v.setOnClickPendingIntent(res(c,"church_widget_duration","id"),
+            open(c,WidgetDurationActivity.class,616,null));
         v.setOnClickPendingIntent(res(c,"church_widget_header","id"),
             open(c,MobileHomeActivity.class,615,null));
         String status;
@@ -106,8 +111,10 @@ public final class ChurchQuickWidget extends AppWidgetProvider {
                 "다음 예약 "+new SimpleDateFormat("MM/dd HH:mm",Locale.KOREA)
                     .format(new Date(nearest));
         }
-        if(status.length()>37)status=status.substring(0,37)+"…";
+        if(status.length()>34)status=status.substring(0,34)+"…";
         v.setTextViewText(res(c,"church_widget_status","id"),status);
+        v.setTextViewText(res(c,"church_widget_duration","id"),
+            "⏱ "+AppSettings.widgetDurationLabel(AppSettings.widgetDuration(c)));
         return v;
     }
     public static void updateAll(Context context){
