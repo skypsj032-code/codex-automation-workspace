@@ -199,9 +199,11 @@ services='''
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
+        <receiver android:name="com.church.recordmod.ChurchWidgetActionReceiver"
+                  android:exported="false" />
         <receiver android:name="com.church.recordmod.ChurchQuickWidget"
                   android:exported="true"
-                  android:label="로고스박스 · 빠른 녹화">
+                  android:label="연세중앙교회 로고스박스">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
