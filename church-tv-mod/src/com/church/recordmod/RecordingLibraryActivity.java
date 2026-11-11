@@ -65,9 +65,17 @@ public final class RecordingLibraryActivity extends Activity {
         String[] columns={MediaStore.MediaColumns._ID,MediaStore.MediaColumns.DISPLAY_NAME,
             MediaStore.MediaColumns.MIME_TYPE,MediaStore.MediaColumns.SIZE,
             MediaStore.MediaColumns.DATE_ADDED};
+        // Only our app's *finished* recordings in our exact folder.
+        // Folder-only LIKE queries can accidentally include a file from
+        // another app, and unfinished IS_PENDING entries are not playable.
+        String base=table.equals(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI)?
+            android.os.Environment.DIRECTORY_MUSIC:android.os.Environment.DIRECTORY_MOVIES;
+        String path=base+"/"+folder+"/";
+        String where=MediaStore.MediaColumns.RELATIVE_PATH+" = ? AND "+
+            MediaStore.MediaColumns.OWNER_PACKAGE_NAME+" = ? AND "+
+            MediaStore.MediaColumns.IS_PENDING+" = 0";
         try(Cursor c=getContentResolver().query(table,columns,
-                MediaStore.MediaColumns.RELATIVE_PATH+" LIKE ?",
-                new String[]{"%"+folder+"%"},
+                where,new String[]{path,getPackageName()},
                 MediaStore.MediaColumns.DATE_ADDED+" DESC")){
             if(c==null)return;
             while(c.moveToNext()){
@@ -120,6 +128,9 @@ public final class RecordingLibraryActivity extends Activity {
         }
         if(visible==0){
             TextView empty=AppleStyle.label(this,
+                Build.VERSION.SDK_INT<29?
+                "이 보관함은 Android 10 이상에서 직접 저장한 파일을 표시해요.\\n"+
+                "이전 기기의 녹화 파일은 내 파일에서 확인해 주세요.":
                 "저장된 "+("audio".equals(filter)?"음성":"video".equals(filter)?"영상":"녹화 파일")+
                 "이 없어요.\n녹화 완료 알림이 뜬 뒤 확인해 주세요.",
                 14,AppleStyle.SECONDARY,false);
