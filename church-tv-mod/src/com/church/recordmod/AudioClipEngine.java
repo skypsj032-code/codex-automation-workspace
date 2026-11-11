@@ -1,0 +1,391 @@
+package com.church.recordmod;
+
+import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.content.Context;
+import android.media.AudioFormat;
+import android.media.MediaCodec;
+import android.media.MediaExtractor;
+import android.media.MediaFormat;
+import android.media.MediaMuxer;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
+import android.provider.MediaStore;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.RandomAccessFile;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.Locale;
+
+/**
+ * Original Android media implementation (no third-party APK code).
+ * Reads real PCM for waveform; trims MP3 by frames and AAC/M4A by samples,
+ * falling back to lossless uncompressed WAV for other decodable formats.
+ */
+public final class AudioClipEngine {
+    private AudioClipEngine() {}
+    public interface Progress { void update(int percent); }
+    public static final class Info {
+        public final long durationMs;
+        public final int rate,channels;
+        public final String mime;
+        Info(long d,int s,int c,String m){
+            durationMs=d;rate=s;channels=c;mime=m;
+        }
+    }
+    public static final class Scan {
+        public final Info info;
+        public final float[] peaks;
+        Scan(Info i,float[] p){info=i;peaks=p;}
+    }
+    public static final class Saved {
+        public final Uri uri;
+        public final String name,mime;
+        Saved(Uri u,String n,String m){uri=u;name=n;mime=m;}
+    }
+    private interface PcmReceiver {
+        void samples(ByteBuffer data,long ptsUs,int rate,int channels,int encoding) throws Exception;
+    }
+
+    private static int audioTrack(MediaExtractor extractor) throws Exception {
+        for(int i=0;i<extractor.getTrackCount();i++){
+            MediaFormat f=extractor.getTrackFormat(i);
+            if(f.containsKey(MediaFormat.KEY_MIME) &&
+                f.getString(MediaFormat.KEY_MIME).startsWith("audio/"))return i;
+        }
+        throw new IllegalArgumentException("이 파일에 편집할 오디오 트랙이 없습니다");
+    }
+    private static Info getInfo(MediaFormat f){
+        long us=f.containsKey(MediaFormat.KEY_DURATION)?
+            f.getLong(MediaFormat.KEY_DURATION):0;
+        int rate=f.containsKey(MediaFormat.KEY_SAMPLE_RATE)?
+            f.getInteger(MediaFormat.KEY_SAMPLE_RATE):44100;
+        int ch=f.containsKey(MediaFormat.KEY_CHANNEL_COUNT)?
+            f.getInteger(MediaFormat.KEY_CHANNEL_COUNT):2;
+        return new Info(Math.max(1,(us+999)/1000),Math.max(1,rate),
+            Math.max(1,ch),f.getString(MediaFormat.KEY_MIME));
+    }
+    public static Info probe(Context context,Uri uri) throws Exception {
+        MediaExtractor ex=new MediaExtractor();
+        try {
+            ex.setDataSource(context,uri,null);
+            return getInfo(ex.getTrackFormat(audioTrack(ex)));
+        }finally{ex.release();}
+    }
+    private static void progress(Progress callback,long positionUs,long totalUs){
+        if(callback!=null && totalUs>0)
+            callback.update((int)Math.max(0,Math.min(99,positionUs*100/totalUs)));
+    }
+    private static int encoding(MediaFormat f){
+        if(Build.VERSION.SDK_INT>=24 && f.containsKey(MediaFormat.KEY_PCM_ENCODING))
+            return f.getInteger(MediaFormat.KEY_PCM_ENCODING);
+        return AudioFormat.ENCODING_PCM_16BIT;
+    }
+    private static int bytesPerSample(int format){
+        if(format==AudioFormat.ENCODING_PCM_FLOAT)return 4;
+        if(format==AudioFormat.ENCODING_PCM_8BIT)return 1;
+        return 2;
+    }
+    private static float amplitude(ByteBuffer b,int format){
+        if(format==AudioFormat.ENCODING_PCM_FLOAT){
+            float v=b.getFloat();return Float.isFinite(v)?Math.min(1,Math.abs(v)):0;
+        }
+        if(format==AudioFormat.ENCODING_PCM_8BIT)
+            return Math.abs((b.get()&255)-128)/128f;
+        return Math.abs((float)b.getShort())/32768f;
+    }
+    private static short signedPcm(ByteBuffer b,int format){
+        if(format==AudioFormat.ENCODING_PCM_FLOAT){
+            float f=b.getFloat();
+            if(!Float.isFinite(f))f=0;
+            return (short)Math.round(Math.max(-1,Math.min(1,f))*32767);
+        }
+        if(format==AudioFormat.ENCODING_PCM_8BIT)
+            return (short)(((b.get()&255)-128)<<8);
+        return b.getShort();
+    }
+    /**
+     * Decode compressed audio to PCM chunks. Called from a worker thread.
+     * The callback sees a detached little-endian slice valid until it returns.
+     */
+    private static void decode(Context context,Uri uri,long seekUs,long stopUs,
+                               PcmReceiver output,Progress callback) throws Exception {
+        MediaExtractor extractor=new MediaExtractor();
+        MediaCodec decoder=null;
+        try{
+            extractor.setDataSource(context,uri,null);
+            int track=audioTrack(extractor);
+            MediaFormat input=extractor.getTrackFormat(track);
+            Info info=getInfo(input);
+            extractor.selectTrack(track);
+            if(seekUs>0)extractor.seekTo(Math.max(0,seekUs-250000),
+                MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
+            String mime=info.mime;
+            int channels=info.channels,rate=info.rate,pcmEncoding=encoding(input);
+            long durationUs=Math.max(1,info.durationMs*1000);
+            if("audio/raw".equals(mime)){
+                ByteBuffer buffer=ByteBuffer.allocateDirect(131072).order(ByteOrder.LITTLE_ENDIAN);
+                while(!Thread.currentThread().isInterrupted()){
+                    buffer.clear();
+                    int count=extractor.readSampleData(buffer,0);
+                    if(count<0)break;
+                    long pts=Math.max(0,extractor.getSampleTime());
+                    if(pts>stopUs+250000)break;
+                    buffer.position(0);buffer.limit(count);
+                    output.samples(buffer.slice().order(ByteOrder.LITTLE_ENDIAN),
+                        pts,rate,channels,pcmEncoding);
+                    progress(callback,pts,durationUs);
+                    extractor.advance();
+                }
+                return;
+            }
+            decoder=MediaCodec.createDecoderByType(mime);
+            decoder.configure(input,null,null,0);
+            decoder.start();
+            MediaCodec.BufferInfo result=new MediaCodec.BufferInfo();
+            boolean inputDone=false,outputDone=false;
+            int timeouts=0;
+            while(!outputDone&&!Thread.currentThread().isInterrupted()){
+                if(!inputDone){
+                    int slot=decoder.dequeueInputBuffer(15000);
+                    if(slot>=0){
+                        ByteBuffer data=decoder.getInputBuffer(slot);
+                        if(data==null)throw new IllegalStateException("디코더 입력 버퍼 오류");
+                        data.clear();
+                        int length=extractor.readSampleData(data,0);
+                        long pts=extractor.getSampleTime();
+                        if(length<0||pts>stopUs+250000){
+                            decoder.queueInputBuffer(slot,0,0,0,MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+                            inputDone=true;
+                        }else{
+                            decoder.queueInputBuffer(slot,0,length,Math.max(0,pts),0);
+                            extractor.advance();
+                        }
+                    }
+                }
+                int slot=decoder.dequeueOutputBuffer(result,15000);
+                if(slot==MediaCodec.INFO_OUTPUT_FORMAT_CHANGED){
+                    MediaFormat f=decoder.getOutputFormat();
+                    if(f.containsKey(MediaFormat.KEY_SAMPLE_RATE))
+                        rate=Math.max(1,f.getInteger(MediaFormat.KEY_SAMPLE_RATE));
+                    if(f.containsKey(MediaFormat.KEY_CHANNEL_COUNT))
+                        channels=Math.max(1,f.getInteger(MediaFormat.KEY_CHANNEL_COUNT));
+                    pcmEncoding=encoding(f);
+                }else if(slot>=0){
+                    ByteBuffer data=decoder.getOutputBuffer(slot);
+                    if(data!=null && result.size>0){
+                        data.position(result.offset);
+                        data.limit(result.offset+result.size);
+                        output.samples(data.slice().order(ByteOrder.LITTLE_ENDIAN),
+                            Math.max(0,result.presentationTimeUs),rate,channels,pcmEncoding);
+                        progress(callback,result.presentationTimeUs,durationUs);
+                    }
+                    outputDone=(result.flags&MediaCodec.BUFFER_FLAG_END_OF_STREAM)!=0;
+                    decoder.releaseOutputBuffer(slot,false);
+                    timeouts=0;
+                }else if(++timeouts>600)throw new IllegalStateException("오디오 디코더 응답 시간 초과");
+            }
+            if(Thread.currentThread().isInterrupted())throw new InterruptedException("편집이 중단되었습니다");
+        }finally{
+            if(decoder!=null){
+                try{decoder.stop();}catch(Exception ignored){}
+                decoder.release();
+            }
+            extractor.release();
+        }
+    }
+
+    /** Compute one real amplitude peak per ~5ms; memory bounded for long recordings. */
+    public static Scan scan(Context context,Uri uri,Progress callback) throws Exception {
+        Info info=probe(context,uri);
+        final long totalUs=Math.max(1,info.durationMs*1000);
+        final int length=(int)Math.max(240,Math.min(900000,totalUs/5000));
+        final float[] peaks=new float[length];
+        decode(context,uri,0,Long.MAX_VALUE-1000000,(buf,ptsUs,rate,channels,fmt)->{
+            int bytes=bytesPerSample(fmt),frameBytes=channels*bytes;
+            if(bytes<=0||frameBytes<=0)return;
+            int frames=buf.remaining()/frameBytes;
+            for(int f=0;f<frames;f++){
+                float max=0;
+                for(int c=0;c<channels;c++)max=Math.max(max,amplitude(buf,fmt));
+                long timeUs=ptsUs+(long)f*1000000L/rate;
+                int ix=(int)Math.max(0,Math.min(length-1,(double)timeUs/totalUs*length));
+                if(max>peaks[ix])peaks[ix]=max;
+            }
+        },callback);
+        if(callback!=null)callback.update(100);
+        return new Scan(info,peaks);
+    }
+    private static File makeTemp(Context c,String extension)throws Exception{
+        return File.createTempFile("logos_trim_",extension,c.getCacheDir());
+    }
+    private static File frameCopy(Context c,Uri uri,long startUs,long endUs,
+                                  boolean mpeg,Progress callback)throws Exception{
+        File output=makeTemp(c,mpeg?".mp3":".m4a");
+        MediaExtractor ex=new MediaExtractor();
+        MediaMuxer mux=null;
+        boolean muxStarted=false;
+        try{
+            ex.setDataSource(c,uri,null);
+            int track=audioTrack(ex);
+            ex.selectTrack(track);
+            int outTrack=0;
+            if(!mpeg){
+                mux=new MediaMuxer(output.getAbsolutePath(),
+                    MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+                outTrack=mux.addTrack(ex.getTrackFormat(track));
+                mux.start();muxStarted=true;
+            }
+            ex.seekTo(startUs,MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
+            ByteBuffer sample=ByteBuffer.allocateDirect(1024*1024);
+            MediaCodec.BufferInfo bufferInfo=new MediaCodec.BufferInfo();
+            long first=-1;
+            boolean wrote=false;
+            try(FileOutputStream mp3=mpeg?new FileOutputStream(output):null){
+                while(!Thread.currentThread().isInterrupted()){
+                    sample.clear();
+                    long timestamp=ex.getSampleTime();
+                    if(timestamp<0||timestamp>=endUs)break;
+                    int n=ex.readSampleData(sample,0);
+                    if(n<0)break;
+                    if(timestamp>=startUs){
+                        if(first<0)first=timestamp;
+                        if(mpeg){
+                            byte[] bytes=new byte[n];
+                            sample.position(0);sample.get(bytes);
+                            mp3.write(bytes);
+                        }else{
+                            sample.position(0);sample.limit(n);
+                            bufferInfo.set(0,n,Math.max(0,timestamp-first),ex.getSampleFlags());
+                            mux.writeSampleData(outTrack,sample,bufferInfo);
+                        }
+                        wrote=true;
+                    }
+                    progress(callback,timestamp-startUs,Math.max(1,endUs-startUs));
+                    if(!ex.advance())break;
+                }
+            }
+            if(!wrote)throw new IllegalArgumentException("선택한 구간에 저장할 오디오가 없습니다");
+            if(muxStarted){mux.stop();muxStarted=false;}
+            return output;
+        }catch(Exception e){
+            output.delete();
+            throw e;
+        }finally{
+            if(mux!=null){
+                if(muxStarted)try{mux.stop();}catch(Exception ignored){}
+                mux.release();
+            }
+            ex.release();
+        }
+    }
+    private static void le16(RandomAccessFile out,int v)throws Exception{
+        out.write(v&255);out.write((v>>>8)&255);
+    }
+    private static void le32(RandomAccessFile out,long v)throws Exception{
+        out.write((int)v&255);out.write((int)(v>>>8)&255);
+        out.write((int)(v>>>16)&255);out.write((int)(v>>>24)&255);
+    }
+    private static void waveHeader(RandomAccessFile out,long audioBytes,int rate,int channels)throws Exception{
+        if(audioBytes>0xFFFFFF00L)throw new IllegalArgumentException("WAV 파일이 4GB를 넘습니다. 더 짧은 구간을 선택해 주세요.");
+        out.seek(0);
+        out.writeBytes("RIFF");le32(out,36+audioBytes);out.writeBytes("WAVE");
+        out.writeBytes("fmt ");le32(out,16);le16(out,1);
+        le16(out,channels);le32(out,rate);
+        le32(out,rate*channels*2L);le16(out,channels*2);
+        le16(out,16);out.writeBytes("data");le32(out,audioBytes);
+    }
+    private static File decodeWave(Context context,Uri uri,long startUs,long endUs,
+                                   Progress callback)throws Exception{
+        File target=makeTemp(context,".wav");
+        int[] format={44100,2};
+        long[] bytes={0};
+        try(RandomAccessFile out=new RandomAccessFile(target,"rw")){
+            out.setLength(0);out.seek(44);
+            decode(context,uri,startUs,endUs,(buffer,ptsUs,rate,channels,enc)->{
+                format[0]=rate;format[1]=channels;
+                int sampleBytes=bytesPerSample(enc);
+                int frameBytes=channels*sampleBytes;
+                int frames=frameBytes==0?0:buffer.remaining()/frameBytes;
+                for(int i=0;i<frames;i++){
+                    long position=ptsUs+(long)i*1000000/rate;
+                    if(position<startUs||position>=endUs){
+                        buffer.position(buffer.position()+frameBytes);
+                        continue;
+                    }
+                    for(int c=0;c<channels;c++){
+                        short sample=signedPcm(buffer,enc);
+                        out.write(sample&255);
+                        out.write((sample>>>8)&255);
+                    }
+                    bytes[0]+=channels*2L;
+                }
+            },callback);
+            if(bytes[0]<=0)throw new IllegalArgumentException("선택한 구간에 저장할 음성이 없습니다");
+            waveHeader(out,bytes[0],format[0],format[1]);
+            return target;
+        }catch(Exception e){target.delete();throw e;}
+    }
+    public static Saved trim(Context context,Uri uri,String original,long startMs,
+                             long endMs,Progress callback) throws Exception{
+        Info info=probe(context,uri);
+        long s=Math.max(0,startMs)*1000L;
+        long e=Math.min(info.durationMs,endMs)*1000L;
+        if(e-s<100000L)throw new IllegalArgumentException("100ms 이상 구간을 선택해 주세요");
+        boolean aac="audio/mp4a-latm".equals(info.mime);
+        boolean mp3="audio/mpeg".equals(info.mime);
+        File tmp=null;
+        String extension;
+        String type;
+        try{
+            if(aac||mp3){
+                try{tmp=frameCopy(context,uri,s,e,mp3,callback);}
+                catch(Exception directError){tmp=decodeWave(context,uri,s,e,callback);}
+            }else tmp=decodeWave(context,uri,s,e,callback);
+            String path=tmp.getName().toLowerCase(Locale.US);
+            extension=path.endsWith(".mp3")?".mp3":path.endsWith(".m4a")?".m4a":".wav";
+            type=".mp3".equals(extension)?"audio/mpeg":
+                 ".m4a".equals(extension)?"audio/mp4":"audio/wav";
+            String stem=original==null?"녹음 편집":original.replaceAll("\\.[^.]+$","");
+            stem=stem.replaceAll("[/\\\\:*?\"<>|\\p{Cntrl}]","_").trim();
+            if(stem.length()>45)stem=stem.substring(0,45);
+            if(stem.isEmpty())stem="녹음 편집";
+            String name=stem+"_편집_"+System.currentTimeMillis()%10000000+extension;
+            if(Build.VERSION.SDK_INT<29)
+                throw new UnsupportedOperationException("저장 기능은 Android 10 이상에서 지원합니다");
+            ContentResolver resolver=context.getContentResolver();
+            ContentValues values=new ContentValues();
+            values.put(MediaStore.MediaColumns.DISPLAY_NAME,name);
+            values.put(MediaStore.MediaColumns.MIME_TYPE,type);
+            values.put(MediaStore.MediaColumns.RELATIVE_PATH,
+                Environment.DIRECTORY_MUSIC+"/로고스박스 편집");
+            values.put(MediaStore.MediaColumns.IS_PENDING,1);
+            Uri saved=resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,values);
+            if(saved==null)throw new IllegalStateException("음악 보관함을 만들지 못했습니다");
+            try{
+                try(InputStream input=new java.io.FileInputStream(tmp);
+                    OutputStream output=resolver.openOutputStream(saved,"w")){
+                    if(output==null)throw new IllegalStateException("저장소에 쓸 수 없습니다");
+                    byte[] chunk=new byte[65536];int n;
+                    while((n=input.read(chunk))!=-1){
+                        if(Thread.currentThread().isInterrupted())
+                            throw new InterruptedException("저장 작업이 중단되었습니다");
+                        output.write(chunk,0,n);
+                    }
+                }
+                ContentValues done=new ContentValues();
+                done.put(MediaStore.MediaColumns.IS_PENDING,0);
+                resolver.update(saved,done,null,null);
+            }catch(Exception ex){
+                try{resolver.delete(saved,null,null);}catch(Exception ignored){}
+                throw ex;
+            }
+            if(callback!=null)callback.update(100);
+            return new Saved(saved,name,type);
+        }finally{if(tmp!=null)tmp.delete();}
+    }
+}
