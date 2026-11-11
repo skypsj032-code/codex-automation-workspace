@@ -1,0 +1,116 @@
+package com.church.recordmod;
+
+import android.app.PendingIntent;
+import android.appwidget.AppWidgetManager;
+import android.appwidget.AppWidgetProvider;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.os.Build;
+import android.widget.RemoteViews;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+
+/** Home-screen quick widget: Live, Video, Audio, Stop, Recording schedules. */
+public final class ChurchQuickWidget extends AppWidgetProvider {
+    public static final String ACTION_VIDEO="com.church.recordmod.WIDGET_VIDEO";
+    public static final String ACTION_AUDIO="com.church.recordmod.WIDGET_AUDIO";
+    public static final String ACTION_STOP="com.church.recordmod.WIDGET_STOP";
+    public static final String ACTION_REFRESH="com.church.recordmod.WIDGET_REFRESH";
+    private static final int WIDGET_WAIT_SECONDS=120;
+    @Override public void onUpdate(Context context,AppWidgetManager manager,int[] ids){
+        for(int id:ids)manager.updateAppWidget(id,views(context));
+    }
+    @Override public void onReceive(Context context,Intent intent){
+        super.onReceive(context,intent);
+        if(intent==null)return;
+        String action=intent.getAction();
+        if(ACTION_VIDEO.equals(action)||ACTION_AUDIO.equals(action)){
+            if(!RecordingService.activeNow){
+                Intent start=new Intent(context,RecordingService.class);
+                start.setAction(RecordingService.ACTION_START);
+                start.putExtra(RecordingService.EXTRA_MODE,
+                    ACTION_AUDIO.equals(action)?RecordingService.MODE_AUDIO:"video");
+                start.putExtra(RecordingService.EXTRA_RESOLVE_LIVE,true);
+                start.putExtra(RecordingService.EXTRA_WAIT_LIVE,false);
+                start.putExtra(RecordingService.EXTRA_WAIT_UNTIL,
+                    System.currentTimeMillis()+WIDGET_WAIT_SECONDS*1000L);
+                try{
+                    if(Build.VERSION.SDK_INT>=26)context.startForegroundService(start);
+                    else context.startService(start);
+                }catch(Exception ex){
+                    android.util.Log.e("ChurchWidget","Quick record start failed",ex);
+                }
+            }
+            updateAll(context);
+        }else if(ACTION_STOP.equals(action)){
+            if(RecordingService.activeNow){
+                Intent stop=new Intent(context,RecordingService.class);
+                stop.setAction(RecordingService.ACTION_STOP);
+                try{context.startService(stop);}catch(Exception ignored){}
+            }
+            updateAll(context);
+        }else if(ACTION_REFRESH.equals(action)){
+            updateAll(context);
+        }
+    }
+    private static int flags(){
+        int f=PendingIntent.FLAG_UPDATE_CURRENT;
+        if(Build.VERSION.SDK_INT>=23)f|=PendingIntent.FLAG_IMMUTABLE;
+        return f;
+    }
+    private static PendingIntent broadcast(Context c,String action,int request){
+        Intent i=new Intent(c,ChurchQuickWidget.class);
+        i.setAction(action);
+        return PendingIntent.getBroadcast(c,request,i,flags());
+    }
+    private static PendingIntent open(Context c,Class<?> activity,int request,String tab){
+        Intent i=new Intent(c,activity);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        if(tab!=null)i.putExtra("open_tab",tab);
+        return PendingIntent.getActivity(c,request,i,flags());
+    }
+    private static RemoteViews views(Context c){
+        RemoteViews v=new RemoteViews(c.getPackageName(),R.layout.church_quick_widget);
+        v.setOnClickPendingIntent(R.id.church_widget_live,
+            open(c,MobileHomeActivity.class,610,"live"));
+        v.setOnClickPendingIntent(R.id.church_widget_video,
+            broadcast(c,ACTION_VIDEO,611));
+        v.setOnClickPendingIntent(R.id.church_widget_audio,
+            broadcast(c,ACTION_AUDIO,612));
+        v.setOnClickPendingIntent(R.id.church_widget_stop,
+            broadcast(c,ACTION_STOP,613));
+        v.setOnClickPendingIntent(R.id.church_widget_schedules,
+            open(c,RecordingScheduleActivity.class,614,null));
+        v.setOnClickPendingIntent(R.id.church_widget_header,
+            open(c,MobileHomeActivity.class,615,null));
+        String status;
+        if(RecordingService.activeNow){
+            String state=RecordingService.publicStatus();
+            status=(state==null||state.isEmpty())?
+                (RecordingService.recordingAudioNow?"음성 녹음 중":"영상 녹화 중"):state;
+        }else{
+            List<ScheduledRecordingManager.Job> entries=ScheduledRecordingManager.list(c);
+            long nearest=Long.MAX_VALUE;
+            for(ScheduledRecordingManager.Job j:entries){
+                long next=ScheduledRecordingManager.nextStart(j,System.currentTimeMillis());
+                if(next>0&&next<nearest)nearest=next;
+            }
+            status=nearest==Long.MAX_VALUE?"준비됨 · 라이브 바로보기":
+                "다음 예약 "+new SimpleDateFormat("MM/dd HH:mm",Locale.KOREA)
+                    .format(new Date(nearest));
+        }
+        if(status.length()>37)status=status.substring(0,37)+"…";
+        v.setTextViewText(R.id.church_widget_status,status);
+        return v;
+    }
+    public static void updateAll(Context context){
+        try{
+            AppWidgetManager mgr=AppWidgetManager.getInstance(context);
+            int[] ids=mgr.getAppWidgetIds(new ComponentName(context,ChurchQuickWidget.class));
+            for(int id:ids)mgr.updateAppWidget(id,views(context));
+        }catch(Exception ignored){}
+    }
+}
