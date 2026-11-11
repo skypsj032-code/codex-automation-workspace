@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-set -uo pipefail
+set -euo pipefail
 PKG="yonsei_church.yonsei.tv.mod"
 APK="qa5-apk/church_tv_mod_pip_background_recording.apk"
 adb root || true
@@ -7,13 +7,39 @@ adb wait-for-device
 adb install -r "$APK" || exit 71
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
 adb logcat -c || true
-# Original splash schedules a delayed transition. Let it finish first.
-adb shell am start -n "$PKG/yonsei_church.yonsei.tv.view.Intro.IntroActivity"
-sleep 25
+# Start the native schedule Activity directly. Avoid delayed TV splash
+# navigation and suppress emulator-only Quickstep-not-responding overlays.
+adb shell am force-stop "$PKG" || true
 adb shell am start -n "$PKG/com.church.recordmod.RecordingScheduleActivity"
 sleep 5
-adb shell uiautomator dump /sdcard/qa5-scheduler.xml >/dev/null || true
-adb exec-out cat /sdcard/qa5-scheduler.xml > qa5-scheduler.xml || true
+for attempt in 1 2 3; do
+  adb shell uiautomator dump /sdcard/qa5-scheduler.xml >/dev/null || true
+  adb exec-out cat /sdcard/qa5-scheduler.xml > qa5-scheduler.xml || true
+  if grep -q 'Quickstep isn.t responding' qa5-scheduler.xml; then
+    echo 'Dismissing emulator Launcher ANR, not app error'
+    python3 - <<'PY' > qa5-close-popup.txt
+import xml.etree.ElementTree as ET,re
+try:
+ root=ET.parse('qa5-scheduler.xml').getroot()
+ for n in root.iter('node'):
+  if n.get('text')=='Close app':
+   coords=list(map(int,re.findall(r'\d+',n.get('bounds',''))))
+   if len(coords)==4:print((coords[0]+coords[2])//2,(coords[1]+coords[3])//2)
+except Exception:pass
+PY
+    if [ "$(wc -w < qa5-close-popup.txt)" = "2" ]; then
+      adb shell input tap $(cat qa5-close-popup.txt)
+    else adb shell input keyevent 4; fi
+    sleep 4
+    adb shell am start -n "$PKG/com.church.recordmod.RecordingScheduleActivity" || true
+    sleep 3
+    continue
+  fi
+  if grep -q '새 녹화 예약' qa5-scheduler.xml;then break;fi
+  adb shell am start -n "$PKG/com.church.recordmod.RecordingScheduleActivity" || true
+  sleep 4
+done
+grep -q '새 녹화 예약' qa5-scheduler.xml
 adb exec-out screencap -p > qa5-scheduler-screen.png
 grep -o '자동 예약 녹화\|새 녹화 예약\|반복\|1분 뒤' qa5-scheduler.xml | sort -u || true
 
