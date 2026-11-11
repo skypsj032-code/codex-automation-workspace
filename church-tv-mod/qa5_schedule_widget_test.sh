@@ -73,7 +73,7 @@ result={
   'widget_registered':'ChurchQuickWidget' in txt,
   'alarm_receiver_registered':'RecordingAlarmReceiver' in txt,
   'scheduler_screen':'새 녹화 예약' in screen,
-  'alarm_registered':'recording-schedule' in alarm,
+  'alarm_registered':'com.church.recordmod.SCHEDULE_START' in alarm,
   'recording_service_after_alarm':'RecordingService' in service,
   'app_crash':'FATAL EXCEPTION' in logs and 'ChurchMod' in logs
 }
@@ -81,6 +81,18 @@ print('QA5_SCHEDULE_WIDGET_RESULTS',result)
 assert result['widget_registered'] and result['alarm_receiver_registered'],result
 assert result['scheduler_screen'],result
 assert result['alarm_registered'],result
+assert result['recording_service_after_alarm'],result
 assert not result['app_crash'],result
 print('QA5_WIDGET_AND_SCHEDULE_REGISTRATION_PASS')
 PY
+
+echo 'TEST_WIDGET_QUICK_AUDIO_ACTION'
+adb shell am broadcast -n "$PKG/com.church.recordmod.ChurchQuickWidget" \
+ -a com.church.recordmod.WIDGET_AUDIO > qa5-widget-audio-action.txt || true
+sleep 6
+adb shell dumpsys notification --noredact > qa5-notifications-after-widget.txt || true
+adb logcat -d -v threadtime > qa5-widget-logcat.txt || true
+grep -E '음성 녹음|라이브|녹화' qa5-notifications-after-widget.txt | head -16 || true
+adb shell am startservice -n "$PKG/com.church.recordmod.RecordingService" \
+ -a com.church.recordmod.REC_STOP >/dev/null || true
+echo 'QA5_QUICK_WIDGET_BUTTON_DISPATCH_COMPLETE'
