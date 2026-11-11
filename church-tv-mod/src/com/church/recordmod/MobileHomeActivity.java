@@ -66,6 +66,24 @@ public final class MobileHomeActivity extends Activity {
     private boolean foreground=false;
     private boolean liveOpened=false;
     private boolean liveFetching=false;
+    private TextView quickRecordStatus;
+    private boolean quickRecordChecking;
+    private final Runnable recordingStatusPoll=new Runnable(){
+        @Override public void run(){
+            if(!foreground)return;
+            if(quickRecordStatus!=null){
+                String state=RecordingService.publicStatus();
+                boolean active=RecordingService.activeNow;
+                if(state!=null && !state.isEmpty()){
+                    quickRecordStatus.setText((active?"● 라이브 녹화 · ":"최근 녹화 상태 · ")+state);
+                    quickRecordStatus.setTextColor(active?ACCENT:MUTED);
+                }else if(!quickRecordChecking){
+                    quickRecordStatus.setText("이 버튼은 현재 라이브 방송만 녹화해요. 녹화가 시작되면 알림창에 표시됩니다.");
+                }
+            }
+            handler.postDelayed(this,1300);
+        }
+    };
     private String userId="";
     private final Runnable liveTimer=new Runnable(){
         @Override public void run(){
@@ -96,16 +114,20 @@ public final class MobileHomeActivity extends Activity {
         foreground=true;
         AppSettings.applyOrientation(this);
         if("live".equals(current) && !liveOpened && !liveFetching)fetchLive();
+        handler.removeCallbacks(recordingStatusPoll);
+        handler.post(recordingStatusPoll);
     }
     @Override public void onPause(){
         foreground=false;
         handler.removeCallbacks(liveTimer);
+        handler.removeCallbacks(recordingStatusPoll);
         super.onPause();
     }
     @Override public void onDestroy(){
         generation++;
         workers.shutdownNow();
         handler.removeCallbacks(liveTimer);
+        handler.removeCallbacks(recordingStatusPoll);
         imageCache.evictAll();
         super.onDestroy();
     }
@@ -322,8 +344,8 @@ public final class MobileHomeActivity extends Activity {
         TextView label=text("빠른 실행",16,WHITE,true);
         card.addView(label,verticalSpace(0,11));
         LinearLayout actions=row();
-        quick(actions,"● 녹화",true,()->quickRecord(false));
-        quick(actions,"♫ 녹음",false,()->quickRecord(true));
+        quick(actions,"● 라이브 영상 녹화",true,()->quickRecord(false));
+        quick(actions,"♫ 라이브 음성 녹음",false,()->quickRecord(true));
         card.addView(actions);
         LinearLayout extras=row();
         quick(extras,"⌚ 예약",false,()->
@@ -340,9 +362,10 @@ public final class MobileHomeActivity extends Activity {
             startActivity(new Intent(this,AudioEditorActivity.class)));
         card.addView(editor,verticalSpace(8,0));
         TextView info=text(RecordingService.activeNow?
-            "● 녹화 진행 중 · 알림에서 종료하거나 저장할 수 있어요":
-            "위젯 녹화시간: "+AppSettings.widgetDurationLabel(AppSettings.widgetDuration(this)),
+            "● 녹화 연결 중 · 녹화 중지·저장은 알림창에서":
+            "현재 진행 중인 라이브 방송만 녹화합니다. 녹화 시작 여부는 알림창으로 확인하세요.",
             12,RecordingService.activeNow?ACCENT:MUTED,false);
+        quickRecordStatus=info;
         info.setPadding(0,dp(11),0,0);
         card.addView(info);
         page.addView(card,verticalSpace(0,12));
@@ -355,17 +378,67 @@ public final class MobileHomeActivity extends Activity {
         parent.addView(b,p);
     }
     private void quickRecord(boolean audio){
+        if(quickRecordChecking){
+            Toast.makeText(this,"라이브 방송 상태를 확인하는 중입니다",Toast.LENGTH_SHORT).show();return;
+        }
         if(RecordingService.activeNow){
-            Toast.makeText(this,"진행 중인 녹화는 알림창에서 종료하세요",Toast.LENGTH_SHORT).show();
-            return;
+            Toast.makeText(this,"녹화 중입니다. 종료하려면 상단 알림창에서 ■ 중지·저장을 누르세요",Toast.LENGTH_LONG).show();return;
+        }
+        if(!AppSettings.enabled(this,audio?AppSettings.AUDIO_RECORD:AppSettings.VIDEO_RECORD)){
+            Toast.makeText(this,"설정에서 "+(audio?"음성 녹음":"영상 녹화")+" 사용을 켜 주세요",Toast.LENGTH_LONG).show();return;
         }
         if(!AppSettings.wifiAllowed(this)){
-            Toast.makeText(this,"Wi-Fi에서만 녹화 설정이 켜져 있어요",Toast.LENGTH_SHORT).show();
-            return;
+            Toast.makeText(this,"Wi-Fi 전용 녹화 설정으로 녹화할 수 없어요",Toast.LENGTH_LONG).show();return;
         }
-        ChurchQuickWidget.handleQuickAction(this,
-            audio?ChurchQuickWidget.ACTION_AUDIO:ChurchQuickWidget.ACTION_VIDEO);
-        Toast.makeText(this,"라이브 연결을 확인하고 녹화를 시작합니다",Toast.LENGTH_SHORT).show();
+        quickRecordChecking=true;
+        if(quickRecordStatus!=null){
+            quickRecordStatus.setText("● "+(audio?"라이브 음성":"라이브 영상")+" 녹화 전 · 방송 서버 확인 중…");
+            quickRecordStatus.setTextColor(ACCENT);
+        }
+        workers.execute(()->{
+            LiveBroadcastApi.LiveInfo live=null;
+            String error=null;
+            try{live=LiveBroadcastApi.current(MobileHomeActivity.this);}
+            catch(Exception e){error=e.getMessage();}
+            final LiveBroadcastApi.LiveInfo found=live;
+            final String problem=error;
+            handler.post(()->{
+                quickRecordChecking=false;
+                if(isFinishing()||isDestroyed())return;
+                if(found==null||!found.open||found.url==null){
+                    String reason=problem!=null?"방송 서버 연결 실패: "+problem:
+                        (found==null?"라이브 상태를 확인하지 못했습니다":found.message);
+                    if(quickRecordStatus!=null){
+                        quickRecordStatus.setText("녹화 시작 안 됨 · "+reason);
+                        quickRecordStatus.setTextColor(ACCENT);
+                    }
+                    new android.app.AlertDialog.Builder(this)
+                        .setTitle("지금은 라이브 녹화를 시작할 수 없어요")
+                        .setMessage(reason+"\n\n홈의 라이브 화면에서 방송이 진행되는지 확인해 주세요.")
+                        .setPositiveButton("라이브 화면",(d,w)->choose("live"))
+                        .setNegativeButton("닫기",null).show();
+                    return;
+                }
+                if(RecordingService.activeNow){
+                    Toast.makeText(this,"이미 녹화 중입니다",Toast.LENGTH_SHORT).show();return;
+                }
+                Intent record=new Intent(this,RecordingService.class);
+                record.setAction(RecordingService.ACTION_START);
+                record.putExtra(RecordingService.EXTRA_URL,found.url);
+                record.putExtra(RecordingService.EXTRA_MODE,
+                    audio?RecordingService.MODE_AUDIO:"video");
+                try{
+                    if(android.os.Build.VERSION.SDK_INT>=26)startForegroundService(record);
+                    else startService(record);
+                    if(quickRecordStatus!=null)
+                        quickRecordStatus.setText("녹화 연결 요청 완료 · 실제 시작 여부는 상단 알림창에서 확인하세요");
+                    Toast.makeText(this,"라이브 "+(audio?"음성":"영상")+" 녹화 연결 요청 중",Toast.LENGTH_SHORT).show();
+                }catch(Exception e){
+                    if(quickRecordStatus!=null)quickRecordStatus.setText("녹화 시작 실패: "+e.getMessage());
+                    Toast.makeText(this,"녹화 시작 오류: "+e.getMessage(),Toast.LENGTH_LONG).show();
+                }
+            });
+        });
     }
     private void pageHeading(String main,String desc){
         TextView header=text(main,22,WHITE,true);
