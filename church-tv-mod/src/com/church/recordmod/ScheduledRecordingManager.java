@@ -1,6 +1,9 @@
 package com.church.recordmod;
 
 import android.app.AlarmManager;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
@@ -25,6 +28,8 @@ public final class ScheduledRecordingManager {
     public static final String DAILY="daily";
     public static final String WEEKLY="weekly";
     public static final int MAX_JOBS=12;
+    private static final String CHANNEL="church_record_schedule_v1";
+    private static final int NOTIFICATION_ID=9441;
     private ScheduledRecordingManager(){}
 
     public static final class Job {
@@ -100,6 +105,7 @@ public final class ScheduledRecordingManager {
         Job job=new Job(id,at,duration,repeat,mode,wait);
         jobs.add(job);save(c,jobs);
         armNext(c,job,System.currentTimeMillis());
+        notifyNext(c);
         ChurchQuickWidget.updateAll(c);
         return job;
     }
@@ -109,6 +115,7 @@ public final class ScheduledRecordingManager {
         for(Job j:jobs)if(j.id!=id)kept.add(j);
         save(c,kept);
         cancel(c,id);
+        notifyNext(c);
         ChurchQuickWidget.updateAll(c);
     }
     public static long nextStart(Job j,long after){
@@ -164,6 +171,7 @@ public final class ScheduledRecordingManager {
     }
     public static void rescheduleAll(Context c){
         for(Job j:list(c))armNext(c,j,System.currentTimeMillis());
+        notifyNext(c);
         ChurchQuickWidget.updateAll(c);
     }
     public static boolean exactAvailable(Context c){
@@ -187,6 +195,7 @@ public final class ScheduledRecordingManager {
         long stopAt=latestDue+j.durationMinutes*60000L;
         armStop(context,id,stopAt);
         armNext(context,j,now+1000);
+        notifyNext(context);
         Intent i=new Intent(context,RecordingService.class);
         i.setAction(RecordingService.ACTION_START);
         i.putExtra(RecordingService.EXTRA_MODE,j.mode);
@@ -211,6 +220,58 @@ public final class ScheduledRecordingManager {
             c.add(unit,1);
         c.add(unit,-1);
         return c.getTimeInMillis();
+    }
+    /** A separate low-priority notification summarizes the NEXT alarm. */
+    public static void notifyNext(Context context){
+        try{
+            NotificationManager manager=(NotificationManager)
+                context.getSystemService(Context.NOTIFICATION_SERVICE);
+            if(manager==null)return;
+            long nearest=Long.MAX_VALUE;
+            Job upcoming=null;
+            for(Job j:list(context)){
+                long time=nextStart(j,System.currentTimeMillis());
+                if(time>0&&time<nearest){nearest=time;upcoming=j;}
+            }
+            if(upcoming==null){
+                manager.cancel(NOTIFICATION_ID);
+                return;
+            }
+            if(Build.VERSION.SDK_INT>=26)
+                manager.createNotificationChannel(new NotificationChannel(
+                    CHANNEL,"연세중앙교회 예약 녹화",NotificationManager.IMPORTANCE_LOW));
+            String day=new SimpleDateFormat("M월 d일 (E) HH:mm",Locale.KOREA)
+                .format(new Date(nearest));
+            boolean enabled=AppSettings.enabled(context,AppSettings.SCHEDULE_ENABLED);
+            String summary=(RecordingService.MODE_AUDIO.equals(upcoming.mode)?
+                "M4A 음성":"MP4 영상")+" · "+upcoming.durationMinutes+"분 · "+
+                (enabled?(exactAvailable(context)?"정확한 알람 설정":"지연 가능 알람 설정"):
+                 "설정에서 예약 일시 중지");
+            Intent open=new Intent(context,RecordingScheduleActivity.class);
+            open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            int flags=PendingIntent.FLAG_UPDATE_CURRENT;
+            if(Build.VERSION.SDK_INT>=23)flags|=PendingIntent.FLAG_IMMUTABLE;
+            PendingIntent manage=PendingIntent.getActivity(context,9441,open,flags);
+            Intent remove=new Intent(context,RecordingAlarmReceiver.class);
+            remove.setAction(RecordingAlarmReceiver.ACTION_REMOVE);
+            remove.putExtra("schedule_id",upcoming.id);
+            remove.setData(Uri.parse("churchtv://recording-schedule/"+upcoming.id+"/remove"));
+            PendingIntent delete=PendingIntent.getBroadcast(context,9442,remove,flags);
+            Notification.Builder builder=Build.VERSION.SDK_INT>=26?
+                new Notification.Builder(context,CHANNEL):new Notification.Builder(context);
+            Notification notice=builder.setSmallIcon(android.R.drawable.ic_menu_my_calendar)
+                .setContentTitle((enabled?"⏰ 다음 예약 ":"⏸ 예약 일시중지 ")+day)
+                .setContentText(summary).setStyle(new Notification.BigTextStyle().bigText(
+                    summary+"\\n"+"다음 예약: "+day))
+                .setOngoing(false).setOnlyAlertOnce(true)
+                .setContentIntent(manage)
+                .addAction(android.R.drawable.ic_menu_my_calendar,"예약 관리",manage)
+                .addAction(android.R.drawable.ic_menu_close_clear_cancel,"예약 삭제",delete)
+                .build();
+            manager.notify(NOTIFICATION_ID,notice);
+        }catch(Exception ex){
+            android.util.Log.w("ChurchSchedule","Schedule notification update failed",ex);
+        }
     }
     public static void stop(Context context,int scheduleId){
         Intent stop=new Intent(context,RecordingService.class);
