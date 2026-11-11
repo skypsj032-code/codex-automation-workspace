@@ -1,0 +1,72 @@
+name: Church TV Logosbox QA6 Widget Recording Duration
+on:
+  push:
+    paths: [".github/workflows/church-tv-qa6-widget-duration.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  widget-duration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download signed 10810 APK
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p testapk
+          for n in $(seq 1 12);do
+            if gh run download 42962008401 --repo "$GITHUB_REPOSITORY" --name Church-TV-PIP-Background-Recording-APK --dir testapk;then break;fi
+            sleep 8
+          done
+          test -s testapk/church_tv_mod_pip_background_recording.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging testapk/church_tv_mod_pip_background_recording.apk | grep -E "package:|application-label:|sdkVersion:|targetSdkVersion:" > qa6-app-name.txt
+          cat qa6-app-name.txt
+          grep -F '연세중앙교회 로고스박스' qa6-app-name.txt
+          bash -n church-tv-mod/qa6_widget_duration_test.sh
+          python3 -m py_compile church-tv-mod/qa6_continuous_stream.py
+      - name: Generate reusable unencrypted 2-second H264/AAC TS segment
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg >/dev/null
+          mkdir -p hls
+          ffmpeg -hide_banner -loglevel error -y \
+            -f lavfi -i testsrc2=size=320x180:rate=15 \
+            -f lavfi -i sine=frequency=445:sample_rate=44100 \
+            -t 2 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 30 \
+            -c:a aac -b:a 64k -ar 44100 -f mpegts hls/sample.ts
+          test -s hls/sample.ts
+      - name: Enable KVM acceleration
+        run: sudo chmod 666 /dev/kvm || true
+      - name: Android 15 actual custom duration, unlimited and 1-minute auto-stop
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: default
+          profile: pixel_6
+          cores: 2
+          ram-size: 2048M
+          heap-size: 512M
+          disable-animations: true
+          emulator-boot-timeout: 800
+          script: bash church-tv-mod/qa6_widget_duration_test.sh
+      - name: Preserve screens, settings, stop logs, recordings and failures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Church-TV-QA6-Widget-Duration-Results
+          path: |
+            qa6-*.xml
+            qa6-*.png
+            qa6-*.txt
+            qa6-*.log
+            qa6-app-name.txt
+          retention-days: 7
+          if-no-files-found: ignore
