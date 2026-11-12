@@ -713,45 +713,90 @@ public final class MobileHomeActivity extends Activity {
     }
     private interface Consumer{void got(String value)throws Exception;}
 
+    /** The live card, mini-player and bottom navigation remain mounted while
+     * the network feed loads. Only the feed itself fades in after data arrives.
+     */
     private void loadHome(){
         renderHomeLiveCard();
         renderNowPlaying();
-        async("tv_home.php?mt="+encoded(userId)+"&pg=1&list_qty=50","최근 예배·찬양",
-            value->{
-                JSONArray sections=new JSONArray(value);
-                renderHomeLiveCard();
-                renderNowPlaying();
-                pageHeading("최근 예배 · 찬양","최근 영상부터 편하게 이어서 볼 수 있어요");
-                if(sections.length()==0){
-                    error("표시할 영상이 없어요.",this::loadHome);
-                    homeQuickActions();return;
-                }
-                for(int i=0;i<sections.length();i++){
-                    JSONObject section=sections.optJSONObject(i);
-                    if(section==null)continue;
-                    String key=section.optString("key","");
-                    String title=section.optString("category","최근 영상");
-                    JSONArray banners=section.optJSONArray("bannerimg");
-                    if(i==0&&banners!=null&&banners.length()>0){
-                        JSONObject banner=banners.optJSONObject(0);
-                        if(banner!=null)showBanner(banner);
+        pageHeading("최근 예배 · 찬양","최근 영상부터 편하게 이어서 볼 수 있어요");
+        final LinearLayout feed=column();
+        TextView loading=text("최근 영상 불러오는 중…",13,MUTED,false);
+        loading.setGravity(Gravity.CENTER);
+        loading.setPadding(dp(5),dp(26),dp(5),dp(27));
+        feed.addView(loading);
+        page.addView(feed,verticalSpace(0,4));
+        homeQuickActions();
+        final int job=generation;
+        workers.execute(()->{
+            try{
+                final JSONArray sections=new JSONArray(
+                    request("tv_home.php?mt="+encoded(userId)+"&pg=1&list_qty=50"));
+                handler.post(()->{
+                    if(isFinishing()||job!=generation||!"home".equals(current))return;
+                    feed.removeAllViews();
+                    contentTarget=feed;
+                    try{
+                        if(sections.length()==0){
+                            TextView empty=text("아직 표시할 최신 영상이 없어요.",14,MUTED,false);
+                            empty.setPadding(dp(7),dp(20),dp(7),dp(20));
+                            feed.addView(empty);
+                        }
+                        for(int i=0;i<sections.length();i++){
+                            JSONObject section=sections.optJSONObject(i);
+                            if(section==null)continue;
+                            String key=section.optString("key","");
+                            String title=section.optString("category","최근 영상");
+                            JSONArray banners=section.optJSONArray("bannerimg");
+                            if(i==0&&banners!=null&&banners.length()>0){
+                                JSONObject banner=banners.optJSONObject(0);
+                                if(banner!=null)showBanner(banner);
+                            }
+                            JSONArray groups=section.optJSONArray("items");
+                            if(groups==null)continue;
+                            JSONArray videos=flatten(groups);
+                            if(videos.length()==0)continue;
+                            sectionHeader(title,()->{
+                                String go=key.isEmpty()?keyForTitle(title):key;
+                                if("R000".equals(go))choose("replay");
+                                else loadCategory(title,go,true);
+                            });
+                            for(int n=0;n<Math.min(5,videos.length());n++){
+                                JSONObject item=videos.optJSONObject(n);
+                                if(item!=null)addVideo(item,
+                                    key.isEmpty()?keyForTitle(title):key);
+                            }
+                        }
+                    }catch(Exception renderError){
+                        android.util.Log.e("LogosboxMotion","Home feed render failed",renderError);
+                        TextView note=text("영상 목록을 표시하지 못했어요.",13,MUTED,false);
+                        feed.addView(note);
+                    }finally{
+                        contentTarget=null;
                     }
-                    JSONArray groups=section.optJSONArray("items");
-                    if(groups==null)continue;
-                    JSONArray videos=flatten(groups);
-                    if(videos.length()==0)continue;
-                    sectionHeader(title,()->{
-                        String go=key.isEmpty()?keyForTitle(title):key;
-                        if("R000".equals(go))choose("replay");
-                        else loadCategory(title,go,true);
-                    });
-                    for(int n=0;n<Math.min(5,videos.length());n++){
-                        JSONObject item=videos.optJSONObject(n);
-                        if(item!=null)addVideo(item,key.isEmpty()?keyForTitle(title):key);
-                    }
-                }
-                homeQuickActions();
-            },this::loadHome);
+                    // The persisted live card doesn't blink while video cards
+                    // arrive: only the new feed gently eases into its space.
+                    feed.setAlpha(0f);
+                    feed.setTranslationY(dp(11));
+                    feed.animate().alpha(1f).translationY(0)
+                        .setDuration(265)
+                        .setInterpolator(new android.view.animation.DecelerateInterpolator())
+                        .start();
+                });
+            }catch(Exception error){
+                handler.post(()->{
+                    if(isFinishing()||job!=generation||!"home".equals(current))return;
+                    feed.removeAllViews();
+                    TextView note=text("영상 목록을 불러오지 못했어요. 연결을 확인해 주세요.",
+                        13,MUTED,false);
+                    note.setPadding(dp(5),dp(14),dp(5),dp(6));
+                    feed.addView(note);
+                    Button retry=button("영상 목록 다시 불러오기");
+                    retry.setOnClickListener(v->choose("home"));
+                    feed.addView(retry,verticalSpace(3,14));
+                });
+            }
+        });
     }
 
     private String keyForTitle(String category){
