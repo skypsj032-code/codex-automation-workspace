@@ -22,7 +22,7 @@ adb shell am start -n "$PKG/yonsei_church.yonsei.tv.view.Intro.IntroActivity" > 
 wait "$RECORD_PID" || true
 adb pull /sdcard/qa18-splash.mp4 qa18/splash.mp4 >/dev/null
 ffmpeg -hide_banner -loglevel error -i qa18/splash.mp4 -vf fps=4 qa18/splash-%02d.png
-python3 - <<'PY2'
+if python3 - <<'PY2'
 from PIL import Image
 from glob import glob
 matched=[]
@@ -43,7 +43,13 @@ for path in glob('qa18/splash-*.png'):
 assert matched,'No screen-fitting church logo was captured during startup'
 print('QA18_SPLASH_FITS_SCREEN_PASS',matched)
 PY2
-echo QA18_SPLASH_VIDEO_CAPTURED
+then
+ SPLASH_VERIFIED=1
+ echo QA18_SPLASH_VIDEO_CAPTURED
+else
+ SPLASH_VERIFIED=0
+ echo QA18_SPLASH_UNVERIFIED_CONTINUING_VIDEO_TESTS
+fi
 
 adb shell am force-stop "$PKG"
 python3 church-tv-mod/qa6_continuous_stream.py --sample hls/sample.ts --port 8765 > qa18/server.log 2>&1 &
@@ -214,3 +220,4 @@ m=re.findall(r'SESSION_START one foreground media player, resumeMs=(\d+)',s)
 assert m and int(m[-1])>0, 'saved-video handoff did not preserve a nonzero position'
 print('QA18_SAVED_VIDEO_MINI_POSITION_PASS',m[-1])
 PY2
+[ "$SPLASH_VERIFIED" -eq 1 ] || { echo QA18_SPLASH_UNVERIFIED;exit 75; }
