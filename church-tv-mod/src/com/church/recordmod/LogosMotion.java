@@ -1,0 +1,43 @@
+package com.church.recordmod;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.os.Build;
+import android.view.View;
+import android.view.animation.DecelerateInterpolator;
+
+/**
+ * One navigation motion contract for all Logosbox screens.
+ * In-page tab transitions are handled by MobileHomeActivity's two-scroll
+ * cross-slide; Activity navigation uses a subtle system cross-fade.
+ * Never animate the video SurfaceView itself: that can detach the decoder.
+ */
+public final class LogosMotion {
+    private LogosMotion(){}
+    public static void start(Activity activity,Intent intent){
+        activity.startActivity(intent);
+        forward(activity);
+    }
+    public static void forward(Activity activity){
+        // Built-in native resources avoid device-dependent emoji icon fades
+        // and remain compatible with Android 11 (Galaxy S20) and 13+.
+        if(activity!=null)
+            activity.overridePendingTransition(android.R.anim.fade_in,
+                android.R.anim.fade_out);
+    }
+    public static void back(Activity activity){
+        if(activity!=null)
+            activity.overridePendingTransition(android.R.anim.fade_in,
+                android.R.anim.fade_out);
+    }
+    public static void reveal(View view){
+        if(view==null)return;
+        view.animate().cancel();
+        view.setAlpha(0f);
+        view.setTranslationY(16f*view.getResources().getDisplayMetrics().density);
+        view.animate().alpha(1f).translationY(0f)
+            .setInterpolator(new DecelerateInterpolator(1.3f))
+            .setDuration(235)
+            .start();
+    }
+}
