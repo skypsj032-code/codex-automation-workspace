@@ -59,6 +59,7 @@ public final class RecordedMediaActivity extends Activity {
     private boolean pip=false;
     private boolean preparing=false;
     private boolean retryingSavedVideo=false;
+    private boolean navigatingInsideApp=false;
     private int mediaGeneration=0;
     private SavedPlaybackRecovery.Result recoveredVideo;
     private final Runnable ticker=new Runnable(){
@@ -297,7 +298,7 @@ public final class RecordedMediaActivity extends Activity {
                     i.putExtra(RecordingNameActivity.EXTRA_DIRECT_URI,saved.toString());
                     i.putExtra(RecordingNameActivity.EXTRA_DIRECT_NAME,name);
                     i.putExtra(RecordingNameActivity.EXTRA_DIRECT_MIME,mime);
-                    startActivity(i);
+                    startInsideApp(i);
                 }else if("파형 정밀 편집".equals(action)){
                     stopAll();
                     Intent i=new Intent(this,AudioEditorActivity.class);
@@ -305,7 +306,7 @@ public final class RecordedMediaActivity extends Activity {
                     i.putExtra(AudioEditorActivity.EXTRA_NAME,name);
                     i.setClipData(ClipData.newUri(getContentResolver(),name,saved));
                     i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                    startActivity(i);
+                    startInsideApp(i);
                 }else if("NotebookLM으로 보내기".equals(action))
                     NotebookShare.shareAudio(this,saved,mime,name);
                 else if("파일 공유".equals(action))shareMedia();
@@ -313,11 +314,34 @@ public final class RecordedMediaActivity extends Activity {
                 else if("보관함으로 돌아가기".equals(action))returnToLibrary();
             }).setNegativeButton("닫기",null).show();
     }
+    /** In-app navigation must not trigger an implicit PiP transition. */
+    private void startInsideApp(Intent target){
+        navigatingInsideApp=true;
+        disableAutomaticPip();
+        try{startActivity(target);}
+        catch(Exception ex){
+            navigatingInsideApp=false;
+            Toast.makeText(this,"화면을 열지 못했습니다: "+ex.getMessage(),
+                Toast.LENGTH_LONG).show();
+        }
+    }
+    private void disableAutomaticPip(){
+        if(Build.VERSION.SDK_INT>=31){
+            try{
+                setPictureInPictureParams(new PictureInPictureParams.Builder()
+                    .setAspectRatio(new Rational(16,9))
+                    .setAutoEnterEnabled(false).build());
+            }catch(Exception ignored){}
+        }
+    }
     private void returnToLibrary(){
+        navigatingInsideApp=true;
+        disableAutomaticPip();
         stopAll();
-        startActivity(new Intent(this,RecordingLibraryActivity.class)
-            .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
-        finish();
+        // The saved-player Activity has a separate PiP task affinity.
+        // NEW_TASK here selects the existing Logosbox main task instead of
+        // creating a stranded library as a child of the saved player.
+        LogosNavigation.go(this,"library");
     }
     private void positionVideo(){
         if(pip||video==null||videoSlot==null||rootFrame==null)return;
@@ -608,6 +632,7 @@ public final class RecordedMediaActivity extends Activity {
 
     @Override public void onResume(){
         super.onResume();
+        navigatingInsideApp=false;
         if(Build.VERSION.SDK_INT>=31&&!audioFile){
             try{setPictureInPictureParams(new PictureInPictureParams.Builder()
                 .setAspectRatio(new Rational(16,9))
@@ -616,6 +641,7 @@ public final class RecordedMediaActivity extends Activity {
     }
     @Override protected void onUserLeaveHint(){
         super.onUserLeaveHint();
+        if(navigatingInsideApp)return;
         if(Build.VERSION.SDK_INT>=26&&Build.VERSION.SDK_INT<31&&!audioFile){
             try{enterPictureInPictureMode(new PictureInPictureParams.Builder()
                 .setAspectRatio(new Rational(16,9)).build());}catch(Exception ignored){}
