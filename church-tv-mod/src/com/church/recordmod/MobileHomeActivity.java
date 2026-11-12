@@ -57,6 +57,9 @@ public final class MobileHomeActivity extends Activity {
     private LinearLayout page;
     private LinearLayout tabs;
     private LinearLayout bottomTabs;
+    private FrameLayout contentStage;
+    private boolean firstScene=true;
+    private LinearLayout contentTarget;
     private HorizontalScrollView categoryScroll;
     private ScrollView scroll;
     private String current="home";
@@ -240,7 +243,12 @@ public final class MobileHomeActivity extends Activity {
         page=column();
         page.setPadding(dp(16),dp(14),dp(16),dp(28));
         scroll.addView(page,new ScrollView.LayoutParams(-1,-2));
-        all.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        // Both old and new pages remain in this stage during 240ms navigation
+        // transitions. The persistent app header and tabs never flash.
+        contentStage=new FrameLayout(this);
+        contentStage.setBackgroundColor(BACK);
+        contentStage.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
+        all.addView(contentStage,new LinearLayout.LayoutParams(-1,0,1));
 
         View divider=new View(this);
         divider.setBackgroundColor(AppleStyle.SEPARATOR);
@@ -329,19 +337,73 @@ public final class MobileHomeActivity extends Activity {
             choose(code);
         });
     }
+    /** Transition between living ScrollViews rather than clearing the same
+     *  view on every tab press. Old page stays visible until the new frame is
+     *  ready; no black/empty frame or Activity recreation.
+     */
+    private void transitionContent(boolean forward){
+        if(contentStage==null)return;
+        if(firstScene){
+            firstScene=false;
+            page.removeAllViews();
+            scroll.scrollTo(0,0);
+            return;
+        }
+        final ScrollView previous=scroll;
+        // Rapid consecutive swipes/taps must not leave stale off-screen pages.
+        for(int i=contentStage.getChildCount()-1;i>=0;i--){
+            View child=contentStage.getChildAt(i);
+            if(child!=previous){
+                child.animate().cancel();
+                contentStage.removeView(child);
+            }
+        }
+        scroll=new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setVerticalScrollBarEnabled(false);
+        page=column();
+        page.setPadding(dp(16),dp(14),dp(16),dp(28));
+        scroll.addView(page,new ScrollView.LayoutParams(-1,-2));
+        contentStage.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
+        final float direction=forward?1f:-1f;
+        final float offset=dp(26)*direction;
+        scroll.setAlpha(0f);
+        scroll.setTranslationX(offset);
+        scroll.animate().alpha(1f).translationX(0f)
+            .setDuration(250)
+            .setInterpolator(new android.view.animation.DecelerateInterpolator(1.35f))
+            .start();
+        previous.animate().cancel();
+        previous.animate().alpha(0f).translationX(-offset*0.65f)
+            .setDuration(225)
+            .setInterpolator(new android.view.animation.DecelerateInterpolator())
+            .withEndAction(()->{
+                if(previous.getParent()==contentStage)contentStage.removeView(previous);
+                previous.setAlpha(1f);
+                previous.setTranslationX(0f);
+            }).start();
+    }
+    private int tabOrder(String m){
+        if("home".equals(m))return 0;
+        if("live".equals(m))return 1;
+        return 2;
+    }
+    private LinearLayout resultsParent(){
+        return contentTarget==null?page:contentTarget;
+    }
     private void choose(String mode){
         // Remember whether the current browse page was reached from Home or
         // More, so the Android Back gesture returns to its actual parent.
         if(isBrowseMode(mode) && !isBrowseMode(current))
             browseBack="home".equals(current)?"home":"more";
         lastHomeBackAt=0L;
+        boolean forward=tabOrder(mode)>=tabOrder(current);
         generation++;
         current=mode;
         currentPage=1;
         liveOpened=false;
         handler.removeCallbacks(liveTimer);
-        page.removeAllViews();
-        scroll.scrollTo(0,0);
+        transitionContent(forward);
         rebuildTabs();
         if("home".equals(mode))loadHome();
         else if("worship".equals(mode))loadCategory("예배","B139",false);
@@ -726,7 +788,7 @@ public final class MobileHomeActivity extends Activity {
         TextView desc=text("추천 영상 바로보기  ▶",14,WHITE,true);
         desc.setPadding(dp(5),dp(10),0,0);
         panel.addView(desc);
-        page.addView(panel,verticalSpace(5,15));
+        resultsParent().addView(panel,verticalSpace(5,15));
         panel.setOnClickListener(v->openStream(url));
     }
     private void sectionHeader(String title,Runnable more){
@@ -738,7 +800,7 @@ public final class MobileHomeActivity extends Activity {
             b.setOnClickListener(v->more.run());
             bar.addView(b,new LinearLayout.LayoutParams(dp(84),dp(42)));
         }
-        page.addView(bar,verticalSpace(13,7));
+        resultsParent().addView(bar,verticalSpace(13,7));
     }
     private void addVideo(final JSONObject item,String key){
         final String url=item.optString("url","");
@@ -764,7 +826,7 @@ public final class MobileHomeActivity extends Activity {
         date.setPadding(0,dp(8),0,0);
         info.addView(date,new LinearLayout.LayoutParams(-1,-2));
         card.addView(info,new LinearLayout.LayoutParams(0,-2,1));
-        page.addView(card,verticalSpace(2,8));
+        resultsParent().addView(card,verticalSpace(2,8));
         card.setOnClickListener(v->openVideo(item,key));
     }
     private void loadCategory(String title,String key,boolean fromHome){
@@ -774,8 +836,7 @@ public final class MobileHomeActivity extends Activity {
         current="category";
         currentKey=key;
         currentPage=1;
-        page.removeAllViews();
-        scroll.scrollTo(0,0);
+        transitionContent(true);
         rebuildTabs();
         fetchCategory(title,key,1,false);
     }
