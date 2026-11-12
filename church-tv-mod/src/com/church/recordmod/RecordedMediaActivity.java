@@ -318,7 +318,7 @@ public final class RecordedMediaActivity extends Activity {
     private void startInsideApp(Intent target){
         navigatingInsideApp=true;
         disableAutomaticPip();
-        try{startActivity(target);}
+        try{LogosMotion.start(this,target);}
         catch(Exception ex){
             navigatingInsideApp=false;
             Toast.makeText(this,"화면을 열지 못했습니다: "+ex.getMessage(),
