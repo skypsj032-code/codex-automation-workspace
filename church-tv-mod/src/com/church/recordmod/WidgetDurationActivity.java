@@ -67,6 +67,9 @@ public final class WidgetDurationActivity extends Activity {
         return field;
     }
 
+    @Override public void onBackPressed(){
+        LogosNavigation.backOrHome(this);
+    }
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
         AppSettings.applyOrientation(this);
@@ -83,7 +86,7 @@ public final class WidgetDurationActivity extends Activity {
         sc.addView(root);
         setContentView(sc);
         Button backTop=action("‹ 뒤로");
-        backTop.setOnClickListener(v->finish());
+        backTop.setOnClickListener(v->LogosNavigation.backOrHome(this));
         root.addView(backTop,margins(0,17));
         TextView heading=label("위젯 녹화 설정",23,TEXT);
         heading.setTypeface(null,1);
@@ -150,7 +153,7 @@ public final class WidgetDurationActivity extends Activity {
         save.setOnClickListener(v->save());
         root.addView(save,margins(3,11));
         Button back=action("뒤로 가기");
-        back.setOnClickListener(v->finish());
+        back.setOnClickListener(v->LogosNavigation.backOrHome(this));
         root.addView(back,margins(0,10));
         root.addView(label(
             "※ 무제한 녹화도 인터넷, 방송 서버, 휴대폰 용량·배터리·안드로이드 정책에 따라 중단될 수 있어요. "+
@@ -179,7 +182,7 @@ public final class WidgetDurationActivity extends Activity {
             Toast.makeText(this,
                 "위젯 설정 저장: "+AppSettings.widgetDurationLabel(duration)+
                 " · 라이브 대기 "+waiting+"분",Toast.LENGTH_LONG).show();
-            finish();
+            LogosNavigation.backOrHome(this);
         }catch(Exception error){
             new AlertDialog.Builder(this).setTitle("설정 오류")
                 .setMessage(error.getMessage()).setPositiveButton("확인",null).show();
