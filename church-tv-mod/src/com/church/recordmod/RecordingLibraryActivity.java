@@ -29,9 +29,10 @@ import java.util.Locale;
 public final class RecordingLibraryActivity extends Activity {
     private static final int DELETE_REQUEST=781;
     private static final class Entry {
-        final Uri uri;final String name,mime;final long bytes,date;
-        Entry(Uri uri,String name,String mime,long bytes,long date){
-            this.uri=uri;this.name=name;this.mime=mime;this.bytes=bytes;this.date=date;
+        final Uri uri;final String name,mime;final long bytes,date,durationMs;
+        Entry(Uri uri,String name,String mime,long bytes,long date,long durationMs){
+            this.uri=uri;this.name=name;this.mime=mime;
+            this.bytes=bytes;this.date=date;this.durationMs=durationMs;
         }
         boolean isAudio(){return mime.startsWith("audio/");}
     }
@@ -64,7 +65,7 @@ public final class RecordingLibraryActivity extends Activity {
         if(Build.VERSION.SDK_INT<29)return;
         String[] columns={MediaStore.MediaColumns._ID,MediaStore.MediaColumns.DISPLAY_NAME,
             MediaStore.MediaColumns.MIME_TYPE,MediaStore.MediaColumns.SIZE,
-            MediaStore.MediaColumns.DATE_ADDED};
+            MediaStore.MediaColumns.DATE_ADDED,MediaStore.MediaColumns.DURATION};
         // Only our app's *finished* recordings in our exact folder.
         // Folder-only LIKE queries can accidentally include a file from
         // another app, and unfinished IS_PENDING entries are not playable.
@@ -88,7 +89,8 @@ public final class RecordingLibraryActivity extends Activity {
                     mime="audio/mp4";
                 if(name==null||name.length()==0)continue;
                 files.add(new Entry(ContentUris.withAppendedId(table,c.getLong(0)),name,
-                    mime==null?"video/mp4":mime,Math.max(0,c.getLong(3)),c.getLong(4)*1000));
+                    mime==null?"video/mp4":mime,Math.max(0,c.getLong(3)),
+                    c.getLong(4)*1000,Math.max(0,c.getLong(5))));
             }
         }catch(Exception ex){android.util.Log.w("Logosbox","Recordings query failed",ex);}
     }
@@ -100,32 +102,42 @@ public final class RecordingLibraryActivity extends Activity {
         Collections.sort(files,new Comparator<Entry>(){
             public int compare(Entry a,Entry b){return Long.compare(b.date,a.date);}
         });
+        LinearLayout whole=col();
+        whole.setBackgroundColor(AppleStyle.CANVAS);
+        setContentView(whole);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);
-        scroll.setBackgroundColor(AppleStyle.CANVAS);
-        list=col();list.setPadding(dp(16),dp(16),dp(16),dp(28));
-        scroll.addView(list);setContentView(scroll);
+        scroll.setVerticalScrollBarEnabled(false);
+        list=col();list.setPadding(dp(16),dp(19),dp(16),dp(27));
+        scroll.addView(list,new ScrollView.LayoutParams(-1,-2));
+        whole.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+
         LinearLayout header=row();
-        Button back=AppleStyle.button(this,"‹ 홈",false);
-        back.setOnClickListener(v->finish());
-        header.addView(back,new LinearLayout.LayoutParams(dp(78),dp(44)));
-        TextView title=AppleStyle.label(this,"녹화 보관함",22,AppleStyle.INK,true);
-        title.setGravity(Gravity.CENTER_VERTICAL);
-        title.setPadding(dp(12),0,0,0);
-        header.addView(title,new LinearLayout.LayoutParams(0,dp(44),1));
-        Button refresh=AppleStyle.button(this,"⟳",false);
-        refresh.setContentDescription("목록 새로고침");
+        TextView title=AppleStyle.label(this,"내 보관함",24,AppleStyle.INK,true);
+        header.addView(title,new LinearLayout.LayoutParams(0,dp(46),1));
+        Button refresh=AppleStyle.button(this,"새로고침",false);
+        refresh.setTextSize(13);
+        refresh.setContentDescription("녹화 목록 새로고침");
         refresh.setOnClickListener(v->show());
-        header.addView(refresh,new LinearLayout.LayoutParams(dp(44),dp(44)));
-        list.addView(header,block(0,12));
+        header.addView(refresh,new LinearLayout.LayoutParams(dp(91),dp(43)));
+        list.addView(header,block(0,2));
         long bytes=0;for(Entry e:files)bytes+=e.bytes;
         TextView summary=AppleStyle.label(this,
-            "저장 파일 "+files.size()+"개 · "+size(bytes)+" 사용 중",
+            "저장한 영상·음성 "+files.size()+"개  ·  "+size(bytes),
             13,AppleStyle.SECONDARY,false);
-        list.addView(summary,block(0,16));
+        list.addView(summary,block(0,14));
 
+        if(RecordingNames.hasPending(this)){
+            Button rename=AppleStyle.button(this,"새 녹화 파일 이름 정하기  ›",false);
+            rename.setTextColor(AppleStyle.ACCENT);
+            rename.setOnClickListener(v->
+                startActivity(new Intent(this,RecordingNameActivity.class)));
+            list.addView(rename,block(0,13));
+        }
         LinearLayout filters=row();
-        addFilter(filters,"전체","all");addFilter(filters,"영상","video");addFilter(filters,"음성","audio");
-        list.addView(filters,block(0,15));
+        addFilter(filters,"전체","all");
+        addFilter(filters,"영상","video");
+        addFilter(filters,"음성","audio");
+        list.addView(filters,block(0,12));
         int visible=0;
         for(Entry e:files){
             if(("audio".equals(filter)&&!e.isAudio())||
@@ -135,74 +147,94 @@ public final class RecordingLibraryActivity extends Activity {
         if(visible==0){
             TextView empty=AppleStyle.label(this,
                 Build.VERSION.SDK_INT<29?
-                "이 보관함은 Android 10 이상에서 직접 저장한 파일을 표시해요.\\n"+
-                "이전 기기의 녹화 파일은 내 파일에서 확인해 주세요.":
-                "저장된 "+("audio".equals(filter)?"음성":"video".equals(filter)?"영상":"녹화 파일")+
-                "이 없어요.\n녹화 완료 알림이 뜬 뒤 확인해 주세요.",
+                "Android 10 이상에서 앱 내 녹화 목록을 지원해요.\n"+
+                "기존 파일은 내 파일에서 확인해 주세요.":
+                "저장한 "+("audio".equals(filter)?"음성 파일":"video".equals(filter)?"영상":"파일")+
+                "이 없어요.\n라이브 방송을 녹화하면 이곳에서 바로 재생할 수 있어요.",
                 14,AppleStyle.SECONDARY,false);
             empty.setGravity(Gravity.CENTER);
-            empty.setPadding(dp(17),dp(35),dp(17),dp(35));
-            empty.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,18));
-            list.addView(empty,block(3,12));
+            empty.setPadding(dp(18),dp(36),dp(18),dp(36));
+            empty.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,15));
+            list.addView(empty,block(6,12));
         }
-        list.addView(AppleStyle.label(this,
-            "파일 삭제는 확인 후 실행되며, 원본 교회 앱이나 다른 앱의 파일에는 접근하지 않아요.",
-            12,AppleStyle.TERTIARY,false),block(12,0));
+        TextView note=AppleStyle.label(this,
+            "파일을 누르면 재생합니다. 편집·이름 변경·공유·삭제는 ⋮ 메뉴에서 사용할 수 있어요.",
+            12,AppleStyle.TERTIARY,false);
+        list.addView(note,block(12,0));
+
+        whole.addView(LogosNavigation.create(this,"library"),
+            new LinearLayout.LayoutParams(-1,dp(61)));
     }
     private void addFilter(LinearLayout parent,String name,String id){
-        Button b=AppleStyle.button(this,name,id.equals(filter));
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(43),1);
-        p.leftMargin=dp(3);p.rightMargin=dp(3);parent.addView(b,p);
-        b.setOnClickListener(v->{filter=id;show();});
+        Button button=AppleStyle.button(this,name,id.equals(filter));
+        button.setTextSize(13);
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(41),1);
+        p.leftMargin=dp(3);p.rightMargin=dp(3);parent.addView(button,p);
+        button.setOnClickListener(v->{filter=id;show();});
     }
-    private void item(Entry e){
-        LinearLayout card=col();
-        card.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,17));
-        card.setPadding(dp(13),dp(13),dp(13),dp(13));
-        LinearLayout head=row();
-        TextView symbol=AppleStyle.label(this,e.isAudio()?"♫":"▶",21,AppleStyle.ACCENT,true);
+    private String duration(long ms){
+        if(ms<=0)return "";
+        long t=ms/1000;
+        return String.format(Locale.US,"%d:%02d",t/60,t%60);
+    }
+    private void item(Entry entry){
+        LinearLayout line=row();
+        line.setPadding(dp(11),dp(12),dp(7),dp(12));
+        line.setBackground(AppleStyle.bordered(this,AppleStyle.SURFACE,14));
+        line.setClickable(true);
+        line.setFocusable(true);
+        line.setContentDescription(entry.name+" 재생");
+        TextView symbol=AppleStyle.label(this,entry.isAudio()?"♫":"▶",20,
+            AppleStyle.ACCENT,true);
         symbol.setGravity(Gravity.CENTER);
-        symbol.setBackground(AppleStyle.rounded(this,AppleStyle.SOFT_RED,12));
-        head.addView(symbol,new LinearLayout.LayoutParams(dp(43),dp(43)));
-        LinearLayout details=col();details.setPadding(dp(11),0,0,0);
-        TextView name=AppleStyle.label(this,e.name,14,AppleStyle.INK,true);
-        name.setMaxLines(2);details.addView(name);
-        TextView meta=AppleStyle.label(this,dates.format(new Date(e.date))+" · "+size(e.bytes),
-            12,AppleStyle.SECONDARY,false);
-        meta.setPadding(0,dp(5),0,0);details.addView(meta);
-        head.addView(details,new LinearLayout.LayoutParams(0,-2,1));
-        card.addView(head);
-        LinearLayout actions=row();
-        Button open=AppleStyle.button(this,"▶ 재생",true);
-        open.setOnClickListener(v->open(e));
-        actions.addView(open,new LinearLayout.LayoutParams(0,dp(44),1));
-        Button share=AppleStyle.button(this,"공유",false);
-        share.setOnClickListener(v->share(e));
-        LinearLayout.LayoutParams shareP=new LinearLayout.LayoutParams(dp(74),dp(44));
-        shareP.leftMargin=dp(7);actions.addView(share,shareP);
-        Button delete=AppleStyle.button(this,"삭제",false);
-        delete.setTextColor(AppleStyle.ACCENT);
-        delete.setOnClickListener(v->delete(e));
-        LinearLayout.LayoutParams deleteP=new LinearLayout.LayoutParams(dp(65),dp(44));
-        deleteP.leftMargin=dp(5);actions.addView(delete,deleteP);
-        card.addView(actions,block(12,0));
-        if(e.isAudio()){
-            Button notebook=AppleStyle.button(this,"⇧ NotebookLM으로 보내기",false);
-            notebook.setOnClickListener(v->
-                NotebookShare.shareAudio(this,e.uri,e.mime,e.name));
-            card.addView(notebook,block(7,0));
-            Button edit=AppleStyle.button(this,"✂ 파형 편집·정밀 자르기",false);
-            edit.setOnClickListener(v->{
-                Intent intent=new Intent(this,AudioEditorActivity.class);
-                intent.putExtra(AudioEditorActivity.EXTRA_URI,e.uri.toString());
-                intent.putExtra(AudioEditorActivity.EXTRA_NAME,e.name);
-                intent.setClipData(ClipData.newUri(getContentResolver(),e.name,e.uri));
-                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                startActivity(intent);
-            });
-            card.addView(edit,block(7,0));
-        }
-        list.addView(card,block(0,9));
+        symbol.setBackground(AppleStyle.rounded(this,AppleStyle.SOFT_RED,11));
+        line.addView(symbol,new LinearLayout.LayoutParams(dp(46),dp(46)));
+
+        LinearLayout info=col();info.setPadding(dp(11),0,dp(4),0);
+        TextView title=AppleStyle.label(this,entry.name,14,AppleStyle.INK,true);
+        title.setMaxLines(2);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        info.addView(title);
+        String detail=dates.format(new Date(entry.date))+"  ·  "+size(entry.bytes);
+        if(entry.durationMs>0)detail+="  ·  "+duration(entry.durationMs);
+        TextView meta=AppleStyle.label(this,detail,12,AppleStyle.SECONDARY,false);
+        meta.setPadding(0,dp(6),0,0);
+        info.addView(meta);
+        line.addView(info,new LinearLayout.LayoutParams(0,-2,1));
+        line.setOnClickListener(v->open(entry));
+        Button more=AppleStyle.button(this,"⋮",false);
+        more.setTextSize(21);
+        more.setContentDescription(entry.name+" 더보기");
+        more.setOnClickListener(v->showActions(entry));
+        line.addView(more,new LinearLayout.LayoutParams(dp(45),dp(46)));
+        list.addView(line,block(0,8));
+    }
+    private void showActions(Entry entry){
+        String[] options=entry.isAudio()?
+            new String[]{"재생","이름 변경","파형 편집","NotebookLM으로 보내기","공유","삭제"}:
+            new String[]{"재생","이름 변경","공유","삭제"};
+        new AlertDialog.Builder(this)
+            .setTitle(entry.name)
+            .setItems(options,(dialog,which)->{
+                String selected=options[which];
+                if("재생".equals(selected))open(entry);
+                else if("이름 변경".equals(selected)){
+                    Intent i=new Intent(this,RecordingNameActivity.class);
+                    i.putExtra(RecordingNameActivity.EXTRA_DIRECT_URI,entry.uri.toString());
+                    i.putExtra(RecordingNameActivity.EXTRA_DIRECT_NAME,entry.name);
+                    i.putExtra(RecordingNameActivity.EXTRA_DIRECT_MIME,entry.mime);
+                    startActivity(i);
+                }else if("파형 편집".equals(selected)){
+                    Intent i=new Intent(this,AudioEditorActivity.class);
+                    i.putExtra(AudioEditorActivity.EXTRA_URI,entry.uri.toString());
+                    i.putExtra(AudioEditorActivity.EXTRA_NAME,entry.name);
+                    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivity(i);
+                }else if("NotebookLM으로 보내기".equals(selected))
+                    NotebookShare.shareAudio(this,entry.uri,entry.mime,entry.name);
+                else if("공유".equals(selected))share(entry);
+                else if("삭제".equals(selected))delete(entry);
+            }).setNegativeButton("닫기",null).show();
     }
     private void open(Entry e){
         Intent i=new Intent(this,RecordedMediaActivity.class);
