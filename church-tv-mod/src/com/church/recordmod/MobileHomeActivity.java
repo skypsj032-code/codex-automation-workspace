@@ -63,6 +63,8 @@ public final class MobileHomeActivity extends Activity {
     private String currentKey="";
     private int currentPage=1;
     private int generation=0;
+    private String browseBack="more";
+    private long lastHomeBackAt=0L;
     private boolean foreground=false;
     private boolean liveOpened=false;
     private boolean liveFetching=false;
@@ -115,6 +117,31 @@ public final class MobileHomeActivity extends Activity {
         choose("live".equals(initial)||"more".equals(initial)?initial:"home");
     }
 
+    /** One Back returns to the parent tab, never exits the app.
+     *  A second, deliberate Back within 2.2 seconds from Home backgrounds it.
+     */
+    @Override public void onBackPressed(){
+        if(!"home".equals(current)){
+            choose(isBrowseMode(current)?browseBack:"home");
+            return;
+        }
+        long now=android.os.SystemClock.elapsedRealtime();
+        if(now-lastHomeBackAt>2200L){
+            lastHomeBackAt=now;
+            Toast.makeText(this,"뒤로가기를 한 번 더 누르면 앱을 나갑니다",
+                Toast.LENGTH_SHORT).show();
+            return;
+        }
+        lastHomeBackAt=0;
+        moveTaskToBack(true);
+    }
+    private static boolean isBrowseMode(String mode){
+        return "category".equals(mode)||"worship".equals(mode)||
+            "praise".equals(mode)||"prayer".equals(mode)||
+            "replay".equals(mode)||"news".equals(mode)||
+            "culture".equals(mode)||"special".equals(mode)||
+            "kids".equals(mode)||"search".equals(mode);
+    }
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);
         setIntent(intent);
@@ -247,7 +274,7 @@ public final class MobileHomeActivity extends Activity {
             "home".equals(current)?"home":"live".equals(current)?"live":"more",
             tab->{
                 if("library".equals(tab)) {
-                    startActivity(new Intent(this,RecordingLibraryActivity.class));
+                    LogosNavigation.go(this,"library");
                 }else if(!tab.equals(current))choose(tab);
             });
     }
@@ -303,6 +330,11 @@ public final class MobileHomeActivity extends Activity {
         });
     }
     private void choose(String mode){
+        // Remember whether the current browse page was reached from Home or
+        // More, so the Android Back gesture returns to its actual parent.
+        if(isBrowseMode(mode) && !isBrowseMode(current))
+            browseBack="home".equals(current)?"home":"more";
+        lastHomeBackAt=0L;
         generation++;
         current=mode;
         currentPage=1;
@@ -736,6 +768,8 @@ public final class MobileHomeActivity extends Activity {
         card.setOnClickListener(v->openVideo(item,key));
     }
     private void loadCategory(String title,String key,boolean fromHome){
+        browseBack=fromHome?"home":"more";
+        lastHomeBackAt=0L;
         generation++;
         current="category";
         currentKey=key;
