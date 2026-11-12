@@ -33,6 +33,7 @@ public final class AudioEditorActivity extends Activity {
     public static final String EXTRA_NAME="audio_editor_name";
     private static final int PICK_AUDIO=9214;
     private final ExecutorService jobs=Executors.newSingleThreadExecutor();
+    private final ExecutorService waveformJobs=Executors.newSingleThreadExecutor();
     private final Handler handler=new Handler(Looper.getMainLooper());
     private Future<?> analysis;
     private Uri source;
@@ -40,11 +41,13 @@ public final class AudioEditorActivity extends Activity {
     private AudioClipEngine.Saved lastSaved;
     private long savedStartMs=-1,savedEndMs=-1;
     private AudioWaveformView waveform;
-    private TextView status,filename,selection,selectedRange;
+    private TextView status,filename,selection,selectedRange,waveformStatus;
     private Button startButton,endButton,previewButton,shareButton,exportButton;
     private CheckBox preciseCut;
     private MediaPlayer preview;
     private long durationMs=1;
+    private long sourceRevision=0;
+    private boolean metadataReady=false;
     private boolean busy;
     private final Runnable previewTick=new Runnable(){
         @Override public void run(){
@@ -120,6 +123,10 @@ public final class AudioEditorActivity extends Activity {
         filename.setPadding(dp(4),dp(13),dp(4),dp(10));
         filename.setMaxLines(3);
         root.addView(filename);
+        waveformStatus=label("파일을 열면 파형을 표시합니다.",12);
+        waveformStatus.setTextColor(AppleStyle.SECONDARY);
+        waveformStatus.setPadding(dp(4),0,dp(4),dp(7));
+        root.addView(waveformStatus);
         waveform=new AudioWaveformView(this);
         waveform.setElevation(dp(2));
         waveform.setWaveform(new float[0],1000);
@@ -272,50 +279,69 @@ public final class AudioEditorActivity extends Activity {
     }
     private void openAudio(Uri uri,String name){
         stopPreview();
+        final long revision=++sourceRevision;
         if(analysis!=null)analysis.cancel(true);
         source=uri;sourceName=name==null?fileName(uri):name;lastSaved=null;
         savedStartMs=-1;savedEndMs=-1;
-        durationMs=1;
+        durationMs=1;metadataReady=false;
         waveform.setWaveform(new float[0],durationMs);
         shareButton.setText("원본 파일 NotebookLM으로 보내기");
         filename.setText("원본 · "+sourceName);
-        status.setText("음악파일을 분석하고 있습니다...");
+        waveformStatus.setText("파일 정보를 확인하고 있어요...");
+        status.setText("파일을 여는 중입니다...");
         busy=true;exportButton.setEnabled(false);shareButton.setEnabled(false);
-        analysis=jobs.submit(()->{
+        analysis=waveformJobs.submit(()->{
             try{
                 AudioClipEngine.Info info=AudioClipEngine.probe(this,uri);
                 handler.post(()->{
-                    if(!uri.equals(source)||isFinishing())return;
+                    if(!isCurrentSource(revision,uri))return;
                     durationMs=info.durationMs;
                     waveform.setWaveform(new float[0],durationMs);
-                    selectedRange.setText("파형 분석 중 · "+time(durationMs));
-                });
-                AudioClipEngine.Scan scanned=AudioClipEngine.scan(this,uri,percent->{
-                    if(percent%10==0)handler.post(()->{
-                        if(uri.equals(source)&&status!=null&&!isFinishing())
-                            status.setText("실제 파형 분석 "+percent+"%...");
-                    });
-                });
-                handler.post(()->{
-                    if(!uri.equals(source)||isFinishing())return;
-                    durationMs=scanned.info.durationMs;
-                    waveform.setWaveform(scanned.peaks,durationMs);
-                    status.setText("파형 분석 완료 · 두 손가락으로 확대하고 시작·끝 시간을 조절해 주세요");
+                    waveform.showBeginning();
+                    metadataReady=true;
                     busy=false;exportButton.setEnabled(true);shareButton.setEnabled(true);
+                    waveformStatus.setText(durationMs>120000?
+                        "파형을 앞부분부터 표시해요 · 전체 버튼으로 전체 보기":
+                        "실제 소리로 파형을 만들고 있어요...");
+                    status.setText("파형 분석 중에도 구간 선택과 미리 듣기, 저장을 사용할 수 있어요.");
+                });
+                AudioClipEngine.Scan scanned=AudioClipEngine.scanProgressively(this,uri,info,
+                    (peaks,totalPeaks,decodedMs,percent)->handler.post(()->{
+                        if(!isCurrentSource(revision,uri))return;
+                        waveform.updateWaveform(peaks,totalPeaks,percent);
+                        waveformStatus.setText(percent>=100?
+                            "파형 분석 완료 · 전체 버튼으로 전체 보기":
+                            "파형 분석 "+percent+"% · "+time(decodedMs)+" / "+time(durationMs));
+                    }));
+                handler.post(()->{
+                    if(!isCurrentSource(revision,uri))return;
+                    // Progress updates do not reset a selection made while scanning.
+                    waveform.updateWaveform(scanned.peaks,scanned.peaks.length,100);
+                    waveformStatus.setText("파형 분석 완료 · 전체 버튼으로 전체 보기");
+                    if(!busy&&lastSaved==null&&status.getText().toString().startsWith("파형 분석 중에도"))
+                        status.setText("파형 분석 완료 · 시작과 끝을 조절해 주세요");
                 });
             }catch(Exception e){
                 handler.post(()->{
-                    if(!uri.equals(source)||isFinishing())return;
-                    status.setText("파형 분석 실패: "+e.getMessage());
-                    busy=false;exportButton.setEnabled(false);
-                    shareButton.setEnabled(true);
+                    if(!isCurrentSource(revision,uri))return;
+                    String why=e.getMessage()==null?"오디오를 읽지 못했습니다":e.getMessage();
+                    waveformStatus.setText("파형 분석 실패: "+why);
+                    if(!metadataReady){
+                        status.setText("파일을 열지 못했어요: "+why);
+                        busy=false;exportButton.setEnabled(false);shareButton.setEnabled(true);
+                    }else if(!busy){
+                        status.setText("파형 분석을 마치지 못했어요. 선택과 미리 듣기는 사용할 수 있어요.");
+                    }
                 });
             }
         });
     }
+    private boolean isCurrentSource(long revision,Uri uri){
+        return revision==sourceRevision && uri.equals(source) && !isFinishing() && !isDestroyed();
+    }
     private void togglePreview(){
         if(preview!=null){stopPreview();return;}
-        if(source==null||busy){toast("음악 분석을 마친 뒤 미리 들어 주세요");return;}
+        if(source==null||busy){toast("파일을 연 뒤 미리 들어 주세요");return;}
         PlaybackSessionService playback=PlaybackSessionService.get();
         if(playback!=null&&playback.isPlaying())playback.userPause();
         try{
@@ -355,11 +381,12 @@ public final class AudioEditorActivity extends Activity {
         if(previewButton!=null)previewButton.setText("▶ 선택 구간 미리 듣기");
     }
     private void saveTrim(){
-        if(busy||source==null){toast("오디오 분석이 끝난 뒤 저장해 주세요");return;}
+        if(busy||source==null||!metadataReady){toast("파일 정보를 확인한 뒤 저장해 주세요");return;}
         if(waveform.endMs()-waveform.startMs()<100){toast("100ms 이상 선택해 주세요");return;}
         stopPreview();
         busy=true;exportButton.setEnabled(false);shareButton.setEnabled(false);
         final Uri uri=source;
+        final long revision=sourceRevision;
         final String name=sourceName;
         final long begin=waveform.startMs(),end=waveform.endMs();
         final boolean precise=preciseCut.isChecked();
@@ -368,11 +395,11 @@ public final class AudioEditorActivity extends Activity {
             try{
                 AudioClipEngine.Saved saved=AudioClipEngine.trim(this,uri,name,begin,end,precise,
                     p->{if(p%10==0)handler.post(()->{
-                        if(uri.equals(source)&&status!=null&&!isFinishing())
+                        if(isCurrentSource(revision,uri)&&status!=null)
                             status.setText("선택 구간 저장 중 "+p+"%");
                     });});
                 handler.post(()->{
-                    if(!uri.equals(source)||isFinishing())return;
+                    if(!isCurrentSource(revision,uri))return;
                     boolean sameSelection=waveform.startMs()==begin&&waveform.endMs()==end;
                     lastSaved=sameSelection?saved:null;
                     savedStartMs=begin;savedEndMs=end;
@@ -386,7 +413,7 @@ public final class AudioEditorActivity extends Activity {
                 });
             }catch(Exception error){
                 handler.post(()->{
-                    if(isFinishing())return;
+                    if(!isCurrentSource(revision,uri))return;
                     busy=false;exportButton.setEnabled(true);shareButton.setEnabled(true);
                     status.setText("저장 실패: "+error.getMessage());
                 });
@@ -426,7 +453,7 @@ public final class AudioEditorActivity extends Activity {
     @Override protected void onPause(){stopPreview();super.onPause();}
     @Override protected void onDestroy(){
         stopPreview();if(analysis!=null)analysis.cancel(true);
-        jobs.shutdownNow();handler.removeCallbacksAndMessages(null);
+        waveformJobs.shutdownNow();jobs.shutdownNow();handler.removeCallbacksAndMessages(null);
         super.onDestroy();
     }
 }

@@ -7,6 +7,7 @@ import android.media.AudioFormat;
 import android.media.MediaCodec;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
+import android.media.MediaMetadataRetriever;
 import android.media.MediaMuxer;
 import android.net.Uri;
 import android.os.Build;
@@ -19,6 +20,7 @@ import java.io.OutputStream;
 import java.io.RandomAccessFile;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.Arrays;
 import java.util.Locale;
 
 /**
@@ -29,6 +31,10 @@ import java.util.Locale;
 public final class AudioClipEngine {
     private AudioClipEngine() {}
     public interface Progress { void update(int percent); }
+    /** A snapshot contains only decoded peaks, not synthetic audio data. */
+    public interface WaveformProgress {
+        void update(float[] decodedPeaks,int totalPeaks,long decodedMs,int percent);
+    }
     public static final class Info {
         public final long durationMs;
         public final int rate,channels;
@@ -71,10 +77,23 @@ public final class AudioClipEngine {
     }
     public static Info probe(Context context,Uri uri) throws Exception {
         MediaExtractor ex=new MediaExtractor();
+        Info info;
         try {
             ex.setDataSource(context,uri,null);
-            return getInfo(ex.getTrackFormat(audioTrack(ex)));
+            info=getInfo(ex.getTrackFormat(audioTrack(ex)));
         }finally{ex.release();}
+        if(info.durationMs>1)return info;
+        // Some providers omit duration on the audio track even though the
+        // container has it. Never silently treat an unknown length as 1 ms.
+        MediaMetadataRetriever metadata=new MediaMetadataRetriever();
+        try{
+            metadata.setDataSource(context,uri);
+            String value=metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+            long duration=value==null?0:Long.parseLong(value);
+            if(duration>1)return new Info(duration,info.rate,info.channels,info.mime);
+        }catch(Exception ignored){}
+        finally{try{metadata.release();}catch(Exception ignored){}}
+        throw new IllegalArgumentException("파일의 재생 길이를 읽지 못했어요. 기기에 저장된 파일인지 확인해 주세요.");
     }
     private static void progress(Progress callback,long positionUs,long totalUs){
         if(callback!=null && totalUs>0)
@@ -199,25 +218,54 @@ public final class AudioClipEngine {
         }
     }
 
-    /** Compute one real amplitude peak per ~5ms; memory bounded for long recordings. */
+    /** Compute real amplitude peaks; memory is bounded for long recordings. */
     public static Scan scan(Context context,Uri uri,Progress callback) throws Exception {
-        Info info=probe(context,uri);
+        return scanInternal(context,uri,probe(context,uri),callback,null);
+    }
+    public static Scan scanProgressively(Context context,Uri uri,Info info,
+                                         WaveformProgress callback)throws Exception{
+        return scanInternal(context,uri,info==null?probe(context,uri):info,null,callback);
+    }
+    private static Scan scanInternal(Context context,Uri uri,Info info,Progress callback,
+                                     WaveformProgress waveform)throws Exception{
         final long totalUs=Math.max(1,info.durationMs*1000);
         final int length=(int)Math.max(240,Math.min(900000,totalUs/5000));
         final float[] peaks=new float[length];
+        final int[] highest={-1};
+        final long[] decodedFrames={0},latestUs={0},lastUpdateNs={0};
         decode(context,uri,0,Long.MAX_VALUE-1000000,(buf,ptsUs,rate,channels,fmt)->{
             int bytes=bytesPerSample(fmt),frameBytes=channels*bytes;
             if(bytes<=0||frameBytes<=0)return;
             int frames=buf.remaining()/frameBytes;
+            if(frames<=0)return;
+            // The old implementation divided and multiplied for EVERY PCM
+            // frame. Advance the peak position incrementally instead.
+            double position=(double)ptsUs*length/totalUs;
+            double perFrame=(1000000.0*length)/(Math.max(1,rate)*(double)totalUs);
             for(int f=0;f<frames;f++){
                 float max=0;
                 for(int c=0;c<channels;c++)max=Math.max(max,amplitude(buf,fmt));
-                long timeUs=ptsUs+(long)f*1000000L/rate;
-                int ix=(int)Math.max(0,Math.min(length-1,(double)timeUs/totalUs*length));
+                int ix=(int)Math.max(0,Math.min(length-1,position));
                 if(max>peaks[ix])peaks[ix]=max;
+                if(ix>highest[0])highest[0]=ix;
+                position+=perFrame;
+            }
+            decodedFrames[0]+=frames;
+            latestUs[0]=Math.max(latestUs[0],Math.min(totalUs,
+                ptsUs+(long)frames*1000000L/Math.max(1,rate)));
+            if(waveform!=null){
+                long now=System.nanoTime();
+                if(lastUpdateNs[0]==0 || now-lastUpdateNs[0]>=750000000L){
+                    lastUpdateNs[0]=now;
+                    int count=Math.min(length,Math.max(1,highest[0]+1));
+                    int percent=(int)Math.max(0,Math.min(99,(double)latestUs[0]*100/totalUs));
+                    waveform.update(Arrays.copyOf(peaks,count),length,latestUs[0]/1000L,percent);
+                }
             }
         },callback);
+        if(decodedFrames[0]==0)throw new IllegalArgumentException("오디오 파형 데이터를 읽지 못했습니다");
         if(callback!=null)callback.update(100);
+        if(waveform!=null)waveform.update(peaks,length,info.durationMs,100);
         return new Scan(info,peaks);
     }
     private static File makeTemp(Context c,String extension)throws Exception{

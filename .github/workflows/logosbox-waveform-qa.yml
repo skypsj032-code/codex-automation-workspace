@@ -1,0 +1,84 @@
+name: Logosbox long and short waveform QA
+on:
+  push:
+    paths:
+      - '.github/workflows/logosbox-waveform-qa.yml'
+      - 'church-tv-mod/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  waveform:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [long, short]
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Obtain exact build and prepare synthetic audio
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p qa-apk hls
+          RUN_ID=''
+          for attempt in $(seq 1 75);do
+            RUN_ID=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow build-church-tv-mod.yml --branch "$GITHUB_REF_NAME" --limit 40 --json databaseId,headSha,conclusion --jq '.[] | select(.headSha=="'"${GITHUB_SHA}"'" and .conclusion=="success") | .databaseId' | head -1)
+            if [ -n "$RUN_ID" ];then break;fi
+            sleep 10
+          done
+          test -n "$RUN_ID"
+          echo "VERIFIED_BUILD_RUN=$RUN_ID"
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name Church-TV-PIP-Background-Recording-APK --dir qa-apk
+          sha256sum qa-apk/church_tv_mod_pip_background_recording.apk
+          if ! command -v ffmpeg >/dev/null;then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg;fi
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=320x180:rate=15 -f lavfi -i sine=frequency=500:sample_rate=44100 -t 2 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 30 -c:a aac -b:a 96k -ar 44100 -f mpegts hls/sample.ts
+          if [ '${{ matrix.suite }}' = long ];then
+            ffmpeg -hide_banner -loglevel error -y -f lavfi -i sine=frequency=500:sample_rate=44100 -t 8 -c:a aac -b:a 48k qa-short.m4a
+            ffmpeg -hide_banner -loglevel error -y -stream_loop -1 -i qa-short.m4a -t 7200 -c:a copy -movflags +faststart qa-long.m4a
+            ffprobe -v error -show_entries format=duration,size -of default=nw=1 qa-long.m4a
+          fi
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/powershell /opt/hostedtoolcache/CodeQL "${ANDROID_HOME}/ndk" || true
+          sudo chmod 666 /dev/kvm || true
+      - name: Test two-hour waveform and early editing
+        if: matrix.suite == 'long'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 2
+          ram-size: 3072M
+          heap-size: 512M
+          emulator-boot-timeout: 800
+          disable-animations: true
+          script: bash .github/qa/waveform-long.sh
+      - name: Test short recording and sharing safeguards
+        if: matrix.suite == 'short'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 2
+          ram-size: 3072M
+          heap-size: 512M
+          emulator-boot-timeout: 800
+          disable-animations: true
+          script: bash .github/qa/waveform-short.sh
+      - name: Save diagnostic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logosbox-waveform-${{ matrix.suite }}-evidence
+          path: |
+            wave-fixed/
+            qa16/
+            qa8-*
+          if-no-files-found: warn
+          retention-days: 7

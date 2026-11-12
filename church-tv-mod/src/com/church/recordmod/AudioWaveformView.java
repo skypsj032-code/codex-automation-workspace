@@ -18,6 +18,7 @@ public final class AudioWaveformView extends View {
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final ScaleGestureDetector scaler;
     private float[] peaks=new float[0];
+    private int totalPeaks=0;
     private long durationMs=1;
     private long startMs=0;
     private long endMs=1;
@@ -60,10 +61,28 @@ public final class AudioWaveformView extends View {
     public void setOnSelectionChanged(OnSelectionChanged l){listener=l;}
     public void setWaveform(float[] wave,long duration){
         peaks=wave==null?new float[0]:wave;
+        totalPeaks=peaks.length;
         durationMs=Math.max(1,duration);
         startMs=0;endMs=durationMs;
         viewportMs=durationMs;offsetMs=0;
+        setContentDescription(peaks.length==0?"파형 준비 중":"파형 데이터 분석 완료");
         invalidate();notifySelection();
+    }
+    /** Refresh decoded data without moving the user's selection or viewport. */
+    public void updateWaveform(float[] decoded,int expectedPeaks,int percent){
+        peaks=decoded==null?new float[0]:decoded;
+        totalPeaks=Math.max(peaks.length,expectedPeaks);
+        if(peaks.length>0)setContentDescription(percent>=100?
+            "파형 데이터 분석 완료":"파형 데이터 분석 중 "+percent+"%");
+        invalidate();
+    }
+    /** Long recordings open on the beginning so early real peaks are visible. */
+    public void showBeginning(){
+        if(durationMs>120000){
+            viewportMs=Math.min(durationMs,60000);
+            offsetMs=0;
+            invalidate();
+        }
     }
     public long startMs(){return startMs;}
     public long endMs(){return endMs;}
@@ -105,11 +124,12 @@ public final class AudioWaveformView extends View {
         paint.setColor(Color.rgb(245,245,247));
         c.drawRect(0,top,w,bottom,paint);
         line(c,Color.rgb(221,221,226),dp(1),0,center,w,center);
-        if(peaks.length>0){
+        if(peaks.length>0 && totalPeaks>0){
             for(int x=0;x<w;x+=2){
-                double left=(offsetMs+(double)x/w*viewportMs)/durationMs*peaks.length;
-                double right=(offsetMs+(double)(x+2)/w*viewportMs)/durationMs*peaks.length;
-                int a=Math.max(0,Math.min(peaks.length-1,(int)left));
+                double left=(offsetMs+(double)x/w*viewportMs)/durationMs*totalPeaks;
+                double right=(offsetMs+(double)(x+2)/w*viewportMs)/durationMs*totalPeaks;
+                int a=Math.max(0,(int)left);
+                if(a>=peaks.length)continue; // This part has not been decoded yet.
                 int b=Math.max(a+1,Math.min(peaks.length,(int)Math.ceil(right)));
                 float peak=0;
                 for(int i=a;i<b;i++)peak=Math.max(peak,peaks[i]);
