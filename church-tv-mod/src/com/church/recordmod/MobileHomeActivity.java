@@ -343,43 +343,100 @@ public final class MobileHomeActivity extends Activity {
             else choose(mode);
         });
     }
-    private void homeQuickActions(){
+    private void renderHomeLiveCard(){
         LinearLayout card=column();
-        card.setPadding(dp(14),dp(14),dp(14),dp(14));
-        card.setBackground(bg(AppleStyle.SURFACE,19));
-        TextView label=text("빠른 실행",16,WHITE,true);
-        card.addView(label,verticalSpace(0,11));
+        card.setPadding(dp(18),dp(17),dp(18),dp(17));
+        card.setBackground(bg(AppleStyle.SURFACE,17));
+        LinearLayout heading=row();
+        TextView title=text("지금 방송",18,WHITE,true);
+        heading.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        TextView signal=text("상태 확인 중",12,MUTED,true);
+        heading.addView(signal);
+        card.addView(heading);
+        TextView description=text("방송 서버 상태를 확인하고 있어요.",14,MUTED,false);
+        description.setPadding(0,dp(8),0,dp(12));
+        card.addView(description);
+        Button watch=AppleStyle.button(this,"라이브 화면 열기",true);
+        watch.setOnClickListener(v->choose("live"));
+        card.addView(watch,new LinearLayout.LayoutParams(-1,dp(46)));
+        TextView recordStatus=text(RecordingService.activeNow?
+            "● 녹화 중 · 알림에서 중지하거나 저장할 수 있어요":
+            "라이브 녹화는 라이브 화면에서 시작할 수 있어요",12,MUTED,false);
+        recordStatus.setPadding(0,dp(12),0,0);
+        quickRecordStatus=recordStatus;
+        card.addView(recordStatus);
+        page.addView(card,verticalSpace(0,11));
+        final int job=generation;
+        workers.execute(()->{
+            LiveBroadcastApi.LiveInfo info=null;
+            try{info=LiveBroadcastApi.current(this);}catch(Exception ignored){}
+            final LiveBroadcastApi.LiveInfo live=info;
+            handler.post(()->{
+                if(isFinishing()||job!=generation||!"home".equals(current))return;
+                if(live!=null&&live.open){
+                    signal.setText("● 방송 중");signal.setTextColor(ACCENT);
+                    description.setText("지금 예배 방송을 시청하거나 녹화할 수 있어요");
+                    watch.setText("▶ 지금 라이브 시청");
+                }else{
+                    signal.setText("방송 대기");signal.setTextColor(MUTED);
+                    description.setText(live==null?"방송 상태를 확인하지 못했어요. 라이브 화면에서 다시 확인하세요":
+                        "현재 진행 중인 방송이 없습니다. 방송이 시작되면 시청할 수 있어요.");
+                    watch.setText("라이브 일정·상태 확인");
+                }
+            });
+        });
+    }
+    private void renderNowPlaying(){
+        PlaybackSessionService playback=PlaybackSessionService.get();
+        if(playback==null || !PlaybackSessionService.hasSession())return;
+        LinearLayout playing=row();
+        playing.setPadding(dp(13),dp(9),dp(11),dp(9));
+        playing.setBackground(bg(AppleStyle.SOFT_RED,12));
+        LinearLayout info=column();
+        TextView label=text("현재 재생 중",12,ACCENT,true);
+        info.addView(label);
+        TextView title=text(playback.getTitle(),14,WHITE,true);
+        title.setMaxLines(1);title.setEllipsize(TextUtils.TruncateAt.END);
+        info.addView(title);
+        playing.addView(info,new LinearLayout.LayoutParams(0,-2,1));
+        Button reopen=button("열기");
+        reopen.setTextSize(13);
+        reopen.setOnClickListener(v->{
+            String url=PlaybackSessionService.sessionUrl();
+            if(url!=null)openStream(url);
+        });
+        playing.addView(reopen,new LinearLayout.LayoutParams(dp(62),dp(42)));
+        Button playPause=button(playback.isPlaying()?"Ⅱ":"▶");
+        playPause.setContentDescription(playback.isPlaying()?"일시정지":"계속 재생");
+        playPause.setOnClickListener(v->{
+            PlaybackSessionService s=PlaybackSessionService.get();
+            if(s!=null){if(s.isPlaying())s.userPause();else s.userResume();}
+            if(s!=null)playPause.setText(s.isPlaying()?"Ⅱ":"▶");
+        });
+        LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(dp(44),dp(42));
+        pp.leftMargin=dp(6);playing.addView(playPause,pp);
+        page.addView(playing,verticalSpace(0,11));
+    }
+    private void homeQuickActions(){
+        pageHeading("자주 쓰는 도구",null);
         LinearLayout actions=row();
-        quick(actions,"● 라이브 영상 녹화",true,()->quickRecord(false));
-        quick(actions,"♫ 라이브 음성 녹음",false,()->quickRecord(true));
-        card.addView(actions);
-        LinearLayout extras=row();
-        quick(extras,"⌚ 예약",false,()->
+        quick(actions,"녹화 예약",false,()->
             startActivity(new Intent(this,RecordingScheduleActivity.class)));
-        quick(extras,"▤ 보관함",false,()->
-            startActivity(new Intent(this,RecordingLibraryActivity.class)));
-        card.addView(extras,verticalSpace(8,0));
-        Button notebook=AppleStyle.button(this,"⇧ NotebookLM 음악파일 업로드",false);
-        notebook.setOnClickListener(v->
-            startActivity(new Intent(this,NotebookShareActivity.class)));
-        card.addView(notebook,verticalSpace(9,0));
-        Button editor=AppleStyle.button(this,"✂ 음악 파형 확대·자르기",false);
-        editor.setOnClickListener(v->
+        quick(actions,"음악 편집",false,()->
             startActivity(new Intent(this,AudioEditorActivity.class)));
-        card.addView(editor,verticalSpace(8,0));
-        TextView info=text(RecordingService.activeNow?
-            "● 녹화 연결 중 · 녹화 중지·저장은 알림창에서":
-            "현재 진행 중인 라이브 방송만 녹화합니다. 녹화 시작 여부는 알림창으로 확인하세요.",
-            12,RecordingService.activeNow?ACCENT:MUTED,false);
-        quickRecordStatus=info;
-        info.setPadding(0,dp(11),0,0);
-        card.addView(info);
-        page.addView(card,verticalSpace(0,12));
+        quick(actions,"NotebookLM",false,()->
+            startActivity(new Intent(this,NotebookShareActivity.class)));
+        page.addView(actions,verticalSpace(3,9));
+        TextView help=text("녹화 파일은 하단 보관함에서 재생·이름 변경·편집할 수 있어요",
+            12,MUTED,false);
+        help.setPadding(dp(4),dp(3),dp(4),dp(13));
+        page.addView(help);
     }
     private void quick(LinearLayout parent,String label,boolean primary,Runnable action){
         Button b=AppleStyle.button(this,label,primary);
+        b.setTextSize(13);
         b.setOnClickListener(v->action.run());
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(48),1);
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(46),1);
         p.leftMargin=dp(3);p.rightMargin=dp(3);
         parent.addView(b,p);
     }
@@ -527,10 +584,11 @@ public final class MobileHomeActivity extends Activity {
                     // Keep quick record, schedules and the library available
                     // even when the catalog API fails or times out.
                     if("home".equals(current)){
-                        pageHeading("로고스박스","영상 목록을 불러오는 중 문제가 생겼어요");
+                        renderHomeLiveCard();
+                        renderNowPlaying();
+                        error("영상 목록을 불러올 수 없어요. 연결을 확인해 주세요.",onRetry);
                         homeQuickActions();
-                    }
-                    error("인터넷 연결 또는 방송 서버를 확인해 주세요.\n"+why,onRetry);
+                    }else error("인터넷 연결 또는 방송 서버를 확인해 주세요.\n"+why,onRetry);
                 });
             }
         });
@@ -538,21 +596,18 @@ public final class MobileHomeActivity extends Activity {
     private interface Consumer{void got(String value)throws Exception;}
 
     private void loadHome(){
-        // Show recording controls immediately, independently of network
-        // catalog latency. async() may refresh the page after loading.
-        pageHeading("로고스박스","빠른 녹화와 최신 예배 영상을 만나보세요");
-        homeQuickActions();
-        async("tv_home.php?mt="+encoded(userId)+"&pg=1&list_qty=50","최신 영상",
+        renderHomeLiveCard();
+        renderNowPlaying();
+        async("tv_home.php?mt="+encoded(userId)+"&pg=1&list_qty=50","최근 예배·찬양",
             value->{
                 JSONArray sections=new JSONArray(value);
-                pageHeading("최신 예배 · 찬양","최근 설교와 찬양을 편하게 시청해 보세요");
-                homeQuickActions();
-                Button liveShortcut=button("● 라이브 방송 바로가기");
-                liveShortcut.setTextColor(ACCENT);
-                liveShortcut.setBackground(bg(AppleStyle.SOFT_RED,14));
-                liveShortcut.setOnClickListener(v->choose("live"));
-                page.addView(liveShortcut,verticalSpace(2,12));
-                if(sections.length()==0){error("표시할 영상이 없어요.",this::loadHome);return;}
+                renderHomeLiveCard();
+                renderNowPlaying();
+                pageHeading("최근 예배 · 찬양","최근 영상부터 편하게 이어서 볼 수 있어요");
+                if(sections.length()==0){
+                    error("표시할 영상이 없어요.",this::loadHome);
+                    homeQuickActions();return;
+                }
                 for(int i=0;i<sections.length();i++){
                     JSONObject section=sections.optJSONObject(i);
                     if(section==null)continue;
@@ -577,6 +632,7 @@ public final class MobileHomeActivity extends Activity {
                         if(item!=null)addVideo(item,key.isEmpty()?keyForTitle(title):key);
                     }
                 }
+                homeQuickActions();
             },this::loadHome);
     }
 
