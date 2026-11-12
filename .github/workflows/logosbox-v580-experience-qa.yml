@@ -4,6 +4,7 @@ on:
     paths:
       - '.github/workflows/logosbox-v580-experience-qa.yml'
       - '.github/qa/experience-*.sh'
+      - 'church-tv-mod/src/com/church/recordmod/**'
   workflow_dispatch:
 permissions:
   contents: read
