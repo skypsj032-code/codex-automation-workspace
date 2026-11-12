@@ -63,7 +63,7 @@ public final class WidgetDurationActivity extends Activity {
         field.setText(String.valueOf(current));
         field.setHint(hint);
         field.setPadding(dp(14),dp(6),dp(14),dp(6));
-        field.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,14));
+        field.setBackground(AppleStyle.bordered(this,AppleStyle.SURFACE,12));
         return field;
     }
 
@@ -82,7 +82,10 @@ public final class WidgetDurationActivity extends Activity {
         root.setPadding(dp(18),dp(20),dp(18),dp(30));
         sc.addView(root);
         setContentView(sc);
-        TextView heading=label("⏱ 홈 위젯 녹화시간",23,TEXT);
+        Button backTop=action("‹ 뒤로");
+        backTop.setOnClickListener(v->finish());
+        root.addView(backTop,margins(0,17));
+        TextView heading=label("위젯 녹화 설정",23,TEXT);
         heading.setTypeface(null,1);
         root.addView(heading,margins(0,9));
         TextView intro=label(
@@ -101,7 +104,7 @@ public final class WidgetDurationActivity extends Activity {
             12,SECONDARY);
         root.addView(hint,margins(2,8));
 
-        Button presets=action("빠른 선택: 무제한 · 30분 · 1시간 · 2시간 · 3시간 · 6시간");
+        Button presets=action("녹화 시간 빠른 선택  ›");
         presets.setTextSize(12);
         presets.setOnClickListener(v->{
             int[] minutes={0,30,60,120,180,360,720,1440};
@@ -142,11 +145,11 @@ public final class WidgetDurationActivity extends Activity {
                 12,AppleStyle.ACCENT),margins(0,12));
         }
 
-        Button save=action("✓ 위젯 녹화시간 저장");
+        Button save=action("위젯 설정 저장");
         AppleStyle.accent(save,true);
         save.setOnClickListener(v->save());
         root.addView(save,margins(3,11));
-        Button back=action("← 돌아가기");
+        Button back=action("뒤로 가기");
         back.setOnClickListener(v->finish());
         root.addView(back,margins(0,10));
         root.addView(label(
