@@ -45,6 +45,16 @@ jobs:
           bash -n church-tv-mod/qa7_recording_library_test.sh
           bash -n church-tv-mod/qa8_audio_record_playback.sh
           bash -n church-tv-mod/qa9_s20_saved_video_replay.sh
+      - name: Free runner disk for Android emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          df -h /
+          # Preinstalled .NET, PowerShell, GHC, CodeQL and NDK are not used
+          # by this Android Java test. Github hosted runners need >7.5 GiB free.
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/powershell \
+            /opt/hostedtoolcache/CodeQL "$ANDROID_HOME/ndk" || true
+          df -h /
       - name: Enable emulator acceleration
         run: sudo chmod 666 /dev/kvm || true
       - name: Android 13 API 33 recording to in-app video and audio playback
