@@ -20,7 +20,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p qa10-apk qa7-apk qa8-apk
-          EXPECTED_SHA="27b5948a36cc451a5aeb866690be2a4f38509151"
+          EXPECTED_SHA="5ea4a4441cbdcc4da937b0824c24ba5e957bc771"
           RUN_ID=""
           for retry in $(seq 1 50); do
             RUN_ID=$(gh run list --repo "$GITHUB_REPOSITORY" \
