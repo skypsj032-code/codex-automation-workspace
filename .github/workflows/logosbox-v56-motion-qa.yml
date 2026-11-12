@@ -1,0 +1,77 @@
+name: Logosbox v5.6 Seamless Motion and Back QA
+on:
+  push:
+    paths: [".github/workflows/logosbox-v56-motion-qa.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  android13-connected-flow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch exact 5.6 signed APK and check manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          EXPECTED_SHA="b172ed1e9fd540d52046ec7bdf6c089a034b35f1"
+          RUN_ID=""
+          mkdir -p qa11-apk
+          for attempt in $(seq 1 45);do
+            RUN_ID=$(gh run list --repo "$GITHUB_REPOSITORY" \
+              --workflow build-church-tv-mod.yml --branch "$GITHUB_REF_NAME" \
+              --status success --limit 70 --json databaseId,headSha \
+              --jq '.[] | select(.headSha=="'"$EXPECTED_SHA"'") | .databaseId' | head -1)
+            if [ -n "$RUN_ID" ];then break;fi
+            sleep 8
+          done
+          test -n "$RUN_ID"
+          echo "MOTION_SIGNED_APK_RUN=$RUN_ID"
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" \
+            --name Church-TV-PIP-Background-Recording-APK --dir qa11-apk
+          test -s qa11-apk/church_tv_mod_pip_background_recording.apk
+          bash -n church-tv-mod/qa11_inapp_back_navigation.sh
+      - name: Free host disk for Android 13
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/powershell \
+            /opt/hostedtoolcache/CodeQL "$ANDROID_HOME/ndk" || true
+          df -h /
+      - name: Enable KVM
+        run: sudo chmod 666 /dev/kvm || true
+      - name: End to end Android Back, tab cross-slide and internal Activity fades
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 2
+          ram-size: 2048M
+          heap-size: 512M
+          emulator-boot-timeout: 800
+          disable-animations: false
+          script: |
+            set -e
+            bash church-tv-mod/qa11_inapp_back_navigation.sh
+            adb logcat -d -v brief > qa11-motion-logcat.txt
+            grep -q "TAB_CROSS_SLIDE" qa11-motion-logcat.txt
+            grep -q "ACTIVITY_FADE" qa11-motion-logcat.txt
+            if grep -Eq 'topResumedActivity=.*IntroActivity' qa11-focus-library_back.txt;then
+              echo QA11_LEGACY_INTRO_SPLASH_REAPPEARED
+              exit 58
+            fi
+            echo LOGOSBOX_V56_NATIVE_MOTION_AND_BACK_PASS
+      - name: Save motion snapshots and navigation diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Logosbox-v5.6-Animation-Navigation-QA
+          path: |
+            qa11-*.txt
+            qa11-*.xml
+            qa11-*.png
+          if-no-files-found: ignore
+          retention-days: 7
