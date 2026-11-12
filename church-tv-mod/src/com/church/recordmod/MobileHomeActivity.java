@@ -59,6 +59,16 @@ public final class MobileHomeActivity extends Activity {
     private LinearLayout bottomTabs;
     private FrameLayout contentStage;
     private boolean firstScene=true;
+    private static volatile java.lang.ref.WeakReference<MobileHomeActivity> visibleHome=
+        new java.lang.ref.WeakReference<MobileHomeActivity>(null);
+    /** Used by the legacy splash guard. A paused Home is still a valid
+     * application destination behind Settings, Library, or the player.
+     */
+    public static boolean hasActiveHome(){
+        MobileHomeActivity home=visibleHome.get();
+        return home!=null&&!home.isFinishing()&&
+            (android.os.Build.VERSION.SDK_INT<17||!home.isDestroyed());
+    }
     private LinearLayout contentTarget;
     private HorizontalScrollView categoryScroll;
     private ScrollView scroll;
@@ -112,6 +122,7 @@ public final class MobileHomeActivity extends Activity {
 
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
+        visibleHome=new java.lang.ref.WeakReference<MobileHomeActivity>(this);
         AppleStyle.window(this);
         getWindow().setNavigationBarColor(BACK);
         AppSettings.base(this);
@@ -170,6 +181,7 @@ public final class MobileHomeActivity extends Activity {
         super.onPause();
     }
     @Override public void onDestroy(){
+        if(visibleHome.get()==this)visibleHome.clear();
         generation++;
         workers.shutdownNow();
         handler.removeCallbacks(liveTimer);
