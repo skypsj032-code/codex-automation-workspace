@@ -43,7 +43,7 @@ public final class LogosNavigation {
             item.setBackground(background);
             NavIcon icon=new NavIcon(activity,i,selected);
             item.addView(icon,new LinearLayout.LayoutParams(27*dp,27*dp));
-            TextView title=AppleStyle.label(activity,text,11.5f,
+            TextView title=AppleStyle.label(activity,text,11,
                 selected?AppleStyle.ACCENT:AppleStyle.SECONDARY,selected);
             title.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams t=new LinearLayout.LayoutParams(-1,20*dp);
