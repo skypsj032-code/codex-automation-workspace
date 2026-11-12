@@ -35,6 +35,9 @@ public class SettingsActivity extends Activity {
         AppleStyle.window(this);
         showMenu();
     }
+    @Override public void onBackPressed(){
+        LogosNavigation.backOrHome(this);
+    }
     @Override public void onResume(){
         super.onResume();
         if(widgetLengthButton!=null)
@@ -58,7 +61,7 @@ public class SettingsActivity extends Activity {
         LinearLayout toolbar=new LinearLayout(this);
         toolbar.setGravity(Gravity.CENTER_VERTICAL);
         Button back=AppleStyle.button(this,"‹ 뒤로",false);
-        back.setOnClickListener(v->finish());
+        back.setOnClickListener(v->LogosNavigation.backOrHome(this));
         toolbar.addView(back,new LinearLayout.LayoutParams(dp(87),dp(44)));
         root.addView(toolbar,full());
 
