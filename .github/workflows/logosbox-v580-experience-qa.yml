@@ -1,0 +1,86 @@
+name: Logosbox 5.8 experience QA
+on:
+  push:
+    paths:
+      - '.github/workflows/logosbox-v580-experience-qa.yml'
+      - '.github/qa/experience-*.sh'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  experience:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [editor, video]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Prepare verified APK and test fixtures
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          BUILD_SHA=$(git rev-parse HEAD^)
+          git diff --quiet "$BUILD_SHA" HEAD -- church-tv-mod
+          RUN_ID=''
+          for n in $(seq 1 75);do
+            RUN_ID=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow build-church-tv-mod.yml --branch "$GITHUB_REF_NAME" --limit 40 --json databaseId,headSha,conclusion --jq '.[] | select(.headSha=="'"$BUILD_SHA"'" and .conclusion=="success") | .databaseId' | head -1)
+            [ -n "$RUN_ID" ] && break
+            sleep 10
+          done
+          test -n "$RUN_ID"
+          echo "VERIFIED_BUILD_SHA=$BUILD_SHA VERIFIED_BUILD_RUN=$RUN_ID"
+          mkdir -p qa-apk hls /tmp/logos-unit
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name Church-TV-PIP-Background-Recording-APK --dir qa-apk
+          sha256sum qa-apk/church_tv_mod_pip_background_recording.apk
+          javac -encoding UTF-8 -d /tmp/logos-unit church-tv-mod/src/com/church/recordmod/{SelectionHistory,Mp3Tags,PlaybackSource,AdtsFrames}.java church-tv-mod/tests/{SelectionHistoryTest,Mp3TagsTest,PlaybackSourceTest,AdtsFramesTest}.java
+          for test in SelectionHistoryTest Mp3TagsTest PlaybackSourceTest AdtsFramesTest;do java -cp /tmp/logos-unit "com.church.recordmod.$test";done
+          python3 -c 'from PIL import Image' || python3 -m pip install --user pillow
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=320x180:rate=15 -f lavfi -i sine=frequency=500:sample_rate=44100 -t 2 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 30 -c:a aac -b:a 96k -ar 44100 -f mpegts hls/sample.ts
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i sine=frequency=500:sample_rate=44100 -t 18 -c:a libmp3lame -b:a 128k -metadata title=Original -metadata artist=OriginalArtist -metadata album=OriginalAlbum -metadata date=2020 -metadata genre=Speech -metadata track=1 -id3v2_version 3 qa17-source.mp3
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/powershell /opt/hostedtoolcache/CodeQL "$ANDROID_HOME/ndk" || true
+          sudo chmod 666 /dev/kvm || true
+      - name: Test MP3 tags and waveform controls
+        if: matrix.suite == 'editor'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 2
+          ram-size: 3072M
+          heap-size: 512M
+          emulator-boot-timeout: 800
+          disable-animations: true
+          script: bash .github/qa/experience-mp3.sh
+      - name: Test launch, in-app mini-player and PiP
+        if: matrix.suite == 'video'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 2
+          ram-size: 3072M
+          heap-size: 512M
+          emulator-boot-timeout: 800
+          disable-animations: false
+          script: bash .github/qa/experience-video.sh
+      - name: Preserve UI and playback evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logosbox-v580-${{ matrix.suite }}-evidence
+          path: |
+            qa17/
+            qa18/
+            qa8-*
+          if-no-files-found: warn
+          retention-days: 7
