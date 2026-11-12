@@ -93,6 +93,45 @@ before='const-class v1, Lyonsei_church/yonsei/tv/view/landing/activity/PageAndLi
 after='const-class v1, Lcom/church/recordmod/MobileHomeActivity;'
 if body.count(before)!=1:raise SystemExit('Original splash launch target not found')
 body=body.replace(before,after,1)
+
+# The legacy splash can be re-opened by an old watchdog while a video,
+# editor or library is already visible. Its delayed network callback used to
+# launch a NEW Home even after the duplicate splash had been finished. Guard
+# both entry and the eventual dispatch; leave a normal cold start untouched.
+entry_match=re.search(r'(?ms)^\.method[^\n]*\bonCreate\(Landroid/os/Bundle;\)V\s*\n.*?^\.end method',body)
+if not entry_match:raise SystemExit('Intro onCreate missing for re-entry guard')
+entry_method=entry_match.group()
+super_call='    invoke-super {p0, p1}, Landroid/app/Activity;->onCreate(Landroid/os/Bundle;)V'
+if entry_method.count(super_call)!=1:raise SystemExit('Intro super.onCreate not found exactly once')
+entry_guard='''
+    invoke-static {}, Lcom/church/recordmod/MobileHomeActivity;->hasActiveHome()Z
+    move-result v0
+    if-eqz v0, :logosbox_intro_cold_start
+    invoke-virtual {p0}, Landroid/app/Activity;->finish()V
+    return-void
+    :logosbox_intro_cold_start
+'''
+entry_method=entry_method.replace(super_call,super_call+'\n'+entry_guard,1)
+body=body[:entry_match.start()]+entry_method+body[entry_match.end():]
+dispatch=re.search(r'(?ms)^\.method private goMainActivity\(\)V\s*\n.*?^\.end method',body)
+if not dispatch:raise SystemExit('Intro delayed Home dispatch missing')
+dispatch_method=dispatch.group()
+locals_decl='    .locals 2'
+if dispatch_method.count(locals_decl)!=1:raise SystemExit('Unexpected Intro dispatch registers')
+dispatch_guard='''
+    invoke-virtual {p0}, Landroid/app/Activity;->isFinishing()Z
+    move-result v0
+    if-nez v0, :logosbox_intro_stop
+    invoke-static {}, Lcom/church/recordmod/MobileHomeActivity;->hasActiveHome()Z
+    move-result v0
+    if-eqz v0, :logosbox_intro_dispatch
+    :logosbox_intro_stop
+    invoke-virtual {p0}, Landroid/app/Activity;->finish()V
+    return-void
+    :logosbox_intro_dispatch
+'''
+dispatch_method=dispatch_method.replace(locals_decl,locals_decl+'\n'+dispatch_guard,1)
+body=body[:dispatch.start()]+dispatch_method+body[dispatch.end():]
 intro.write_text(body,encoding='utf8')
 
 
