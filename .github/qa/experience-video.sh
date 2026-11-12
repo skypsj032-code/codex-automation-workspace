@@ -135,6 +135,13 @@ bright=sum(max(p)>60 for p in pixels)
 assert bright>len(pixels)*.03,'mini player shows no real video frame'
 print('QA18_MINI_REAL_VIDEO_PASS',b,bright)
 PY2
+tap_text '더보기 탭'
+wait_text '둘러보기'
+wait_text '재생 중인 영상 미니 플레이어'
+adb exec-out screencap -p > qa18/more.png
+tap_text '홈 탭'
+wait_text '재생 중인 영상 미니 플레이어'
+echo QA18_MINI_ACROSS_HOME_TABS_PASS
 tap_text '재생 화면 열기'
 wait_text '영상 계속 재생 중'
 adb logcat -d -v brief > qa18/continuity.txt
