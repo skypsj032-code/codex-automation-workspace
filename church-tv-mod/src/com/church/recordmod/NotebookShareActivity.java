@@ -40,7 +40,12 @@ public final class NotebookShareActivity extends Activity {
             String mime = null;
             try { mime = getContentResolver().getType(uri); }
             catch (Exception ignored) {}
-            NotebookShare.shareAudio(this, uri, mime, "선택한 음성 파일");
+            // NotebookLM is an explicitly requested external integration.
+            // Do not steal focus by opening Logosbox again after a successful share.
+            if(NotebookShare.shareAudio(this,uri,mime,"선택한 음성 파일")){
+                finish();
+                return;
+            }
         }
         LogosNavigation.backOrHome(this);
     }
