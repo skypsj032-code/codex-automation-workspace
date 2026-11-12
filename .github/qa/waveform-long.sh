@@ -31,8 +31,18 @@ sleep 7
 adb shell am start -n "$PKG/com.church.recordmod.AudioEditorActivity" --es audio_editor_uri "$URI" --es audio_editor_name qa-long.m4a
 sleep 10
 capture(){
+  adb shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
+  adb shell wm dismiss-keyguard >/dev/null 2>&1 || true
   adb shell uiautomator dump /sdcard/wave-fixed.xml >/dev/null 2>&1
   adb exec-out cat /sdcard/wave-fixed.xml > wave-fixed/ui.xml
+  local wait_coords
+  wait_coords=$(python3 .github/qa/system-ui-wait.py wave-fixed/ui.xml)
+  if [ -n "$wait_coords" ];then
+    adb shell input tap $wait_coords
+    sleep 3
+    adb shell uiautomator dump /sdcard/wave-fixed.xml >/dev/null 2>&1
+    adb exec-out cat /sdcard/wave-fixed.xml > wave-fixed/ui.xml
+  fi
 }
 tap_text(){
   local wanted="$1" coords attempt

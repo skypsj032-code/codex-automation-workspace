@@ -26,6 +26,7 @@ if [ ! -s qa8-content-uri.txt ];then
 fi
 URI=$(cat qa8-content-uri.txt)
 test -n "$URI"
+LEGACY_FILE=$(head -n1 qa8-saved-files.txt | tr -d '\r')
 cp qa8-recorded-audio.bin qa16/legacy.m4a
 python3 .github/qa/check-aac-audio.py qa16/legacy.m4a legacy
 # Upgrade the same installation, retaining the old recording and its URI.
@@ -36,8 +37,18 @@ sleep 5
 adb shell am start -n "$PKG/com.church.recordmod.AudioEditorActivity" \
   --es audio_editor_uri "$URI" --es audio_editor_name qa16-source.m4a
 capture(){
+  adb shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
+  adb shell wm dismiss-keyguard >/dev/null 2>&1 || true
   adb shell uiautomator dump /sdcard/qa16.xml >/dev/null 2>&1
   adb exec-out cat /sdcard/qa16.xml > qa16/ui.xml
+  local wait_coords
+  wait_coords=$(python3 .github/qa/system-ui-wait.py qa16/ui.xml)
+  if [ -n "$wait_coords" ];then
+    adb shell input tap $wait_coords
+    sleep 3
+    adb shell uiautomator dump /sdcard/qa16.xml >/dev/null 2>&1
+    adb exec-out cat /sdcard/qa16.xml > qa16/ui.xml
+  fi
 }
 tap_text(){
   local wanted="$1" coords attempt
@@ -122,10 +133,9 @@ sleep 3
 capture
 grep -q 'qa16-source_편집_' qa16/ui.xml || { echo QA16_EDITED_AUDIO_NOT_IN_LIBRARY;exit 89; }
 echo QA16_EDIT_AND_SHARE_GUARDS_PASS
-# Replace only files created by this synthetic emulator test. Record with the
-# upgraded APK and confirm that the new M4A contains individually muxed AAC.
+# Record again with the upgraded APK, keeping the original synthetic legacy
+# file. Select the new file and MediaStore ID explicitly, not the older one.
 adb shell am force-stop "$PKG"
-adb shell content delete --uri "$URI" || true
 adb shell 'rm -rf "/sdcard/Music/로고스박스 편집"' || true
 rm -f qa8-content-uri.txt qa8-saved-files.txt qa8-recorded-audio.bin
 cp "$APK" qa8-apk/
@@ -135,13 +145,34 @@ set +e
 bash church-tv-mod/qa8_audio_record_playback.sh > qa16/new-record.log 2>&1
 new_status=$?
 set -e
-if [ ! -s qa8-recorded-audio.bin ] || [ ! -s qa8-content-uri.txt ];then
+if [ ! -s qa8-saved-files.txt ] || [ ! -s qa8-media-audio.txt ];then
   tail -60 qa16/new-record.log
   echo "QA16_NEW_RECORD_FAILED: $new_status";exit 93
 fi
-cp qa8-recorded-audio.bin qa16/new-record.m4a
+NEW_FILE=$(python3 - "$LEGACY_FILE" <<'PY2'
+from pathlib import Path
+import sys
+paths=[s.strip() for s in Path('qa8-saved-files.txt').read_text().splitlines()]
+paths=[p for p in paths if p and p!=sys.argv[1] and '로고스박스 편집' not in p]
+assert paths, 'new recording file not found'
+print(paths[-1])
+PY2
+)
+adb pull "$NEW_FILE" qa16/new-record.m4a >/dev/null
 python3 .github/qa/check-aac-audio.py qa16/new-record.m4a standard
-NEW_URI=$(cat qa8-content-uri.txt)
+NEW_URI=$(python3 - "$URI" <<'PY2'
+from pathlib import Path
+import re,sys
+old=int(sys.argv[1].rsplit('/',1)[1])
+ids=[]
+for line in Path('qa8-media-audio.txt').read_text(errors='replace').splitlines():
+ if '_음성_' in line:
+  m=re.search(r'\b_id=(\d+)',line)
+  if m and int(m.group(1))!=old:ids.append(int(m.group(1)))
+assert ids, 'new MediaStore audio ID not found'
+print('content://media/external/audio/media/'+str(max(ids)))
+PY2
+)
 adb shell am start -n "$PKG/com.church.recordmod.AudioEditorActivity" \
   --es audio_editor_uri "$NEW_URI" --es audio_editor_name qa16-new.m4a
 for n in $(seq 1 40);do

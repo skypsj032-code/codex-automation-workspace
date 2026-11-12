@@ -24,6 +24,7 @@ public final class AdtsFramesTest {
         check(!AdtsFrames.isCompleteSequence(buf,0,all.length-1),"truncated last frame");
         byte[] damaged=all.clone();damaged[a.length]=0;
         check(!AdtsFrames.isCompleteSequence(ByteBuffer.wrap(damaged),0,damaged.length),"invalid second frame");
+        check(!AdtsFrames.isCompleteSequence(ByteBuffer.wrap(all),-1,all.length),"invalid bounds");
         check(!AdtsFrames.isCompleteSequence(ByteBuffer.wrap(new byte[]{1,2,3,4,5,6,7,8}),0,8),"raw AAC");
         byte[] multiblock=a.clone();multiblock[6]=(byte)0xfd;
         check(!AdtsFrames.isCompleteSequence(ByteBuffer.wrap(multiblock),0,multiblock.length),"multi-block frame rejected");
