@@ -28,6 +28,13 @@ public final class AdtsFramesTest {
         byte[] multiblock=a.clone();multiblock[6]=(byte)0xfd;
         check(!AdtsFrames.isCompleteSequence(ByteBuffer.wrap(multiblock),0,multiblock.length),"multi-block frame rejected");
         buf.position(3);check(AdtsFrames.isCompleteSequence(buf,0,all.length) && buf.position()==3,"no position side effects");
+        AdtsFrames.Timeline time=new AdtsFrames.Timeline(44100);
+        long step=time.step();
+        check(time.adjust(0)==0,"timeline start");
+        check(time.adjust(step)==step,"normal next frame");
+        check(time.adjust(step)==2*step,"overlapping group advances a frame");
+        check(time.adjust(step*2)==3*step,"group correction persists");
+        check(time.adjust(step*20)==step*21,"larger gaps are preserved");
         System.out.println("ADTS_REGRESSION_PASS");
     }
 }

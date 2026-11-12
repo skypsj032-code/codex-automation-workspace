@@ -142,7 +142,13 @@ public final class AudioClipEngine {
             MediaFormat input=extractor.getTrackFormat(track);
             Info info=getInfo(input);
             extractor.selectTrack(track);
-            if(seekUs>0)extractor.seekTo(Math.max(0,seekUs-250000),
+            boolean legacyAac=false;
+            if(seekUs>0&&"audio/mp4a-latm".equals(info.mime)){
+                ByteBuffer probe=ByteBuffer.allocateDirect(4*1024*1024);
+                int probeSize=extractor.readSampleData(probe,0);
+                if(probeSize>0){probe.limit(probeSize);legacyAac=AdtsFrames.isCompleteSequence(probe,0,probeSize);}
+            }
+            if(seekUs>0&&!legacyAac)extractor.seekTo(Math.max(0,seekUs-250000),
                 MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
             String mime=info.mime;
             int channels=info.channels,rate=info.rate,pcmEncoding=encoding(input);
@@ -320,12 +326,23 @@ public final class AudioClipEngine {
                 outTrack=mux.addTrack(ex.getTrackFormat(track));
                 mux.start();muxStarted=true;
             }
-            ex.seekTo(startUs,MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
             ByteBuffer sample=ByteBuffer.allocateDirect(4*1024*1024);
             MediaCodec.BufferInfo bufferInfo=new MediaCodec.BufferInfo();
             long first=-1;
             boolean wrote=false;
             int adtsMode=-1;
+            // Legacy M4A files can bundle many ADTS frames in one packet.
+            // Their timestamps need repair from the beginning: seeking first
+            // would lose the accumulated adjustment and select the wrong time.
+            if(!mpeg){
+                sample.clear();
+                int firstSize=ex.readSampleData(sample,0);
+                if(firstSize>0){
+                    sample.position(0);sample.limit(firstSize);
+                    adtsMode=AdtsFrames.isCompleteSequence(sample,0,firstSize)?1:0;
+                }
+            }
+            if(adtsMode!=1)ex.seekTo(startUs,MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
             AdtsFrames.Timeline adtsTimes=new AdtsFrames.Timeline(audioInfo.rate);
             try(FileOutputStream mp3=mpeg?new FileOutputStream(output):null){
                 while(!Thread.currentThread().isInterrupted()){

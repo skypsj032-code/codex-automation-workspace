@@ -63,7 +63,7 @@ PY2
 }
 for n in $(seq 1 20);do
  capture || true
- grep -q '파형 데이터' wave-fixed/ui.xml && break
+ grep -q '소리 감지' wave-fixed/ui.xml && break
  sleep 2
 done
 cp wave-fixed/ui.xml wave-fixed/first.xml
