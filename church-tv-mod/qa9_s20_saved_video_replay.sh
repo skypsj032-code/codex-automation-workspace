@@ -22,7 +22,7 @@ echo "QA9_OPENING_SAVED_VIDEO $URI mime=$MIME"
 adb logcat -c || true
 adb shell am start -n "$PKG/com.church.recordmod.RecordedMediaActivity" \
     --es recorded_media_uri "$URI" --es recorded_media_mime "$MIME" \
-    --es recorded_media_name "$VIDEO"
+    --es recorded_media_name "qa9_recorded_video.mp4"
 sleep 2
 adb shell uiautomator dump /sdcard/qa9-video-player.xml >/dev/null 2>&1 || true
 adb exec-out cat /sdcard/qa9-video-player.xml > qa9-video-player.xml || true
