@@ -171,6 +171,17 @@ public final class RecordedMediaActivity extends Activity {
         if(Build.VERSION.SDK_INT>=23)
             contentScroll.setOnScrollChangeListener((v,x,y,ox,oy)->positionVideo());
         controls=contentScroll;
+        LinearLayout header=new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        Button back=button("‹ 보관함");
+        back.setOnClickListener(v->returnToLibrary());
+        header.addView(back,new LinearLayout.LayoutParams(dp(100),dp(43)));
+        TextView heading=text("저장한 파일",17);
+        heading.setGravity(Gravity.CENTER);
+        heading.setTypeface(null,Typeface.BOLD);
+        header.addView(heading,new LinearLayout.LayoutParams(0,dp(43),1));
+        content.addView(header,new LinearLayout.LayoutParams(-1,dp(52)));
         TextView title=text(name,20);
         title.setTypeface(null,Typeface.BOLD);
         title.setMaxLines(2);
@@ -244,40 +255,69 @@ public final class RecordedMediaActivity extends Activity {
             mc.setAnchorView(video);
             video.setMediaController(mc);
         }
-        Button share=button("파일 공유");
-        LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,dp(47));
-        sp.topMargin=dp(13);
-        content.addView(share,sp);
-        share.setOnClickListener(v->shareMedia());
-        if(audioFile){
-            Button notebook=button("⇧ NotebookLM에 업로드");
-            LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(-1,dp(47));
-            np.topMargin=dp(7);
-            content.addView(notebook,np);
-            notebook.setOnClickListener(v->
-                NotebookShare.shareAudio(this,saved,mime,name));
-            Button editor=button("✂ 파형 확대·정밀 자르기");
-            LinearLayout.LayoutParams ep=new LinearLayout.LayoutParams(-1,dp(47));
-            ep.topMargin=dp(7);
-            content.addView(editor,ep);
-            editor.setOnClickListener(v->{
-                stopAll();
-                Intent i=new Intent(this,AudioEditorActivity.class);
-                i.putExtra(AudioEditorActivity.EXTRA_URI,saved.toString());
-                i.putExtra(AudioEditorActivity.EXTRA_NAME,name);
-                i.setClipData(ClipData.newUri(getContentResolver(),name,saved));
-                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                startActivity(i);
+        LinearLayout actions=new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+        if(!audioFile){
+            Button pip=button("▣ 작은창");
+            pip.setOnClickListener(v->{
+                if(Build.VERSION.SDK_INT<26)return;
+                try{enterPictureInPictureMode(new PictureInPictureParams.Builder()
+                    .setAspectRatio(new Rational(16,9)).build());}
+                catch(Exception e){Toast.makeText(this,"작은창 설정을 확인해 주세요",
+                    Toast.LENGTH_SHORT).show();}
             });
+            actions.addView(pip,new LinearLayout.LayoutParams(0,dp(47),1));
         }
-        Button open=button("다른 앱으로 열기");
-        content.addView(open,new LinearLayout.LayoutParams(-1,dp(47)));
-        open.setOnClickListener(v->openExternal());
-        Button close=button("닫기");
-        LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,dp(47));
-        cp.topMargin=dp(13);
-        content.addView(close,cp);
-        close.setOnClickListener(v->{stopAll();finish();});
+        Button menu=button("⋯ 파일 옵션");
+        menu.setOnClickListener(v->fileOptions());
+        LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(0,dp(47),1);
+        if(!audioFile)mp.leftMargin=dp(7);
+        actions.addView(menu,mp);
+        LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(-1,-2);
+        ap.topMargin=dp(11);
+        content.addView(actions,ap);
+        TextView help=text("편집·이름 변경·공유는 파일 옵션에서 이용할 수 있어요",12);
+        help.setTextColor(AppleStyle.SECONDARY);
+        help.setPadding(dp(4),dp(14),dp(4),dp(8));
+        content.addView(help);
+    }
+    private void fileOptions(){
+        final String[] entries=audioFile?
+            new String[]{"이름 변경","파형 정밀 편집","NotebookLM으로 보내기",
+                "파일 공유","다른 앱으로 재생","보관함으로 돌아가기"}:
+            new String[]{"이름 변경","파일 공유","다른 앱으로 재생","보관함으로 돌아가기"};
+        new android.app.AlertDialog.Builder(this)
+            .setTitle(name)
+            .setItems(entries,(dialog,which)->{
+                String action=entries[which];
+                if("이름 변경".equals(action)){
+                    stopAll();
+                    Intent i=new Intent(this,RecordingNameActivity.class);
+                    i.putExtra(RecordingNameActivity.EXTRA_DIRECT_URI,saved.toString());
+                    i.putExtra(RecordingNameActivity.EXTRA_DIRECT_NAME,name);
+                    i.putExtra(RecordingNameActivity.EXTRA_DIRECT_MIME,mime);
+                    startActivity(i);
+                }else if("파형 정밀 편집".equals(action)){
+                    stopAll();
+                    Intent i=new Intent(this,AudioEditorActivity.class);
+                    i.putExtra(AudioEditorActivity.EXTRA_URI,saved.toString());
+                    i.putExtra(AudioEditorActivity.EXTRA_NAME,name);
+                    i.setClipData(ClipData.newUri(getContentResolver(),name,saved));
+                    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivity(i);
+                }else if("NotebookLM으로 보내기".equals(action))
+                    NotebookShare.shareAudio(this,saved,mime,name);
+                else if("파일 공유".equals(action))shareMedia();
+                else if("다른 앱으로 재생".equals(action))openExternal();
+                else if("보관함으로 돌아가기".equals(action))returnToLibrary();
+            }).setNegativeButton("닫기",null).show();
+    }
+    private void returnToLibrary(){
+        stopAll();
+        startActivity(new Intent(this,RecordingLibraryActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+        finish();
     }
     private void positionVideo(){
         if(pip||video==null||videoSlot==null||rootFrame==null)return;
@@ -562,23 +602,8 @@ public final class RecordedMediaActivity extends Activity {
         releaseAudioFocus();
     }
     @Override public void onBackPressed(){
-        // Back is a navigation action, not an implicit "stop playback".
-        // Keep a completed recording visible while browsing the app.
-        if(!audioFile && Build.VERSION.SDK_INT>=26 && !pip){
-            try{
-                boolean entered=enterPictureInPictureMode(
-                    new PictureInPictureParams.Builder()
-                        .setAspectRatio(new Rational(16,9)).build());
-                if(entered){
-                    Intent home=new Intent(this,MobileHomeActivity.class);
-                    home.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|
-                        Intent.FLAG_ACTIVITY_REORDER_TO_FRONT|Intent.FLAG_ACTIVITY_SINGLE_TOP);
-                    startActivity(home);
-                    return;
-                }
-            }catch(Exception ignored){}
-        }
-        super.onBackPressed();
+        // Explicit Back navigates to the library. The PiP button stays separate.
+        returnToLibrary();
     }
 
     @Override public void onResume(){
