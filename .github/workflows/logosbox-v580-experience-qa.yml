@@ -44,6 +44,9 @@ jobs:
           python3 -c 'from PIL import Image' || python3 -m pip install --user pillow
           if ! command -v ffmpeg >/dev/null;then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg;fi
           ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=320x180:rate=15 -f lavfi -i sine=frequency=500:sample_rate=44100 -t 2 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 30 -c:a aac -b:a 96k -ar 44100 -f mpegts hls/sample.ts
+          if [ '${{ matrix.suite }}' = video ];then
+            ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=320x180:rate=10 -f lavfi -i sine=frequency=500:sample_rate=44100 -t 240 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 20 -c:a aac -b:a 64k -hls_time 2 -hls_playlist_type vod -hls_segment_filename 'hls/vod%04d.ts' hls/vod.m3u8
+          fi
           ffmpeg -hide_banner -loglevel error -y -f lavfi -i sine=frequency=500:sample_rate=44100 -t 18 -c:a libmp3lame -b:a 128k -metadata title=Original -metadata artist=OriginalArtist -metadata album=OriginalAlbum -metadata date=2020 -metadata genre=Speech -metadata track=1 -id3v2_version 3 qa17-source.mp3
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/powershell /opt/hostedtoolcache/CodeQL "$ANDROID_HOME/ndk" || true
           sudo chmod 666 /dev/kvm || true

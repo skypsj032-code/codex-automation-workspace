@@ -2,10 +2,12 @@
 set -euo pipefail
 PKG=yonsei_church.yonsei.tv.mod
 URL=http://127.0.0.1:8765/live.m3u8
+VIDEO_URL=http://127.0.0.1:8766/vod.m3u8
 APK=qa-apk/church_tv_mod_pip_background_recording.apk
 mkdir -p qa18
-trap 'kill "$SERVER_PID" 2>/dev/null || true; adb logcat -d -v threadtime > qa18/logcat.txt 2>/dev/null || true; adb exec-out screencap -p > qa18/final.png 2>/dev/null || true' EXIT
+trap 'kill "$SERVER_PID" "$VOD_PID" 2>/dev/null || true; adb logcat -d -v threadtime > qa18/logcat.txt 2>/dev/null || true; adb exec-out screencap -p > qa18/final.png 2>/dev/null || true' EXIT
 SERVER_PID=''
+VOD_PID=''
 adb root || true
 adb wait-for-device
 adb shell settings put secure immersive_mode_confirmations confirmed || true
@@ -54,8 +56,11 @@ fi
 adb shell am force-stop "$PKG"
 python3 church-tv-mod/qa6_continuous_stream.py --sample hls/sample.ts --port 8765 > qa18/server.log 2>&1 &
 SERVER_PID=$!
+python3 -m http.server 8766 --directory hls > qa18/vod-server.log 2>&1 &
+VOD_PID=$!
 for n in $(seq 1 30);do curl -fsS --max-time 2 "$URL" >/dev/null 2>&1 && break;sleep 1;done
 adb reverse tcp:8765 tcp:8765
+adb reverse tcp:8766 tcp:8766
 capture(){
  adb shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
  adb shell wm dismiss-keyguard >/dev/null 2>&1 || true
@@ -102,7 +107,7 @@ wait_text(){
 start_player(){
  adb shell am start -n "$PKG/com.church.recordmod.MobileHomeActivity" --es open_tab home >/dev/null
  sleep 5
- adb shell am start -n "$PKG/com.church.recordmod.MobilePlayerActivity" --es bannerUrl "$URL" >/dev/null
+ adb shell am start -n "$PKG/com.church.recordmod.MobilePlayerActivity" --es bannerUrl "$VIDEO_URL" >/dev/null
  wait_text '영상 계속 재생 중'
  # UI readiness does not mean the codec has rendered the first video frame.
  sleep 8
