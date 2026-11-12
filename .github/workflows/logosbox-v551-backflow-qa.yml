@@ -1,0 +1,71 @@
+name: Logosbox v5.5.1 In-App Back Navigation QA
+on:
+  push:
+    paths: [".github/workflows/logosbox-v551-backflow-qa.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  system-back-android13:
+    runs-on: ubuntu-latest
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download matching signed APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          EXPECTED_SHA="7b81d8e523fa6e10c0ebb90c0a66de052a96e5a9"
+          mkdir -p qa11-apk
+          RUN_ID=""
+          for retry in $(seq 1 50);do
+            RUN_ID=$(gh run list --repo "$GITHUB_REPOSITORY" \
+              --workflow build-church-tv-mod.yml --branch "$GITHUB_REF_NAME" \
+              --status success --limit 50 --json databaseId,headSha \
+              --jq '.[] | select(.headSha=="'"$EXPECTED_SHA"'") | .databaseId' | head -1)
+            if [ -n "$RUN_ID" ];then break;fi
+            sleep 8
+          done
+          test -n "$RUN_ID"
+          echo "TESTING_SIGNED_APK_RUN=$RUN_ID"
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" \
+            --name Church-TV-PIP-Background-Recording-APK --dir qa11-apk
+          test -s qa11-apk/church_tv_mod_pip_background_recording.apk
+          bash -n church-tv-mod/qa11_inapp_back_navigation.sh
+      - name: Free GitHub runner disk
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/powershell \
+            /opt/hostedtoolcache/CodeQL "$ANDROID_HOME/ndk" || true
+          df -h /
+      - name: Enable KVM
+        run: sudo chmod 666 /dev/kvm || true
+      - name: Android 13 system Back and task-switch navigation
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 2
+          ram-size: 2048M
+          heap-size: 512M
+          emulator-boot-timeout: 800
+          disable-animations: true
+          script: |
+            set -e
+            bash church-tv-mod/qa11_inapp_back_navigation.sh
+      - name: Upload QA screenshots and focus reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Logosbox-v5.5.1-Back-Navigation-QA
+          path: |
+            qa11-*.txt
+            qa11-*.xml
+            qa11-*.png
+          if-no-files-found: ignore
+          retention-days: 7
