@@ -68,11 +68,15 @@ public final class RecordingNameActivity extends Activity {
         final String extension=RecordingNames.extension(filename);
         final String base=filename.substring(0,Math.max(0,filename.length()-extension.length()));
 
+        android.widget.ScrollView scrolling=new android.widget.ScrollView(this);
+        scrolling.setFillViewport(true);
+        scrolling.setBackgroundColor(AppleStyle.CANVAS);
         LinearLayout screen=new LinearLayout(this);
         screen.setOrientation(LinearLayout.VERTICAL);
         screen.setBackgroundColor(AppleStyle.CANVAS);
         screen.setPadding(dp(19),dp(19),dp(19),dp(27));
-        setContentView(screen);
+        scrolling.addView(screen,new android.widget.ScrollView.LayoutParams(-1,-2));
+        setContentView(scrolling);
         LinearLayout toolbar=new LinearLayout(this);
         toolbar.setGravity(Gravity.CENTER_VERTICAL);
         Button back=AppleStyle.button(this,"‹ 뒤로",false);
