@@ -6,6 +6,7 @@ import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
 import android.view.Gravity;
 import android.view.View;
@@ -17,12 +18,12 @@ import android.widget.TextView;
  * Native Android widgets, notification controls, and accessibility remain.
  */
 public final class AppleStyle {
-    public static final int CANVAS=Color.rgb(245,245,247); // grouped background
+    public static final int CANVAS=Color.rgb(247,248,250); // grouped background
     public static final int SURFACE=Color.WHITE;
     public static final int INK=Color.rgb(29,29,31);
-    public static final int SECONDARY=Color.rgb(110,110,115);
-    public static final int TERTIARY=Color.rgb(142,142,147);
-    public static final int SEPARATOR=Color.rgb(229,229,234);
+    public static final int SECONDARY=Color.rgb(99,105,115);
+    public static final int TERTIARY=Color.rgb(140,148,159);
+    public static final int SEPARATOR=Color.rgb(226,230,236);
     public static final int ACCENT=Color.rgb(202,28,50); // church emblem red
     public static final int SOFT_RED=Color.rgb(255,238,241);
     public static final int GREEN=Color.rgb(36,149,97);
@@ -61,6 +62,13 @@ public final class AppleStyle {
         else text.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));
         return text;
     }
+    private static android.graphics.drawable.Drawable buttonBackground(Context c,boolean primary){
+        GradientDrawable shape=rounded(c,primary?ACCENT:SURFACE,12);
+        if(!primary)shape.setStroke(dp(c,1),SEPARATOR);
+        return new RippleDrawable(ColorStateList.valueOf(
+            primary?Color.argb(46,255,255,255):Color.argb(18,20,30,46)),
+            shape,null);
+    }
     public static Button button(Context c,String label,boolean primary){
         Button button=new Button(c);
         button.setText(label);
@@ -68,17 +76,18 @@ public final class AppleStyle {
         button.setTextSize(14);
         button.setTextColor(primary?Color.WHITE:INK);
         button.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
-        button.setMinHeight(dp(c,44));
-        button.setMinimumHeight(dp(c,44));
-        button.setPadding(dp(c,13),0,dp(c,13),0);
-        button.setBackground(rounded(c,primary?ACCENT:SURFACE,14));
-        button.setElevation(primary?dp(c,1):0);
+        button.setMinHeight(dp(c,46));
+        button.setMinimumHeight(dp(c,46));
+        button.setPadding(dp(c,11),0,dp(c,11),0);
+        button.setBackground(buttonBackground(c,primary));
+        button.setElevation(0);
         return button;
     }
     public static void accent(Button b,boolean primary){
         Context c=b.getContext();
         b.setTextColor(primary?Color.WHITE:INK);
-        b.setBackground(rounded(c,primary?ACCENT:SURFACE,14));
+        b.setBackground(buttonBackground(c,primary));
+        b.setElevation(0);
     }
     public static ColorStateList switchThumb(){
         return new ColorStateList(
