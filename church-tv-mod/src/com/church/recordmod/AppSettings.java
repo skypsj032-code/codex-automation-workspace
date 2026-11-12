@@ -214,6 +214,6 @@ public final class AppSettings {
         return (int)(n*c.getResources().getDisplayMetrics().density+0.5f);
     }
     public static void open(Activity a){
-        a.startActivity(new Intent(a,SettingsActivity.class));
+        LogosMotion.start(a,new Intent(a,SettingsActivity.class));
     }
 }
