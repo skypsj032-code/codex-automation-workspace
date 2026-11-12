@@ -171,7 +171,7 @@ public final class RecordingNameActivity extends Activity {
         i.putExtra(RecordedMediaActivity.EXTRA_FILENAME,name);
         i.setData(Uri.parse(uri));
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        startActivity(i);
+        LogosMotion.start(this,i);
         finish();
     }
 }
