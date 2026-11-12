@@ -881,13 +881,18 @@ public final class MobileHomeActivity extends Activity {
         card.setOnClickListener(v->openVideo(item,key));
     }
     private void loadCategory(String title,String key,boolean fromHome){
-        browseBack=fromHome?"home":"more";
+        // choose("worship"/"praise"/etc.) has already created the new page.
+        // A second transition here would slide in an empty intermediate screen.
+        boolean pageAlreadyPrepared=isBrowseMode(current)&&
+            !"category".equals(current);
+        if(!pageAlreadyPrepared)browseBack=fromHome?"home":"more";
+        else if(fromHome)browseBack="home";
         lastHomeBackAt=0L;
         generation++;
         current="category";
         currentKey=key;
         currentPage=1;
-        transitionContent(true);
+        if(!pageAlreadyPrepared)transitionContent(true);
         rebuildTabs();
         fetchCategory(title,key,1,false);
     }
