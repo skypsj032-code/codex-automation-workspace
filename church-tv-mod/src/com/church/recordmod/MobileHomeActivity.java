@@ -189,14 +189,13 @@ public final class MobileHomeActivity extends Activity {
         big.setPadding(0,dp(2),0,0);
         branding.addView(big);
         head.addView(branding,new LinearLayout.LayoutParams(0,-2,1));
-        Button schedule=button("⌚ 예약");
-        schedule.setOnClickListener(v->startActivity(new Intent(this,RecordingScheduleActivity.class)));
-        head.addView(schedule,new LinearLayout.LayoutParams(dp(76),dp(42)));
+        // Reservation belongs in tools, not in a second oversized header action.
+        // Keep a single, predictable settings shortcut here.
         Button settings=button("⚙");
         settings.setContentDescription("설정 열기");
         settings.setOnClickListener(v->startActivity(new Intent(this,SettingsActivity.class)));
         LinearLayout.LayoutParams settingsP=new LinearLayout.LayoutParams(dp(45),dp(42));
-        settingsP.leftMargin=dp(7);
+        settingsP.leftMargin=dp(8);
         head.addView(settings,settingsP);
         all.addView(head,new LinearLayout.LayoutParams(-1,dp(77)));
         HorizontalScrollView hscroll=new HorizontalScrollView(this);
@@ -388,11 +387,15 @@ public final class MobileHomeActivity extends Activity {
                     signal.setText("● 방송 중");signal.setTextColor(ACCENT);
                     description.setText("지금 예배 방송을 시청하거나 녹화할 수 있어요");
                     watch.setText("▶ 지금 라이브 시청");
+                    AppleStyle.accent(watch,true);
                 }else{
-                    signal.setText("방송 대기");signal.setTextColor(MUTED);
-                    description.setText(live==null?"방송 상태를 확인하지 못했어요. 라이브 화면에서 다시 확인하세요":
+                    signal.setText(live==null?"상태 미확인":"방송 대기");
+                    signal.setTextColor(MUTED);
+                    description.setText(live==null?
+                        "방송 상태를 확인하지 못했어요. 라이브 화면에서 다시 확인할 수 있어요.":
                         "현재 진행 중인 방송이 없습니다. 방송이 시작되면 시청할 수 있어요.");
-                    watch.setText("라이브 일정·상태 확인");
+                    watch.setText("라이브 상태 확인");
+                    AppleStyle.accent(watch,false);
                 }
             });
         });
