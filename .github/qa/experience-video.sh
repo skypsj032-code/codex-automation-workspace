@@ -197,7 +197,10 @@ sleep 18
 adb shell am startservice -n "$PKG/com.church.recordmod.RecordingService" -a com.church.recordmod.REC_STOP || true
 for n in $(seq 1 50);do
  adb shell 'content query --uri content://media/external/video/media --projection _id:_display_name:is_pending' > qa18/saved-media.txt 2>/dev/null || true
- if grep -q 'is_pending=0' qa18/saved-media.txt && ! adb shell dumpsys activity services | grep -q 'RecordingService';then break;fi
+ adb shell dumpsys activity services > qa18/recording-services.txt 2>/dev/null || true
+ # The splash screen recording is also a completed video. Wait for the
+ # app's own completed recording, not merely any is_pending=0 row.
+ if grep -q '_영상_.*is_pending=0' qa18/saved-media.txt && ! grep -q 'RecordingService' qa18/recording-services.txt;then break;fi
  sleep 2
 done
 SAVED_URI=$(python3 - <<'PY2'
@@ -226,3 +229,4 @@ assert m and int(m[-1])>0, 'saved-video handoff did not preserve a nonzero posit
 print('QA18_SAVED_VIDEO_MINI_POSITION_PASS',m[-1])
 PY2
 [ "$SPLASH_VERIFIED" -eq 1 ] || { echo QA18_SPLASH_UNVERIFIED;exit 75; }
+

@@ -69,12 +69,17 @@ public final class AppleStyle {
             primary?Color.argb(46,255,255,255):Color.argb(18,20,30,46)),
             shape,null);
     }
+    private static ColorStateList buttonText(boolean primary){
+        return new ColorStateList(
+            new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},
+            new int[]{primary?Color.argb(130,255,255,255):TERTIARY,primary?Color.WHITE:INK});
+    }
     public static Button button(Context c,String label,boolean primary){
         Button button=new Button(c);
         button.setText(label);
         button.setAllCaps(false);
         button.setTextSize(14);
-        button.setTextColor(primary?Color.WHITE:INK);
+        button.setTextColor(buttonText(primary));
         button.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
         button.setMinHeight(dp(c,46));
         button.setMinimumHeight(dp(c,46));
@@ -85,7 +90,7 @@ public final class AppleStyle {
     }
     public static void accent(Button b,boolean primary){
         Context c=b.getContext();
-        b.setTextColor(primary?Color.WHITE:INK);
+        b.setTextColor(buttonText(primary));
         b.setBackground(buttonBackground(c,primary));
         b.setElevation(0);
     }
@@ -100,3 +105,4 @@ public final class AppleStyle {
             new int[]{ACCENT,Color.rgb(198,198,203)});
     }
 }
+

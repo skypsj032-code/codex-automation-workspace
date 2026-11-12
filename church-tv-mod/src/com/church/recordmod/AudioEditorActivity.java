@@ -176,6 +176,9 @@ public final class AudioEditorActivity extends Activity {
         preciseCut.setTextColor(AppleStyle.INK);
         preciseCut.setTextSize(14);
         preciseCut.setChecked(false);
+        preciseCut.setButtonTintList(new android.content.res.ColorStateList(
+            new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},
+            new int[]{AppleStyle.ACCENT,AppleStyle.SECONDARY}));
         root.addView(preciseCut,space(9,0));
         TextView instructions=label(
             "두 손가락으로 파형을 확대하고 빨간 선을 움직여 구간을 선택하세요. "+
@@ -519,7 +522,7 @@ public final class AudioEditorActivity extends Activity {
         EditText year=tagField(form,"연도",original.year);
         EditText genre=tagField(form,"장르",original.genre);
         EditText track=tagField(form,"트랙 번호",original.track);
-        new AlertDialog.Builder(this).setTitle("MP3 정보와 저장")
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("MP3 정보와 저장")
             .setMessage("제목과 아티스트 등을 편집본에 기록해요. 원본은 그대로 유지됩니다.")
             .setView(scroll).setNegativeButton("취소",null)
             .setNeutralButton("기존 정보로 저장",(d,w)->saveTrimWithTags(original))
@@ -528,7 +531,13 @@ public final class AudioEditorActivity extends Activity {
                     album.getText().toString(),year.getText().toString(),genre.getText().toString(),
                     track.getText().toString(),original.artwork);
                 sourceTags=updated;saveTrimWithTags(updated);
-            }).show();
+            }).create();
+        dialog.setOnShowListener(ignored->{
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(AppleStyle.ACCENT);
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(AppleStyle.SECONDARY);
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setTextColor(AppleStyle.SECONDARY);
+        });
+        dialog.show();
     }
     private void saveTrimWithTags(Mp3Tags tags){
         stopPreview();
@@ -608,3 +617,4 @@ public final class AudioEditorActivity extends Activity {
         super.onDestroy();
     }
 }
+
