@@ -53,7 +53,17 @@ focus home_one_back MobileHomeActivity
 echo QA11_HOME_SINGLE_BACK_STAYS_IN_APP_PASS
 
 tap_tab home_one_back 라이브
-focus live_tab MobileHomeActivity
+# When the official live stream is already running and auto-enter is enabled,
+# selecting the Live tab legitimately opens the *internal* player immediately.
+# Both paths must return to the main Home screen after one Back.
+sleep 2
+adb shell dumpsys activity activities > qa11-live-transition.txt
+if grep -E 'topResumedActivity=.*MobilePlayerActivity' qa11-live-transition.txt >/dev/null;then
+  focus live_tab MobilePlayerActivity
+  echo QA11_LIVE_AUTO_PLAYER_IN_APP_PASS
+else
+  focus live_tab MobileHomeActivity
+fi
 adb shell input keyevent 4
 focus live_back MobileHomeActivity
 grep -q '지금 방송' qa11-live_back.xml || { echo QA11_BACK_FROM_LIVE_NOT_HOME;exit 43; }
