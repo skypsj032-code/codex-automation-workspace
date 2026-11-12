@@ -82,14 +82,17 @@ public final class RecordingScheduleActivity extends Activity {
         scroll.setBackgroundColor(AppleStyle.CANVAS);
         root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(15),dp(15),dp(15),dp(25));
+        root.setPadding(dp(17),dp(15),dp(17),dp(27));
         scroll.addView(root);
         setContentView(scroll);
-        TextView title=label("자동 예약 녹화",26,AppleStyle.INK);
+        Button backTop=button("‹ 뒤로");
+        backTop.setOnClickListener(v->finish());
+        root.addView(backTop,block(0,15));
+        TextView title=label("녹화 예약",25,AppleStyle.INK);
         title.setTypeface(null,1);
         root.addView(title,block(2,8));
         root.addView(label(
-            "지정한 날짜·시간이 되면 앱을 직접 열지 않아도 라이브 방송을 확인하고 녹화를 시작합니다. 방송이 열리지 않으면 지정된 종료 시간까지만 기다립니다.",
+            "시작 날짜와 시간, 녹화 종류, 길이를 정하면 방송이 열릴 때 자동 녹화를 시도합니다.",
             13,AppleStyle.SECONDARY),block(1,12));
 
         boolean exact=ScheduledRecordingManager.exactAvailable(this);
@@ -120,12 +123,12 @@ public final class RecordingScheduleActivity extends Activity {
         summary=label("시작  "+stamp(chosen.getTimeInMillis()),15,AppleStyle.ACCENT);
         root.addView(summary,block(1,3));
 
-        Button date=button("📅 날짜와 시간 선택");
+        Button date=button("날짜와 시작 시간 선택");
         date.setOnClickListener(v->chooseDateTime());
         root.addView(date,block(1,7));
-        modeView=buttonTitle("● 녹화 종류",()->chooseMode());
-        durationView=buttonTitle("⏱ 녹화 길이",()->chooseDuration());
-        repeatView=buttonTitle("🔁 반복 예약",()->chooseRepeat());
+        modeView=buttonTitle("녹화 종류",()->chooseMode());
+        durationView=buttonTitle("녹화 길이",()->chooseDuration());
+        repeatView=buttonTitle("반복 예약",()->chooseRepeat());
         updateLabels();
 
         Switch waiting=new Switch(this);
@@ -142,7 +145,7 @@ public final class RecordingScheduleActivity extends Activity {
             12,AppleStyle.SECONDARY);
         root.addView(note,block(0,12));
 
-        Button add=button("✓ 이 일정으로 녹화 예약");
+        Button add=button("이 일정으로 녹화 예약");
         AppleStyle.accent(add,true);
         add.setOnClickListener(v->{
             try{
@@ -158,7 +161,7 @@ public final class RecordingScheduleActivity extends Activity {
             }
         });
         root.addView(add,block(1,17));
-        Button quick=button("🧪 1분 뒤 5분 테스트 예약");
+        Button quick=button("1분 뒤 테스트 예약 · 고급");
         quick.setOnClickListener(v->{
             try{
                 ScheduledRecordingManager.Job job=ScheduledRecordingManager.add(this,
@@ -168,7 +171,8 @@ public final class RecordingScheduleActivity extends Activity {
                 render();
             }catch(Exception e){Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();}
         });
-        root.addView(quick,block(0,16));
+        // Keep diagnostic test reservation available below the actual booking list.
+
 
         TextView listTitle=label("등록된 예약",19,AppleStyle.INK);
         listTitle.setTypeface(null,1);
@@ -203,10 +207,11 @@ public final class RecordingScheduleActivity extends Activity {
             item.addView(delete,new LinearLayout.LayoutParams(dp(67),dp(43)));
             root.addView(item,block(0,8));
         }
-        Button widget=button("▣ 홈 화면 위젯 추가");
+        root.addView(quick,block(9,15));
+        Button widget=button("홈 화면 위젯 추가");
         widget.setOnClickListener(v->requestWidget());
         root.addView(widget,block(14,7));
-        Button battery=button("⚡ 배터리 제한 설정 확인");
+        Button battery=button("배터리 제한 설정 확인");
         battery.setOnClickListener(v->{
             try{
                 Intent appDetails=new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
@@ -218,7 +223,7 @@ public final class RecordingScheduleActivity extends Activity {
             }
         });
         root.addView(battery,block(2,7));
-        Button back=button("← 설정으로 돌아가기");
+        Button back=button("뒤로 가기");
         back.setOnClickListener(v->finish());
         root.addView(back,block(2,5));
         root.addView(label("※ Wi-Fi 전용 녹화가 켜져 있으면 모바일 데이터에서 자동 녹화가 시작되지 않습니다. 인터넷·배터리 상태와 방송 서버에 따라 지연될 수 있습니다.",
