@@ -19,13 +19,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0
       - name: Prepare verified APK and test fixtures
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          BUILD_SHA=$(git rev-parse HEAD^)
+          BUILD_SHA=$(git log -1 --format=%H HEAD -- church-tv-mod)
           git diff --quiet "$BUILD_SHA" HEAD -- church-tv-mod
           RUN_ID=''
           for n in $(seq 1 75);do
@@ -41,6 +41,7 @@ jobs:
           javac -encoding UTF-8 -d /tmp/logos-unit church-tv-mod/src/com/church/recordmod/{SelectionHistory,Mp3Tags,PlaybackSource,AdtsFrames}.java church-tv-mod/tests/{SelectionHistoryTest,Mp3TagsTest,PlaybackSourceTest,AdtsFramesTest}.java
           for test in SelectionHistoryTest Mp3TagsTest PlaybackSourceTest AdtsFramesTest;do java -cp /tmp/logos-unit "com.church.recordmod.$test";done
           python3 -c 'from PIL import Image' || python3 -m pip install --user pillow
+          if ! command -v ffmpeg >/dev/null;then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg;fi
           ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=320x180:rate=15 -f lavfi -i sine=frequency=500:sample_rate=44100 -t 2 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 30 -c:a aac -b:a 96k -ar 44100 -f mpegts hls/sample.ts
           ffmpeg -hide_banner -loglevel error -y -f lavfi -i sine=frequency=500:sample_rate=44100 -t 18 -c:a libmp3lame -b:a 128k -metadata title=Original -metadata artist=OriginalArtist -metadata album=OriginalAlbum -metadata date=2020 -metadata genre=Speech -metadata track=1 -id3v2_version 3 qa17-source.mp3
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/powershell /opt/hostedtoolcache/CodeQL "$ANDROID_HOME/ndk" || true
