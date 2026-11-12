@@ -38,6 +38,7 @@ public final class AudioEditorActivity extends Activity {
     private Uri source;
     private String sourceName="음악 파일";
     private AudioClipEngine.Saved lastSaved;
+    private long savedStartMs=-1,savedEndMs=-1;
     private AudioWaveformView waveform;
     private TextView status,filename,selection,selectedRange;
     private Button startButton,endButton,previewButton,shareButton,exportButton;
@@ -208,11 +209,20 @@ public final class AudioEditorActivity extends Activity {
     }
     private void updateSelection(){
         if(startButton==null||waveform==null)return;
+        if(lastSaved!=null&&(waveform.startMs()!=savedStartMs||waveform.endMs()!=savedEndMs)){
+            lastSaved=null;
+            if(status!=null&&!busy)status.setText("선택 구간이 바뀌었어요. 전송하려면 다시 저장해 주세요.");
+        }
         startButton.setText("시작 "+time(waveform.startMs()));
         endButton.setText("끝 "+time(waveform.endMs()));
         selection.setText("선택한 길이: "+time(waveform.endMs()-waveform.startMs()));
         if(selectedRange!=null)selectedRange.setText("선택 구간 · "+time(waveform.startMs())+
             " ~ "+time(waveform.endMs()));
+        if(shareButton!=null){
+            boolean changed=waveform.startMs()>0||waveform.endMs()<durationMs;
+            shareButton.setText(lastSaved!=null?"⇧ 편집본 NotebookLM으로 보내기":
+                changed?"선택 구간 저장 후 NotebookLM으로 보내기":"원본 파일 NotebookLM으로 보내기");
+        }
     }
     private void editTime(boolean start){
         EditText input=new EditText(this);
@@ -264,6 +274,10 @@ public final class AudioEditorActivity extends Activity {
         stopPreview();
         if(analysis!=null)analysis.cancel(true);
         source=uri;sourceName=name==null?fileName(uri):name;lastSaved=null;
+        savedStartMs=-1;savedEndMs=-1;
+        durationMs=1;
+        waveform.setWaveform(new float[0],durationMs);
+        shareButton.setText("원본 파일 NotebookLM으로 보내기");
         filename.setText("원본 · "+sourceName);
         status.setText("음악파일을 분석하고 있습니다...");
         busy=true;exportButton.setEnabled(false);shareButton.setEnabled(false);
@@ -359,10 +373,15 @@ public final class AudioEditorActivity extends Activity {
                     });});
                 handler.post(()->{
                     if(!uri.equals(source)||isFinishing())return;
-                    lastSaved=saved;busy=false;exportButton.setEnabled(true);
+                    boolean sameSelection=waveform.startMs()==begin&&waveform.endMs()==end;
+                    lastSaved=sameSelection?saved:null;
+                    savedStartMs=begin;savedEndMs=end;
+                    busy=false;exportButton.setEnabled(true);
                     shareButton.setEnabled(true);
-                    shareButton.setText("⇧ 편집본 NotebookLM으로 보내기");
-                    status.setText("저장 완료 · 내 파일 → 음악 → 로고스박스 편집 → "+saved.name);
+                    updateSelection();
+                    status.setText(sameSelection?
+                        "저장 완료 · 보관함 또는 내 파일 → 음악 → 로고스박스 편집 → "+saved.name:
+                        "이전 구간은 저장됐어요. 현재 선택한 구간은 다시 저장해 주세요.");
                     toast("자르기 완료! 원본은 그대로 유지했어요");
                 });
             }catch(Exception error){
@@ -377,10 +396,28 @@ public final class AudioEditorActivity extends Activity {
     private void share(){
         if(source==null)return;
         if(busy){toast("작업이 끝난 뒤 전송해 주세요");return;}
-        Uri uri=lastSaved==null?source:lastSaved.uri;
-        String mime=lastSaved==null?getContentResolver().getType(uri):lastSaved.mime;
-        NotebookShare.shareAudio(this,uri,mime,
-            lastSaved==null?sourceName:lastSaved.name);
+        if(lastSaved==null){
+            if(waveform.startMs()>0||waveform.endMs()<durationMs){
+                new AlertDialog.Builder(this).setTitle("선택 구간을 먼저 저장해 주세요")
+                    .setMessage("현재 선택한 구간을 저장한 뒤 NotebookLM으로 보낼 수 있어요.")
+                    .setNegativeButton("취소",null)
+                    .setPositiveButton("선택 구간 저장",(d,w)->saveTrim()).show();
+                return;
+            }
+            final Uri original=source;
+            final String originalName=sourceName;
+            new AlertDialog.Builder(this).setTitle("원본 전체를 보낼까요?")
+                .setMessage(originalName+"\n\nNotebookLM 앱에서 노트북 선택과 업로드를 진행합니다.")
+                .setNegativeButton("취소",null)
+                .setPositiveButton("원본 보내기",(d,w)->{
+                    try{
+                        String mime=getContentResolver().getType(original);
+                        NotebookShare.shareAudio(this,original,mime,originalName);
+                    }catch(Exception error){toast("원본 파일을 열 수 없습니다");}
+                }).show();
+            return;
+        }
+        NotebookShare.shareAudio(this,lastSaved.uri,lastSaved.mime,lastSaved.name);
     }
     @Override public void onBackPressed(){
         stopPreview();

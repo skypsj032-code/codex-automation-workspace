@@ -58,18 +58,29 @@ jobs:
           python3 -m venv work/iconenv
           work/iconenv/bin/python -m pip install --quiet pillow
       - name: Restore previous signing key for in-place app update
+        id: signing-key
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          LOGOSBOX_KEYSTORE_BASE64: ${{ secrets.LOGOSBOX_KEYSTORE_BASE64 }}
         run: |
           set -euo pipefail
-          gh run download 42772480413 --repo "${GITHUB_REPOSITORY}" --name Church-TV-Mod-Dev-Signing-Key --dir work
+          if [[ -n "$LOGOSBOX_KEYSTORE_BASE64" ]]; then
+            umask 077
+            printf '%s' "$LOGOSBOX_KEYSTORE_BASE64" | base64 --decode > work/church-mod-signing.jks
+            echo 'source=secret' >> "$GITHUB_OUTPUT"
+          else
+            gh run download 42772480413 --repo "${GITHUB_REPOSITORY}" --name Church-TV-Mod-Dev-Signing-Key --dir work
+            echo 'source=temporary-artifact' >> "$GITHUB_OUTPUT"
+          fi
           test -s work/church-mod-signing.jks
           echo "Previous signing key restored: app can update without uninstall"
       - name: Patch, build, align and sign APK
         shell: bash
         run: |
           bash church-tv-mod/build_linux.sh
+          SIGNER=$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs work/church_tv_mod_pip_background_recording.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          test "$SIGNER" = '66280b273e979dda66da5fa96d3d1db9f04fdf075cde35e85ff034a7e1cac1aa'
       - name: Upload modified APK
         uses: actions/upload-artifact@v4
         with:
@@ -78,6 +89,7 @@ jobs:
           retention-days: 30
           if-no-files-found: error
       - name: Keep private signing key for experimental updates
+        if: steps.signing-key.outputs.source == 'temporary-artifact'
         uses: actions/upload-artifact@v4
         with:
           name: Church-TV-Mod-Dev-Signing-Key

@@ -75,6 +75,19 @@ public final class MobilePlayerActivity extends Activity {
     private boolean pipExitPending=false;
     private int pausedPosition=0;
     private boolean resumeFromAudio=false;
+    private final Runnable recorderUi=new Runnable(){
+        @Override public void run(){
+            if(recordAction!=null){
+                if(RecordingService.activeNow){
+                    String progress=RecordingService.publicStatus();
+                    boolean connecting=progress==null||progress.contains("연결 중")||
+                        progress.contains("확인 중")||progress.contains("재연결 중");
+                    recordAction.setText(connecting?"■ 녹화 연결 중":"■ 녹화 중 · 중지/저장");
+                }else recordAction.setText(live?"● 라이브 녹화":"● 영상 저장");
+            }
+            handler.postDelayed(this,1000);
+        }
+    };
 
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
@@ -342,8 +355,8 @@ public final class MobilePlayerActivity extends Activity {
         try{
             if(Build.VERSION.SDK_INT>=26)startForegroundService(intent);
             else startService(intent);
-            toast(voice?"M4A 녹음을 시작합니다":"영상 녹화를 시작합니다");
-            if(recordAction!=null)recordAction.setText("■ 녹화 중 · 중지/저장");
+            toast("녹화 연결을 요청했어요. 시작 상태는 알림에서 확인해 주세요");
+            if(recordAction!=null)recordAction.setText("■ 녹화 연결 중");
         }catch(Exception e){toast("녹화 오류: "+e.getMessage());}
     }
     private void toggleRecord(boolean voice){
@@ -447,8 +460,9 @@ public final class MobilePlayerActivity extends Activity {
     private void showRecordMenu(){
         if(RecordingService.activeNow){
             new android.app.AlertDialog.Builder(this)
-                .setTitle(RecordingService.recordingAudioNow?"음성 녹음 진행 중":"영상 녹화 진행 중")
-                .setMessage("녹화를 종료하면 파일을 변환·저장합니다. 저장 완료 알림으로 파일을 열 수 있어요.")
+                .setTitle(RecordingService.recordingAudioNow?"음성 녹음 상태":"영상 녹화 상태")
+                .setMessage(RecordingService.publicStatus()+
+                    "\n\n녹화를 종료하면 파일을 변환·저장합니다. 저장 완료 알림으로 파일을 열 수 있어요.")
                 .setNegativeButton("계속 녹화",null)
                 .setPositiveButton("■ 중지하고 저장",(d,w)->
                     toggleRecord(RecordingService.recordingAudioNow))
@@ -510,8 +524,7 @@ public final class MobilePlayerActivity extends Activity {
         if(Build.VERSION.SDK_INT>=31)
             try{setPictureInPictureParams(pipParams(false));}
             catch(Exception ignored){}
-        LogosNavigation.go(this,"home");
-        finish();
+        LogosNavigation.backOrHome(this);
     }
     private void toast(String msg){Toast.makeText(this,msg,Toast.LENGTH_SHORT).show();}
     /** Move the same, still-playing activity to PiP before opening a screen. */
@@ -627,8 +640,8 @@ public final class MobilePlayerActivity extends Activity {
         pipTransition=false;
         AppSettings.applyOrientation(this);
         syncOptionalControls();
-        if(recordAction!=null)recordAction.setText(RecordingService.activeNow?
-            "■ 녹화 중 · 중지/저장":live?"● 라이브 녹화":"● 영상 저장");
+        handler.removeCallbacks(recorderUi);
+        handler.post(recorderUi);
         if(audioOnly)applyListeningMode();
         else refreshPipParams();
         // No audio-only player switch on resume: the foreground stream
@@ -637,6 +650,7 @@ public final class MobilePlayerActivity extends Activity {
         if(session!=null)userPaused=session.isPausedByUser();
     }
     @Override public void onPause(){
+        handler.removeCallbacks(recorderUi);
         appPaused=true;
         // Never pause() in a lifecycle method: a single foreground MediaPlayer
         // continues through launcher, other apps, settings and screen lock.

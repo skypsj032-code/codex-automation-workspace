@@ -22,6 +22,7 @@ public final class StreamFinalizer {
         MediaExtractor extractor = new MediaExtractor();
         MediaMuxer muxer = null;
         boolean started = false;
+        boolean sourceHasAudio=false;
         IOException stopError=null;
         try {
             extractor.setDataSource(source.getAbsolutePath());
@@ -39,6 +40,7 @@ public final class StreamFinalizer {
                 if (mime == null) continue;
                 boolean audio = mime.startsWith("audio/");
                 boolean video = mime.startsWith("video/");
+                if(audio)sourceHasAudio=true;
                 if (audio && "audio/mp4a-latm".equals(mime)) {
                     mapped[i] = muxer.addTrack(format);
                     extractor.selectTrack(i);
@@ -53,6 +55,8 @@ public final class StreamFinalizer {
             }
             if (audioOnly && audioCount == 0) throw new IOException("AAC 음성 트랙이 없습니다");
             if (!audioOnly && videoCount == 0) throw new IOException("MP4 호환 영상 트랙이 없습니다");
+            if (!audioOnly && sourceHasAudio && audioCount == 0)
+                throw new IOException("원본 음성 형식을 MP4로 저장할 수 없어 원본을 보관합니다");
             muxer.start();
             started = true;
             ByteBuffer buffer = ByteBuffer.allocateDirect(4 * 1024 * 1024);
@@ -137,7 +141,7 @@ public final class StreamFinalizer {
         if(stopError!=null)throw stopError;
         if (!destination.isFile() || destination.length() < 512)
             throw new IOException("MP4/M4A 출력 파일이 비어 있습니다");
-        verifyPlayable(destination,audioOnly);
+        verifyPlayable(destination,audioOnly,!audioOnly&&sourceHasAudio);
     }
 
     /**
@@ -207,6 +211,23 @@ public final class StreamFinalizer {
      * This catches M4A files with an MP4 header but no playable audio track.
      */
     public static void verifyPlayable(File file,boolean audioOnly) throws IOException {
+        verifyPlayable(file,audioOnly,false);
+    }
+    public static boolean hasTrack(File file,String prefix)throws IOException{
+        MediaExtractor extractor=new MediaExtractor();
+        try{
+            extractor.setDataSource(file.getAbsolutePath());
+            for(int i=0;i<extractor.getTrackCount();i++){
+                String mime=extractor.getTrackFormat(i).getString(MediaFormat.KEY_MIME);
+                if(mime!=null&&mime.startsWith(prefix))return true;
+            }
+            return false;
+        }catch(IOException error){throw error;}
+        catch(Exception error){throw new IOException("원본 트랙을 확인하지 못했습니다",error);}
+        finally{extractor.release();}
+    }
+    /** Checks encoded data; it does not claim device-specific decoding succeeded. */
+    public static void verifyPlayable(File file,boolean audioOnly,boolean requireAudio) throws IOException {
         MediaExtractor check=new MediaExtractor();
         boolean foundAudio=false,foundVideo=false;
         try{
@@ -216,11 +237,11 @@ public final class StreamFinalizer {
                 MediaFormat format=check.getTrackFormat(i);
                 String mime=format.getString(MediaFormat.KEY_MIME);
                 if(mime==null)continue;
-                boolean wanted=audioOnly?mime.startsWith("audio/"):
-                    mime.startsWith("video/");
+                boolean wanted=mime.startsWith("audio/")||(!audioOnly&&mime.startsWith("video/"));
                 if(!wanted)continue;
                 check.selectTrack(i);
-                ByteBuffer buf=ByteBuffer.allocateDirect(1024*64);
+                check.seekTo(0,MediaExtractor.SEEK_TO_CLOSEST_SYNC);
+                ByteBuffer buf=ByteBuffer.allocateDirect(4*1024*1024);
                 if(check.readSampleData(buf,0)<=0)
                     throw new IOException("미디어 트랙은 있으나 재생할 샘플이 없습니다");
                 if(mime.startsWith("audio/"))foundAudio=true;
@@ -231,6 +252,8 @@ public final class StreamFinalizer {
                 throw new IOException("M4A 파일에 재생 가능한 음성 트랙이 없습니다");
             if(!audioOnly&&!foundVideo)
                 throw new IOException("MP4 파일에 재생 가능한 영상 트랙이 없습니다");
+            if(!audioOnly&&requireAudio&&!foundAudio)
+                throw new IOException("원본에 있던 음성 트랙이 저장본에 없습니다");
         }catch(IOException ex){throw ex;}
         catch(Exception ex){
             throw new IOException("저장된 MP4/M4A를 다시 열어 검증하지 못했습니다",ex);

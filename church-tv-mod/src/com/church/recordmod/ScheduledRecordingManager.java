@@ -24,6 +24,7 @@ public final class ScheduledRecordingManager {
     private static final String PREFS="church_scheduled_recordings_v1";
     private static final String LIST="jobs";
     private static final String NEXT_ID="next_id";
+    private static final String LAST_PROBLEM="last_problem";
     public static final String ONCE="once";
     public static final String DAILY="daily";
     public static final String WEEKLY="weekly";
@@ -100,6 +101,13 @@ public final class ScheduledRecordingManager {
         List<Job> jobs=list(c);
         if(jobs.size()>=MAX_JOBS)
             throw new IllegalArgumentException("예약은 최대 "+MAX_JOBS+"개까지 가능합니다.");
+        long now=System.currentTimeMillis();
+        for(Job existing:jobs){
+            if(SchedulePolicy.overlaps(at,duration,repeat,existing.atMillis,
+                    existing.durationMinutes,existing.repeat,now))
+                throw new IllegalArgumentException("기존 예약과 녹화 시간이 겹칩니다. 기존 예약을 확인해 주세요.\n"+
+                    existing.description());
+        }
         int id=prefs(c).getInt(NEXT_ID,0)+1;
         prefs(c).edit().putInt(NEXT_ID,id).apply();
         Job job=new Job(id,at,duration,repeat,mode,wait);
@@ -119,15 +127,7 @@ public final class ScheduledRecordingManager {
         ChurchQuickWidget.updateAll(c);
     }
     public static long nextStart(Job j,long after){
-        if(ONCE.equals(j.repeat))return j.atMillis>after?j.atMillis:-1L;
-        Calendar next=Calendar.getInstance();
-        next.setTimeInMillis(j.atMillis);
-        int unit=DAILY.equals(j.repeat)?Calendar.DAY_OF_YEAR:Calendar.WEEK_OF_YEAR;
-        int count=0;
-        while(next.getTimeInMillis()<=after && count++<400){
-            next.add(unit,1);
-        }
-        return next.getTimeInMillis()>after?next.getTimeInMillis():-1L;
+        return SchedulePolicy.nextOccurrence(j.atMillis,j.repeat,after);
     }
     private static PendingIntent trigger(Context c,int id,boolean stop,int mode){
         Intent i=new Intent(c,RecordingAlarmReceiver.class);
@@ -189,7 +189,15 @@ public final class ScheduledRecordingManager {
              latestOccurrence(j,now);
         if(latestDue<=0||now+1500L<latestDue ||
             now>latestDue+j.durationMinutes*60000L){
+            if(latestDue>0&&now>latestDue+j.durationMinutes*60000L)
+                reportSkipped(context,id,"예약 시간이 지나 녹화하지 못했습니다");
             armNext(context,j,now);
+            return;
+        }
+        if(RecordingService.activeNow){
+            reportSkipped(context,id,"다른 녹화가 진행 중이어서 예약을 시작하지 못했습니다");
+            armNext(context,j,now+1000);
+            notifyNext(context);
             return;
         }
         long stopAt=latestDue+j.durationMinutes*60000L;
@@ -208,18 +216,44 @@ public final class ScheduledRecordingManager {
             else context.startService(i);
         }catch(Exception error){
             android.util.Log.e("ChurchSchedule","Scheduled foreground recording start denied",error);
+            reportSkipped(context,id,"휴대폰에서 예약 녹화를 시작하지 못했습니다");
             ChurchQuickWidget.updateAll(context);
         }
     }
     private static long latestOccurrence(Job j,long now){
+        long upcoming=SchedulePolicy.nextOccurrence(j.atMillis,j.repeat,now);
+        if(upcoming<=0)return -1;
         Calendar c=Calendar.getInstance();
-        c.setTimeInMillis(j.atMillis);
-        int unit=DAILY.equals(j.repeat)?Calendar.DAY_OF_YEAR:Calendar.WEEK_OF_YEAR;
-        int count=0;
-        while(c.getTimeInMillis()<=now && count++<400)
-            c.add(unit,1);
-        c.add(unit,-1);
-        return c.getTimeInMillis();
+        c.setTimeInMillis(upcoming);
+        c.add(Calendar.DAY_OF_YEAR,DAILY.equals(j.repeat)?-1:-7);
+        long previous=c.getTimeInMillis();
+        return previous<j.atMillis?-1:previous;
+    }
+    public static String lastProblem(Context context){return prefs(context).getString(LAST_PROBLEM,"");}
+    public static void clearLastProblem(Context context){prefs(context).edit().remove(LAST_PROBLEM).apply();}
+    public static void reportSkipped(Context context,int id,String reason){
+        Job job=find(context,id);
+        String when=new SimpleDateFormat("M월 d일 HH:mm",Locale.KOREA).format(new Date());
+        String message=when+" · "+reason+(job==null?"":"\n"+job.description());
+        prefs(context).edit().putString(LAST_PROBLEM,message).commit();
+        try{
+            NotificationManager manager=(NotificationManager)context.getSystemService(Context.NOTIFICATION_SERVICE);
+            if(manager==null)return;
+            String channel="church_record_schedule_failures_v1";
+            if(Build.VERSION.SDK_INT>=26)manager.createNotificationChannel(
+                new NotificationChannel(channel,"예약 녹화 실패",NotificationManager.IMPORTANCE_DEFAULT));
+            Intent open=new Intent(context,RecordingScheduleActivity.class);
+            open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            int flags=PendingIntent.FLAG_UPDATE_CURRENT;
+            if(Build.VERSION.SDK_INT>=23)flags|=PendingIntent.FLAG_IMMUTABLE;
+            PendingIntent tap=PendingIntent.getActivity(context,9443,open,flags);
+            Notification.Builder builder=Build.VERSION.SDK_INT>=26?
+                new Notification.Builder(context,channel):new Notification.Builder(context);
+            manager.notify(9443,builder.setSmallIcon(android.R.drawable.stat_notify_error)
+                .setContentTitle("예약 녹화를 시작하지 못했어요").setContentText(reason)
+                .setStyle(new Notification.BigTextStyle().bigText(message))
+                .setContentIntent(tap).setAutoCancel(true).build());
+        }catch(Exception error){android.util.Log.w("ChurchSchedule","Cannot show failure notification",error);}
     }
     /** A separate low-priority notification summarizes the NEXT alarm. */
     public static void notifyNext(Context context){

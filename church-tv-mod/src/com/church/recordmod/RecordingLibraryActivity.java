@@ -17,6 +17,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+import java.io.File;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -43,6 +44,7 @@ public final class RecordingLibraryActivity extends Activity {
     private int resumeCount=0;
     private String lastFingerprint="";
     private boolean lastPendingNaming=false;
+    private String lastRecoveryFingerprint="";
     private int dp(int n){return AppleStyle.dp(this,n);}
     private LinearLayout col(){
         LinearLayout x=new LinearLayout(this);x.setOrientation(LinearLayout.VERTICAL);return x;
@@ -78,9 +80,18 @@ public final class RecordingLibraryActivity extends Activity {
         files.clear();
         query(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,"연세중앙교회 녹화");
         query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,"연세중앙교회 녹음");
+        query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,"로고스박스 편집");
         String signature=fingerprint();
         boolean pending=RecordingNames.hasPending(this);
-        if(!signature.equals(lastFingerprint)||pending!=lastPendingNaming)show();
+        String recovery=recoveryFingerprint();
+        if(!signature.equals(lastFingerprint)||pending!=lastPendingNaming||
+           !recovery.equals(lastRecoveryFingerprint))show();
+    }
+    private String recoveryFingerprint(){
+        StringBuilder result=new StringBuilder();
+        for(File f:RecordingRecovery.pending(this))
+            result.append(f.getName()).append(':').append(f.length()).append(';');
+        return result.toString();
     }
     private String fingerprint(){
         java.util.ArrayList<String> items=new java.util.ArrayList<String>();
@@ -129,11 +140,13 @@ public final class RecordingLibraryActivity extends Activity {
         files.clear();
         query(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,"연세중앙교회 녹화");
         query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,"연세중앙교회 녹음");
+        query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,"로고스박스 편집");
         Collections.sort(files,new Comparator<Entry>(){
             public int compare(Entry a,Entry b){return Long.compare(b.date,a.date);}
         });
         lastFingerprint=fingerprint();
         lastPendingNaming=RecordingNames.hasPending(this);
+        lastRecoveryFingerprint=recoveryFingerprint();
         LinearLayout whole=col();
         whole.setBackgroundColor(AppleStyle.CANVAS);
         setContentView(whole);
@@ -158,6 +171,13 @@ public final class RecordingLibraryActivity extends Activity {
             13,AppleStyle.SECONDARY,false);
         list.addView(summary,block(0,14));
 
+        final List<File> recoverable=RecordingRecovery.pending(this);
+        if(!recoverable.isEmpty()){
+            Button recover=AppleStyle.button(this,
+                "저장되지 않은 녹화 원본 "+recoverable.size()+"개 · 복구하기  ›",true);
+            recover.setOnClickListener(v->showRecoveryList());
+            list.addView(recover,block(0,13));
+        }
         if(RecordingNames.hasPending(this)){
             Button rename=AppleStyle.button(this,"새 녹화 파일 이름 정하기  ›",false);
             rename.setTextColor(AppleStyle.ACCENT);
@@ -197,6 +217,64 @@ public final class RecordingLibraryActivity extends Activity {
         whole.addView(LogosNavigation.create(this,"library"),
             new LinearLayout.LayoutParams(-1,dp(61)));
         if(resumeCount>1)LogosMotion.reveal(list);
+    }
+    private void showRecoveryList(){
+        final List<File> files=RecordingRecovery.pending(this);
+        if(files.isEmpty()){show();return;}
+        String[] labels=new String[files.size()];
+        for(int i=0;i<files.size();i++){
+            File file=files.get(i);
+            labels[i]=(file.getName().startsWith("capture_audio_")?"음성 녹음":"영상 녹화")+
+                " · "+dates.format(new Date(file.lastModified()))+" · "+size(file.length());
+        }
+        new AlertDialog.Builder(this).setTitle("저장되지 않은 녹화 원본")
+            .setItems(labels,(dialog,index)->showRecoveryOptions(files.get(index),labels[index]))
+            .setNegativeButton("닫기",null).show();
+    }
+    private void showRecoveryOptions(File file,String label){
+        new AlertDialog.Builder(this).setTitle("녹화 원본 복구")
+            .setMessage(label+"\n\n다시 저장을 시도합니다. 저장에 실패하면 원본은 그대로 보관됩니다.")
+            .setNegativeButton("취소",null)
+            .setNeutralButton("원본 삭제",(d,w)->new AlertDialog.Builder(this)
+                .setTitle("녹화 원본을 삭제할까요?")
+                .setMessage("삭제한 원본은 복구할 수 없어요.")
+                .setNegativeButton("취소",null)
+                .setPositiveButton("삭제",(confirm,which)->{
+                    try{
+                        if(!RecordingRecovery.discard(this,file))throw new java.io.IOException("삭제하지 못했습니다");
+                        show();
+                    }catch(Exception error){Toast.makeText(this,error.getMessage(),Toast.LENGTH_LONG).show();}
+                }).show())
+            .setPositiveButton("다시 저장",(d,w)->restoreCapture(file)).show();
+    }
+    private void restoreCapture(File file){
+        final AlertDialog waiting=new AlertDialog.Builder(this)
+            .setTitle("녹화 원본 저장 중")
+            .setMessage("파일을 확인하고 있습니다. 잠시만 기다려 주세요.")
+            .setCancelable(false).show();
+        final android.content.Context app=getApplicationContext();
+        new Thread(()->{
+            RecordingRecovery.Result value=null;String failure=null;
+            try{value=RecordingRecovery.restore(app,file);}
+            catch(Exception error){failure=error.getMessage();}
+            final RecordingRecovery.Result saved=value;final String why=failure;
+            runOnUiThread(()->{
+                if(isFinishing()||isDestroyed())return;
+                if(waiting.isShowing())waiting.dismiss();
+                show();
+                if(saved==null){
+                    new AlertDialog.Builder(this).setTitle("다시 저장하지 못했어요")
+                        .setMessage((why==null?"저장 상태를 확인해 주세요":why)+
+                            "\n\n원본은 복구 보관함에 남아 있습니다.")
+                        .setPositiveButton("확인",null).show();
+                }else{
+                    new AlertDialog.Builder(this).setTitle("녹화 원본을 저장했어요")
+                        .setMessage(saved.name+(saved.rawFallback?
+                            "\n원본 형식으로 저장했어요. 재생 여부를 확인해 주세요.":""))
+                        .setPositiveButton("확인",null).show();
+                }
+            });
+        },"LogosboxRecoverySave").start();
     }
     private void addFilter(LinearLayout parent,String name,String id){
         Button button=AppleStyle.button(this,name,id.equals(filter));

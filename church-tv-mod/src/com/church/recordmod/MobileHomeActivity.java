@@ -148,7 +148,19 @@ public final class MobileHomeActivity extends Activity {
             return;
         }
         lastHomeBackAt=0;
-        moveTaskToBack(true);
+        if(!PlaybackSessionService.hasSession()){
+            moveTaskToBack(true);
+            return;
+        }
+        new android.app.AlertDialog.Builder(this).setTitle("앱을 나갈까요?")
+            .setMessage("재생을 계속 들으며 나가거나 재생을 종료할 수 있어요. 진행 중인 녹화는 계속됩니다.")
+            .setNegativeButton("계속 듣기",(d,w)->moveTaskToBack(true))
+            .setNeutralButton("취소",null)
+            .setPositiveButton("재생 종료 후 나가기",(d,w)->{
+                PlaybackSessionService.command(this,PlaybackSessionService.ACTION_STOP);
+                stopService(new Intent(this,BackgroundAudioService.class));
+                moveTaskToBack(true);
+            }).show();
     }
     private static boolean isBrowseMode(String mode){
         return "category".equals(mode)||"worship".equals(mode)||

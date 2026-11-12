@@ -1,0 +1,91 @@
+name: Logosbox v5.7 recording safety QA
+on:
+  push:
+    paths:
+      - '.github/workflows/logosbox-v570-safety-qa.yml'
+      - 'church-tv-mod/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  android-regression:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [failure-paths, record-playback]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test reservation and naming rules
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/logos-policy
+          javac -d /tmp/logos-policy church-tv-mod/src/com/church/recordmod/SchedulePolicy.java church-tv-mod/src/com/church/recordmod/RecordingNamePolicy.java church-tv-mod/tests/SchedulePolicyTest.java church-tv-mod/tests/RecordingNamePolicyTest.java
+          java -cp /tmp/logos-policy com.church.recordmod.SchedulePolicyTest
+          java -cp /tmp/logos-policy com.church.recordmod.RecordingNamePolicyTest
+      - name: Fetch APK built from this exact commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p qa-apk hls
+          RUN_ID=''
+          for attempt in $(seq 1 75);do
+            RUN_ID=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow build-church-tv-mod.yml --branch "$GITHUB_REF_NAME" --limit 40 --json databaseId,headSha,conclusion --jq '.[] | select(.headSha=="'"${GITHUB_SHA}"'" and .conclusion=="success") | .databaseId' | head -1)
+            if [ -n "$RUN_ID" ];then break;fi
+            sleep 10
+          done
+          test -n "$RUN_ID"
+          echo "VERIFIED_BUILD_RUN=$RUN_ID"
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name Church-TV-PIP-Background-Recording-APK --dir qa-apk
+          test -s qa-apk/church_tv_mod_pip_background_recording.apk
+          sha256sum qa-apk/church_tv_mod_pip_background_recording.apk
+          if ! command -v ffmpeg >/dev/null;then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg;fi
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=320x180:rate=15 -f lavfi -i sine=frequency=500:sample_rate=44100 -t 2 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 30 -c:a aac -b:a 96k -ar 44100 -f mpegts hls/sample.ts
+          test -s hls/sample.ts
+      - name: Prepare emulator
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/powershell /opt/hostedtoolcache/CodeQL "${ANDROID_HOME}/ndk" || true
+          sudo chmod 666 /dev/kvm || true
+      - name: Test failed saves and connection interruptions
+        if: matrix.suite == 'failure-paths'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 2
+          ram-size: 2048M
+          heap-size: 512M
+          emulator-boot-timeout: 800
+          disable-animations: true
+          script: bash church-tv-mod/qa13_recovery_regression.sh && adb shell pm clear yonsei_church.yonsei.tv.mod && bash church-tv-mod/qa14_hls_recovery_regression.sh
+      - name: Test normal recording and in-app playback
+        if: matrix.suite == 'record-playback'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 2
+          ram-size: 2048M
+          heap-size: 512M
+          emulator-boot-timeout: 800
+          disable-animations: true
+          script: bash church-tv-mod/qa15_record_playback.sh
+      - name: Preserve test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logosbox-v570-${{ matrix.suite }}-evidence
+          path: |
+            qa13-*
+            qa14-*
+            review/
+            qa8-*
+          if-no-files-found: warn
+          retention-days: 7

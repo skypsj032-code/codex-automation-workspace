@@ -98,6 +98,17 @@ public final class RecordingScheduleActivity extends Activity {
             "시작 날짜와 시간, 녹화 종류, 길이를 정하면 방송이 열릴 때 자동 녹화를 시도합니다.",
             13,AppleStyle.SECONDARY),block(1,12));
 
+        String lastProblem=ScheduledRecordingManager.lastProblem(this);
+        if(lastProblem!=null&&!lastProblem.isEmpty()){
+            TextView problem=label("최근 예약 실패\n"+lastProblem,13,AppleStyle.ACCENT);
+            problem.setPadding(dp(9),dp(12),dp(9),dp(12));
+            problem.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,16));
+            root.addView(problem,block(1,8));
+            Button clearProblem=button("실패 기록 확인했어요");
+            clearProblem.setOnClickListener(v->{ScheduledRecordingManager.clearLastProblem(this);render();});
+            root.addView(clearProblem,block(0,8));
+        }
+
         boolean exact=ScheduledRecordingManager.exactAvailable(this);
         TextView alarm=label(exact?"✓ 정확한 예약 실행 사용 가능":
                 "⚠ 정확한 알람 권한이 꺼져 있어 예약 시각이 지연될 수 있습니다",

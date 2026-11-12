@@ -185,19 +185,10 @@ final class RecordingNames {
     private RecordingNames(){}
 
     static String generatedName(boolean audio,String extension,long recordedAt){
-        Calendar c=Calendar.getInstance(SEOUL,Locale.KOREA);
-        c.setTimeInMillis(recordedAt);
-        int day=c.get(Calendar.DAY_OF_WEEK);
-        int minute=c.get(Calendar.HOUR_OF_DAY)*60+c.get(Calendar.MINUTE);
-        String prefix="";
-        if(day==Calendar.SUNDAY)prefix="주일예배";
-        else if(day==Calendar.WEDNESDAY && minute>=19*60)prefix="삼일예배";
-        else if(day==Calendar.FRIDAY && minute>=20*60+30)prefix="금요철야예배";
-        SimpleDateFormat fmt=new SimpleDateFormat("yyyyMMdd_HHmmss",Locale.KOREA);
-        fmt.setTimeZone(SEOUL);
-        String type=audio?"음성":"영상";
-        return (prefix.isEmpty()?"연세중앙교회":prefix)+"_"+type+"_"+
-            fmt.format(c.getTime())+extension;
+        return generatedName(audio,extension,recordedAt,recordedAt);
+    }
+    static String generatedName(boolean audio,String extension,long startedAt,long endedAt){
+        return RecordingNamePolicy.generate(audio,extension,startedAt,endedAt);
     }
     static String extension(String filename){
         if(filename==null)return ".mp4";

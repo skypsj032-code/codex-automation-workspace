@@ -51,6 +51,11 @@ public class RecordingService extends Service {
     public static final String MODE_AUDIO="audio";
     public static volatile boolean activeNow=false;
     public static volatile boolean recordingAudioNow=false;
+    private static volatile File activeCaptureFile;
+    public static boolean isActiveCapture(File file){
+        File active=activeCaptureFile;
+        return active!=null&&file!=null&&active.equals(file);
+    }
     private static volatile String widgetState="";
     public static String publicStatus(){return widgetState;}
     public static void showQuickCheck(android.content.Context context,String text){
@@ -82,6 +87,8 @@ public class RecordingService extends Service {
     private volatile long written;
     private volatile File captureTempFile;
     private volatile boolean captureNeedsRemux;
+    private volatile boolean recoveryPending;
+    private volatile boolean hadNetworkInterruption;
     private volatile String state="녹화 준비 중";
 
     @Override public void onCreate(){
@@ -110,7 +117,15 @@ public class RecordingService extends Service {
             if(t==null)stopSelf();
             return START_NOT_STICKY;
         }
-        if(!ACTION_START.equals(intent.getAction())||running)return START_NOT_STICKY;
+        if(!ACTION_START.equals(intent.getAction()))return START_NOT_STICKY;
+        // Stopping capture starts a potentially long finalization. Do not let
+        // another request reuse this service while that worker still owns it.
+        if(running||activeNow||task!=null){
+            int skipped=intent.getIntExtra(EXTRA_SCHEDULE_ID,-1);
+            if(skipped>=0)ScheduledRecordingManager.reportSkipped(this,skipped,
+                "다른 녹화가 진행 중이거나 저장 중이어서 예약을 시작하지 못했습니다");
+            return START_NOT_STICKY;
+        }
         final String url=intent.getStringExtra(EXTRA_URL);
         resolveLive=intent.getBooleanExtra(EXTRA_RESOLVE_LIVE,false);
         waitForLive=intent.getBooleanExtra(EXTRA_WAIT_LIVE,false);
@@ -150,6 +165,8 @@ public class RecordingService extends Service {
         state=resolveLive?"라이브 방송 시작 확인 중":
             (recordingAudioNow?"음성 녹음 연결 중":"영상 녹화 연결 중");
         destination=null;savedMediaUri=null;savedMediaMime=null;savedMediaName=null;originalStreamUrl=url;
+        recoveryPending=false;
+        hadNetworkInterruption=false;
         widgetState=state;
         startForeground(ID,notifyBuild(state,true));
         ChurchQuickWidget.updateAll(this);
@@ -171,6 +188,8 @@ public class RecordingService extends Service {
         boolean fallbackAac=false;
         boolean originalPreserved=false;
         boolean playbackUnverified=false;
+        int originalScheduleId=scheduleId;
+        long captureStartedAt=startWallClock;
         String outcome="녹화 종료";
         try {
             PowerManager pm=(PowerManager)getSystemService(POWER_SERVICE);
@@ -189,6 +208,7 @@ public class RecordingService extends Service {
                 originalStreamUrl=workingUrl;
             }
             if(!running)throw new InterruptedException();
+            captureStartedAt=System.currentTimeMillis();
             boolean hls=isHls(workingUrl);
             captureNeedsRemux=audio || (hls && AppSettings.preferMp4(this));
             // A widget's configured 90 minutes means 90 minutes of actual
@@ -202,9 +222,12 @@ public class RecordingService extends Service {
                 scheduledStopMillis=0;
                 android.util.Log.i("ChurchRecorder","WIDGET_RECORD_STOP_POLICY unlimited");
             }
-            captured=File.createTempFile("church_capture_",hls?".ts":".mp4",cache);
+            // Record into durable app files, not an evictable cache. A process
+            // kill or failed publication must not silently erase the capture.
+            captured=RecordingRecovery.createCapture(this,audio,hls);
+            activeCaptureFile=captured;
             captureTempFile=captured;
-            state=audio?"음성 녹음 중":"영상 녹화 중";
+            state=audio?"음성 녹음 연결 중":"영상 녹화 연결 중";
             updateStatus();
             String captureError=null;
             OutputStream raw=null;
@@ -216,7 +239,7 @@ public class RecordingService extends Service {
                     "녹화가 중지되었습니다";
                 Thread.interrupted(); // clear interrupt so we can finalize the file
             }catch(Exception error){
-                captureError=error.getMessage();
+                captureError=error.getMessage()==null?error.getClass().getSimpleName():error.getMessage();
                 if(!running) outcome="녹화 중지";
                 else outcome="연결 오류: "+captureError;
                 Thread.interrupted();
@@ -279,12 +302,18 @@ public class RecordingService extends Service {
                     }
                 }
             }
-            // Validate both tracks and the container before advertising replay.
+            // Compare the saved tracks to the source, without claiming that
+            // every phone's hardware decoder has successfully played them.
             // IMPORTANT: never delete a captured worship service merely because
             // this device's MediaExtractor cannot verify its format.
             try{
+                boolean expectedAudio=false;
+                if(!audio){
+                    try{expectedAudio=StreamFinalizer.hasTrack(captured,"audio/");}
+                    catch(IOException unknown){android.util.Log.w("ChurchRecorder","Source audio track unknown",unknown);}
+                }
                 StreamFinalizer.verifyPlayable(finished,
-                    audio && mime.startsWith("audio/"));
+                    audio && mime.startsWith("audio/"),expectedAudio);
             }catch(Exception verifyError){
                 android.util.Log.w("ChurchRecorder",
                     "Playable media verification failed; preserving capture",verifyError);
@@ -297,20 +326,26 @@ public class RecordingService extends Service {
                 playbackUnverified=true;
                 conversionError="이 기기에서 재생 확인이 되지 않음";
             }
-            String name=RecordingNames.generatedName(audio,ext,recordingEndedAt);
+            String name=RecordingNames.generatedName(audio,ext,captureStartedAt,recordingEndedAt);
             state=(playbackUnverified?"원본 보존 · 재생 확인 실패 · 저장 중: ":
-                "재생 데이터 검사 완료 · 저장 중: ")+name;
+                "저장 데이터 확인 완료 · 저장 중: ")+name;
             updateStatus();
             destStream=openOutput(name,mime);
-            FileInputStream input=new FileInputStream(finished);
-            try {
+            long copied=0;
+            try(FileInputStream input=new FileInputStream(finished);OutputStream output=destStream) {
                 byte[] buffer=new byte[65536];int n;
-                while((n=input.read(buffer))!=-1)destStream.write(buffer,0,n);
-                destStream.flush();
-            }finally{
-                try{input.close();}catch(IOException ignored){}
-                try{destStream.close();}catch(IOException ignored){}
-                destStream=null;
+                while((n=input.read(buffer))!=-1){output.write(buffer,0,n);copied+=n;}
+                output.flush();
+            }finally{destStream=null;}
+            if(copied!=finished.length()||copied<512)
+                throw new IOException("녹화본이 끝까지 저장되지 않았습니다");
+            if(destination!=null&&Build.VERSION.SDK_INT>=29){
+                try(android.os.ParcelFileDescriptor check=getContentResolver().openFileDescriptor(destination,"r")){
+                    if(check==null)throw new IOException("저장한 녹화본을 다시 열지 못했습니다");
+                    long savedSize=check.getStatSize();
+                    if(savedSize>=0&&savedSize!=finished.length())
+                        throw new IOException("저장된 녹화본의 크기가 일치하지 않습니다");
+                }
             }
             finishOutput(true);
             savedMediaUri=destination;
@@ -329,24 +364,40 @@ public class RecordingService extends Service {
                  fallbackAac?"AAC 음성 저장 완료(M4A 변환 오류): ":
                  "M4A 음성 저장 완료: ")+name:
                 (conversionError==null?"MP4 저장 완료: ":"TS 저장 완료(MP4 미지원): ")+name;
+            if(captureError!=null)
+                outcome="녹화가 중단되어 일부만 저장됨 · "+captureError+" · "+name;
+            else if(hadNetworkInterruption)
+                outcome="연결이 끊겼다가 복구됨 · 일부 누락 여부 확인 · "+name;
         }catch(Exception ex){
             outcome="녹화 저장 오류: "+ex.getMessage();
+            if(originalScheduleId>=0)ScheduledRecordingManager.reportSkipped(this,originalScheduleId,
+                "예약 녹화를 저장하지 못했습니다: "+(ex.getMessage()==null?"오류":ex.getMessage()));
+            if(destStream!=null){try{destStream.close();}catch(IOException ignored){}destStream=null;}
             if(!published)try{finishOutput(false);}catch(IOException ignored){}
         }finally{
             running=false;activeNow=false;recordingAudioNow=false;
             resolveLive=false;waitForLive=false;liveWaitDeadlineMillis=0;
             scheduledStopMillis=0;scheduleId=-1;
             widgetDurationMinutes=0;fromQuickWidget=false;
-            widgetState=outcome;
             HttpURLConnection c=current;if(c!=null)c.disconnect();
             current=null;
             if(destStream!=null)try{destStream.close();}catch(IOException ignored){}
-            if(captured!=null)captured.delete();
+            if(captured!=null){
+                if(published||captured.length()<512){
+                    if(!captured.delete()&&captured.exists())
+                        android.util.Log.w("ChurchRecorder","Could not remove completed temporary capture");
+                }else{
+                    recoveryPending=true;
+                    outcome=outcome+" · 원본 보관 중, 보관함에서 복구하세요";
+                }
+            }
             if(converted!=null)converted.delete();
             captureTempFile=null;
+            activeCaptureFile=null;
             captureNeedsRemux=false;
             if(cpu!=null&&cpu.isHeld())cpu.release();
             state=outcome;
+            widgetState=outcome;
             NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
             nm.notify(ID+1,notifyBuild(state,false));
             if(published){
@@ -395,6 +446,7 @@ public class RecordingService extends Service {
         return null;
     }
     private void announceFailure(String message){
+        if(scheduleId>=0)ScheduledRecordingManager.reportSkipped(this,scheduleId,message);
         state=message;widgetState=message;
         try{
             NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
@@ -518,8 +570,8 @@ public class RecordingService extends Service {
      * the capture temp file, so stopping only at 96MB was unsafe.
      */
     private void checkStorage() throws IOException{
-        File directory=getExternalCacheDir();
-        if(directory==null)directory=getCacheDir();
+        File directory=captureTempFile==null?getExternalFilesDir(null):captureTempFile.getParentFile();
+        if(directory==null)directory=getFilesDir();
         if(directory==null)return;
         long extra=MIN_CACHE_FREE_BYTES;
         File capturedNow=captureTempFile;
@@ -537,44 +589,138 @@ public class RecordingService extends Service {
                 "필요한 여유 공간: "+(extra/1048576L)+"MB, 현재: "+(free/1048576L)+"MB");
     }
 
+    private static final class UnsupportedStreamException extends IOException {
+        UnsupportedStreamException(String reason){super(reason);}
+    }
+    private static final class RecordingStorageException extends IOException {
+        RecordingStorageException(String reason,Exception cause){super(reason,cause);}
+    }
     private void recordHls(String input,OutputStream out)throws Exception {
         String target=input;
-        for(int i=0;i<4;i++){
-            String next=variant(playlist(target),target);
-            if(next==null)break;target=next;
-        }
         Set<String> seen=new HashSet<String>();
-        int noUpdate=0;
+        int noUpdate=0,failures=0,variantDepth=0;
+        boolean resolved=false;
         while(running&&!Thread.currentThread().isInterrupted()&&!deadlineReached()){
             checkStorage();
-            String m=playlist(target);
-            if(!m.trim().startsWith("#EXTM3U"))throw new IOException("HLS 재생목록이 아닙니다");
-            if(m.contains("#EXT-X-MAP"))throw new IOException("fMP4 HLS는 지원하지 않습니다");
-            if(m.contains("#EXT-X-BYTERANGE"))throw new IOException("바이트 범위 HLS는 지원하지 않습니다");
-            boolean end=false,expects=false;
-            int newCount=0,period=2000;
-            for(String raw:m.split("\\r?\\n")){
-                if(!running||deadlineReached())throw new InterruptedException();
-                String line=raw.trim();
-                if(line.startsWith("#EXT-X-KEY:")&&!line.contains("METHOD=NONE"))
-                    throw new IOException("암호화/DRM HLS 녹화는 지원하지 않습니다");
-                if(line.startsWith("#EXT-X-TARGETDURATION:")){
-                    try{period=1000*Integer.parseInt(line.substring(line.indexOf(':')+1));}
-                    catch(NumberFormatException ignored){}
+            try{
+                String m=playlist(target);
+                if(!m.trim().startsWith("#EXTM3U"))throw new UnsupportedStreamException("HLS 재생목록이 아닙니다");
+                if(!resolved){
+                    String next=variant(m,target);
+                    if(next!=null){
+                        if(++variantDepth>4)throw new UnsupportedStreamException("HLS 방송 주소가 너무 많이 중첩되어 있습니다");
+                        target=next;
+                        continue;
+                    }
+                    resolved=true;
                 }
-                if(line.startsWith("#EXT-X-ENDLIST"))end=true;
-                if(line.startsWith("#EXTINF:"))expects=true;
-                else if(expects&&!line.isEmpty()&&!line.startsWith("#")){
-                    expects=false;
-                    String seg=URI.create(target).resolve(line).toString();
-                    if(seen.add(seg)){copy(seg,out);newCount++;}
+                if(m.contains("#EXT-X-MAP"))throw new UnsupportedStreamException("fMP4 HLS는 지원하지 않습니다");
+                if(m.contains("#EXT-X-BYTERANGE"))throw new UnsupportedStreamException("바이트 범위 HLS는 지원하지 않습니다");
+                boolean end=false,expects=false;
+                long sequence=-1,segmentIndex=0;
+                int newCount=0,period=2000;
+                for(String raw:m.split("\\r?\\n")){
+                    if(!running||deadlineReached())throw new InterruptedException();
+                    String line=raw.trim();
+                    if(line.startsWith("#EXT-X-KEY:")&&!line.contains("METHOD=NONE"))
+                        throw new UnsupportedStreamException("암호화/DRM HLS 녹화는 지원하지 않습니다");
+                    if(line.startsWith("#EXT-X-MEDIA-SEQUENCE:")){
+                        try{sequence=Long.parseLong(line.substring(line.indexOf(':')+1).trim());}
+                        catch(NumberFormatException ignored){sequence=-1;}
+                    }
+                    if(line.startsWith("#EXT-X-TARGETDURATION:")){
+                        try{period=1000*Integer.parseInt(line.substring(line.indexOf(':')+1));}
+                        catch(NumberFormatException ignored){}
+                    }
+                    if(line.startsWith("#EXT-X-ENDLIST"))end=true;
+                    if(line.startsWith("#EXTINF:"))expects=true;
+                    else if(expects&&!line.isEmpty()&&!line.startsWith("#")){
+                        expects=false;
+                        String seg=URI.create(target).resolve(line).toString();
+                        String key=sequence>=0?"sequence:"+(sequence+segmentIndex):"url:"+seg;
+                        segmentIndex++;
+                        if(!seen.contains(key)){
+                            copyHlsSegment(seg,out);
+                            seen.add(key);
+                            newCount++;
+                        }
+                    }
                 }
+                if(failures>0){
+                    android.util.Log.i("ChurchRecorder","REC_HLS_RESUMED");
+                    failures=0;
+                    state="방송 연결 복구 · 녹화 중 · 일부 누락 여부 확인";
+                    lastUiUpdate=0;updateStatus();
+                }
+                if(end)return;
+                updateStatus();
+                noUpdate=newCount==0?noUpdate+1:0;
+                if(noUpdate>40)throw new IOException("방송 데이터가 갱신되지 않습니다");
+                Thread.sleep(Math.max(1000,Math.min(5000,period/2)));
+            }catch(UnsupportedStreamException unsupported){
+                throw unsupported;
+            }catch(RecordingStorageException storage){
+                throw storage;
+            }catch(IOException network){
+                if(!running||deadlineReached()||Thread.currentThread().isInterrupted())
+                    throw new InterruptedException();
+                // A storage failure is not repaired by retrying the network.
+                checkStorage();
+                hadNetworkInterruption=true;
+                failures++;
+                if(failures>5)throw new IOException("방송 연결 복구 실패: "+network.getMessage(),network);
+                android.util.Log.w("ChurchRecorder","REC_HLS_RETRY "+failures,network);
+                state="방송 연결 끊김 · 재연결 중 "+failures+"/5";
+                lastUiUpdate=0;updateStatus();
+                Thread.sleep(Math.min(10000L,2000L*failures));
             }
-            if(end)return;
+        }
+    }
+
+    /** Append only a complete segment, so reconnecting cannot duplicate half a segment. */
+    private void copyHlsSegment(String url,OutputStream destination)throws Exception{
+        File base=getExternalCacheDir();
+        if(base==null)base=getCacheDir();
+        File part;
+        try{part=File.createTempFile("church_segment_",".part",base);}
+        catch(IOException error){throw new RecordingStorageException("방송 조각 저장 위치 오류",error);}
+        HttpURLConnection connection=null;
+        try{
+            connection=connect(url);
+            long expected=connection.getContentLengthLong(),received=0;
+            try(InputStream input=connection.getInputStream();FileOutputStream temp=new FileOutputStream(part)){
+                byte[] bytes=new byte[32768];int count;
+                while(running&&!Thread.currentThread().isInterrupted()&&!deadlineReached()&&
+                      (count=input.read(bytes))!=-1){
+                    try{temp.write(bytes,0,count);}
+                    catch(IOException error){throw new RecordingStorageException("방송 조각 저장 오류",error);}
+                    received+=count;
+                }
+                temp.flush();
+            }
+            if(!running||Thread.currentThread().isInterrupted()||deadlineReached())throw new InterruptedException();
+            if(received<=0||(expected>=0&&received!=expected))throw new IOException("방송 조각을 끝까지 받지 못했습니다");
+            try(FileInputStream complete=new FileInputStream(part)){
+                byte[] bytes=new byte[32768];int count;
+                while((count=complete.read(bytes))!=-1)destination.write(bytes,0,count);
+                destination.flush();
+            }catch(IOException error){throw new RecordingStorageException("녹화 원본 저장 오류",error);}
+            reportCaptured(received);
+        }finally{
+            if(connection!=null)connection.disconnect();
+            current=null;
+            part.delete();
+        }
+    }
+
+    private void reportCaptured(long count){
+        if(count<=0)return;
+        boolean first=written==0;
+        written+=count;
+        if(first){
+            state=recordingAudioNow?"음성 녹음 중":"영상 녹화 중";
+            lastUiUpdate=0;
             updateStatus();
-            noUpdate=newCount==0?noUpdate+1:0;
-            if(noUpdate>40)throw new IOException("방송 데이터가 갱신되지 않습니다");
-            Thread.sleep(Math.max(1000,Math.min(5000,period/2)));
         }
     }
 
@@ -587,7 +733,7 @@ public class RecordingService extends Service {
             while(running&&!Thread.currentThread().isInterrupted()&&!deadlineReached()&&
                    (n=in.read(buf))!=-1) {
                 out.write(buf,0,n);
-                written+=n;
+                reportCaptured(n);
                 if(written-lastUpdate>1024*1024){
                     lastUpdate=written;
                     checkStorage();
@@ -624,8 +770,9 @@ public class RecordingService extends Service {
         Notification.Builder b=Build.VERSION.SDK_INT>=26?
               new Notification.Builder(this,ongoing?CHANNEL:FINISHED_CHANNEL):
               new Notification.Builder(this);
-        String title=ongoing?(recordingAudioNow?"♫ 연세중앙교회 음성 녹음 중":
-            "● 연세중앙교회 영상 녹화 중"):
+        String title=ongoing?(written<=0?
+            (recordingAudioNow?"♫ 음성 녹음 연결 중":"● 영상 녹화 연결 중"):
+            (recordingAudioNow?"♫ 연세중앙교회 음성 녹음 중":"● 연세중앙교회 영상 녹화 중")):
             savedMediaUri!=null?"녹화 저장 완료 · 이름 정하기":"연세중앙교회 녹화 결과";
         long elapsed=startWallClock>0?System.currentTimeMillis()-startWallClock:0;
         String size=String.format(Locale.KOREA,"%.1f MB",written/1048576.0);
@@ -684,6 +831,12 @@ public class RecordingService extends Service {
                 Intent.FLAG_ACTIVITY_SINGLE_TOP|Intent.FLAG_GRANT_READ_URI_PERMISSION);
             PendingIntent play=PendingIntent.getActivity(this,97,direct,mutableFlags());
             b.addAction(android.R.drawable.ic_media_play,"▶ 저장 파일 재생",play);
+        }else if(recoveryPending){
+            Intent library=new Intent(this,RecordingLibraryActivity.class);
+            library.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            PendingIntent open=PendingIntent.getActivity(this,98,library,mutableFlags());
+            b.setContentIntent(open);
+            b.addAction(android.R.drawable.ic_menu_save,"복구 보관함 열기",open);
         }else{
             Intent schedules=new Intent(this,RecordingScheduleActivity.class);
             PendingIntent open=PendingIntent.getActivity(this,96,schedules,mutableFlags());

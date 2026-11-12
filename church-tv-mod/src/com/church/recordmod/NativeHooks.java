@@ -96,7 +96,7 @@ public final class NativeHooks {
                 if(url==null){toast(activity,"영상 주소를 찾지 못했습니다");return;}
                 if(startRecording(activity,url,false)){
                     rec.setText("■ MP4 중지");
-                    toast(activity,"영상 녹화 시작 · 화면을 꺼도 계속됩니다");
+                    toast(activity,"영상 녹화 연결 요청 중 · 알림에서 상태를 확인해 주세요");
                 }
             }
         });
@@ -121,7 +121,7 @@ public final class NativeHooks {
                 if(url==null){toast(activity,"방송 영상 재생 후 눌러 주세요");return;}
                 if(startRecording(activity,url,true)){
                     voice.setText("■ M4A 중지");
-                    toast(activity,"음성만 녹음 시작 · 화면 잠금 후에도 계속됩니다");
+                    toast(activity,"음성 녹음 연결 요청 중 · 알림에서 상태를 확인해 주세요");
                 }
             }
         });
@@ -158,7 +158,7 @@ public final class NativeHooks {
                         if(voiceOnly && !AppSettings.enabled(activity,AppSettings.AUDIO_RECORD))return;
                         if(!voiceOnly && !AppSettings.enabled(activity,AppSettings.VIDEO_RECORD))return;
                         if(startRecording(activity,live,voiceOnly))
-                            toast(activity,"라이브 자동 녹화를 시작했습니다");
+                            toast(activity,"라이브 자동 녹화 연결을 요청했어요");
                     }
                 },1800);
             }
