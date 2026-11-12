@@ -40,6 +40,9 @@ public final class RecordingNameActivity extends Activity {
         // Historical entry point: only explicit user actions open the editor.
         // Playback and background recording must never be interrupted.
     }
+    @Override public void onBackPressed(){
+        LogosNavigation.backOrHome(this);
+    }
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
         AppSettings.base(this);
@@ -58,7 +61,7 @@ public final class RecordingNameActivity extends Activity {
             fromQueue=true;
             mime=item==null?"video/mp4":item.optString("mime","video/mp4");
         }
-        if(item==null){startActivity(new Intent(this,RecordingLibraryActivity.class));finish();return;}
+        if(item==null){LogosNavigation.go(this,"library");finish();return;}
         draw();
     }
     private int dp(int n){return AppleStyle.dp(this,n);}
@@ -80,7 +83,7 @@ public final class RecordingNameActivity extends Activity {
         LinearLayout toolbar=new LinearLayout(this);
         toolbar.setGravity(Gravity.CENTER_VERTICAL);
         Button back=AppleStyle.button(this,"‹ 뒤로",false);
-        back.setOnClickListener(v->finish());
+        back.setOnClickListener(v->LogosNavigation.backOrHome(this));
         toolbar.addView(back,new LinearLayout.LayoutParams(dp(82),dp(44)));
         screen.addView(toolbar);
         TextView title=AppleStyle.label(this,
@@ -141,7 +144,7 @@ public final class RecordingNameActivity extends Activity {
         libP.topMargin=dp(11);
         screen.addView(library,libP);
         library.setOnClickListener(v->{
-            startActivity(new Intent(this,RecordingLibraryActivity.class));
+            LogosNavigation.go(this,"library");
             finish();
         });
         TextView note=AppleStyle.label(this,
@@ -157,7 +160,7 @@ public final class RecordingNameActivity extends Activity {
             .setMessage(name)
             .setPositiveButton("▶ 재생",(d,w)->play(uri,name))
             .setNegativeButton("보관함",(d,w)->{
-                startActivity(new Intent(this,RecordingLibraryActivity.class));
+                LogosNavigation.go(this,"library");
                 finish();
             }).show();
     }
