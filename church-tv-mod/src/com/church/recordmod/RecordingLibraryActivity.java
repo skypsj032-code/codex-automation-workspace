@@ -61,7 +61,9 @@ public final class RecordingLibraryActivity extends Activity {
     }
     @Override public void onCreate(Bundle b){super.onCreate(b);show();}
     @Override public void onBackPressed(){
-        LogosNavigation.go(this,"home");
+        // Normal tab navigation reveals the already-running Home.
+        // Avoid CLEAR_TOP/new launcher stack and unwanted splash replay.
+        LogosNavigation.backOrHome(this);
     }
     @Override public void onResume(){super.onResume();if(list!=null)show();}
     private void query(Uri table,String folder){
