@@ -402,8 +402,11 @@ public final class MobileHomeActivity extends Activity {
         Button reopen=button("열기");
         reopen.setTextSize(13);
         reopen.setOnClickListener(v->{
+            PlaybackSessionService liveSession=PlaybackSessionService.get();
             String url=PlaybackSessionService.sessionUrl();
-            if(url!=null)openStream(url);
+            if(url==null)return;
+            if(liveSession!=null&&liveSession.isLive())openLive(url,"");
+            else openStream(url);
         });
         playing.addView(reopen,new LinearLayout.LayoutParams(dp(62),dp(42)));
         Button playPause=button(playback.isPlaying()?"Ⅱ":"▶");
@@ -431,6 +434,13 @@ public final class MobileHomeActivity extends Activity {
             12,MUTED,false);
         help.setPadding(dp(4),dp(3),dp(4),dp(13));
         page.addView(help);
+        if(RecordingNames.hasPending(this)){
+            Button rename=AppleStyle.button(this,"최근 저장한 파일 이름 정하기  ›",false);
+            rename.setTextColor(ACCENT);
+            rename.setOnClickListener(v->
+                startActivity(new Intent(this,RecordingNameActivity.class)));
+            page.addView(rename,verticalSpace(3,12));
+        }
     }
     private void quick(LinearLayout parent,String label,boolean primary,Runnable action){
         Button b=AppleStyle.button(this,label,primary);
