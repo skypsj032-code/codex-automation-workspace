@@ -86,7 +86,11 @@ public final class AudioEditorActivity extends Activity {
         String given=i.getStringExtra(EXTRA_URI);
         Uri initial=given==null?i.getData():Uri.parse(given);
         if(initial!=null)openAudio(initial,i.getStringExtra(EXTRA_NAME));
-        else pick();
+        else{
+            exportButton.setEnabled(false);
+            shareButton.setEnabled(false);
+            status.setText("편집할 음악을 선택해 주세요. 원본 파일은 변경되지 않습니다.");
+        }
     }
     private void build(){
         LinearLayout screen=vertical();
