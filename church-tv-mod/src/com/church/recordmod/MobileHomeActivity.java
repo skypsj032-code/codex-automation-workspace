@@ -695,6 +695,7 @@ public final class MobileHomeActivity extends Activity {
                     page.removeAllViews();
                     try{onData.got(data);}
                     catch(Exception e){error("목록 처리 오류: "+e.getMessage(),onRetry);}
+                    LogosMotion.reveal(page);
                 });
             }catch(Exception e){
                 final String why=e.getMessage();
@@ -709,6 +710,7 @@ public final class MobileHomeActivity extends Activity {
                         error("영상 목록을 불러올 수 없어요. 연결을 확인해 주세요.",onRetry);
                         homeQuickActions();
                     }else error("인터넷 연결 또는 방송 서버를 확인해 주세요.\n"+why,onRetry);
+                    if(!"home".equals(current))LogosMotion.reveal(page);
                 });
             }
         });
@@ -901,6 +903,7 @@ public final class MobileHomeActivity extends Activity {
                     for(int i=0;i<items.length();i++){
                         JSONObject v=items.optJSONObject(i);if(v!=null)addVideo(v,key);
                     }
+                    if(!append)LogosMotion.reveal(page);
                     if(items.length()>0){
                         final Button more=button("영상 더 불러오기");
                         page.addView(more,verticalSpace(9,14));
@@ -1073,6 +1076,7 @@ public final class MobileHomeActivity extends Activity {
                 again.setOnClickListener(v->fetchLive());
             }
         }
+        LogosMotion.reveal(page);
     }
 
     private String playbackActivityName(){
