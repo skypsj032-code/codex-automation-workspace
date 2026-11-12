@@ -14,6 +14,7 @@ import android.provider.MediaStore;
 import android.text.InputType;
 import android.view.Gravity;
 import android.widget.EditText;
+import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
