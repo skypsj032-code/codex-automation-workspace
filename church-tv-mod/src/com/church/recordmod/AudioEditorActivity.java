@@ -105,7 +105,7 @@ public final class AudioEditorActivity extends Activity {
         screen.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout toolbar=horizontal();
         Button back=button("‹ 뒤로",false);
-        back.setOnClickListener(v->finish());
+        back.setOnClickListener(v->LogosNavigation.backOrHome(this));
         toolbar.addView(back,new LinearLayout.LayoutParams(dp(108),dp(47)));
         TextView heading=AppleStyle.label(this,"음악 파형 편집",21,AppleStyle.INK,true);
         heading.setGravity(Gravity.CENTER);
@@ -381,6 +381,10 @@ public final class AudioEditorActivity extends Activity {
         String mime=lastSaved==null?getContentResolver().getType(uri):lastSaved.mime;
         NotebookShare.shareAudio(this,uri,mime,
             lastSaved==null?sourceName:lastSaved.name);
+    }
+    @Override public void onBackPressed(){
+        stopPreview();
+        LogosNavigation.backOrHome(this);
     }
     @Override protected void onPause(){stopPreview();super.onPause();}
     @Override protected void onDestroy(){
