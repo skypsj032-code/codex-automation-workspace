@@ -77,7 +77,7 @@ for n in nodes:
   print('WAVE_UI:',repr(t),repr(d),'enabled=',n.get('enabled'))
 assert any('음악 파형 편집' in n.get('text','') for n in nodes), 'editor not visible'
 assert not any('파형 분석 실패' in n.get('text','') for n in nodes), 'waveform analysis failed'
-assert any('파형 데이터' in n.get('content-desc','') for n in nodes), 'no actual waveform snapshot was published'
+assert any('파형 데이터' in n.get('content-desc','') and '소리 감지' in n.get('content-desc','') for n in nodes), 'no actual non-silent waveform snapshot was published'
 buttons=[n for n in nodes if '선택 구간 저장' in n.get('text','') and 'NotebookLM' not in n.get('text','')]
 assert buttons and buttons[0].get('enabled')=='true', 'editing remained blocked by waveform scan'
 print('LONG_WAVEFORM_PARTIAL_AND_EDITABLE_PASS')

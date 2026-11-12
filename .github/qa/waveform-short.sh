@@ -2,16 +2,17 @@
 set -euo pipefail
 PKG=yonsei_church.yonsei.tv.mod
 APK=qa-apk/church_tv_mod_pip_background_recording.apk
+OLD_APK=qa-old/church_tv_mod_pip_background_recording.apk
 adb root || true
 adb wait-for-device
 adb shell settings put secure immersive_mode_confirmations confirmed || true
-adb install -r "$APK"
+adb install -r "$OLD_APK"
 mkdir -p qa16
 trap 'adb logcat -d -v threadtime > qa16/logcat.txt 2>/dev/null || true; adb exec-out screencap -p > qa16/final-screen.png 2>/dev/null || true' EXIT
 adb logcat -c || true
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
 mkdir -p qa8-apk
-cp "$APK" qa8-apk/
+cp "$OLD_APK" qa8-apk/
 adb shell am start -n "$PKG/com.church.recordmod.MobileHomeActivity" --es open_tab home
 sleep 8
 set +e
@@ -25,6 +26,11 @@ if [ ! -s qa8-content-uri.txt ];then
 fi
 URI=$(cat qa8-content-uri.txt)
 test -n "$URI"
+cp qa8-recorded-audio.bin qa16/legacy.m4a
+python3 .github/qa/check-aac-audio.py qa16/legacy.m4a legacy
+# Upgrade the same installation, retaining the old recording and its URI.
+adb shell am force-stop "$PKG"
+adb install -r "$APK"
 adb shell am start -n "$PKG/com.church.recordmod.MobileHomeActivity" --es open_tab more
 sleep 5
 adb shell am start -n "$PKG/com.church.recordmod.AudioEditorActivity" \
@@ -71,6 +77,8 @@ for n in $(seq 1 40);do
   sleep 2
 done
 grep -q '파형 분석 완료' qa16/ui.xml || { echo QA16_AUDIO_ANALYSIS_FAILED;exit 82; }
+grep -q '소리 감지' qa16/ui.xml || { echo QA16_LEGACY_SILENT_WAVEFORM;exit 92; }
+echo QA16_LEGACY_ACTUAL_PCM_WAVEFORM_PASS
 # Explicitly relaunch the legacy Intro while the editor is in use. It must not
 # open a fresh Home now or from its old delayed callback.
 adb shell am start -n "$PKG/yonsei_church.yonsei.tv.view.Intro.IntroActivity"
@@ -97,6 +105,10 @@ for n in $(seq 1 40);do
 done
 grep -q '저장 완료' qa16/ui.xml || { echo QA16_CLIP_SAVE_FAILED;exit 85; }
 grep -q '편집본 NotebookLM으로 보내기' qa16/ui.xml || { echo QA16_SAVED_CLIP_NOT_READY;exit 86; }
+adb shell 'find "/sdcard/Music/로고스박스 편집" -type f' | tr -d '\r' > qa16/clip-path.txt
+test -s qa16/clip-path.txt
+adb pull "$(head -n1 qa16/clip-path.txt)" qa16/legacy-clip.m4a >/dev/null
+python3 .github/qa/check-aac-audio.py qa16/legacy-clip.m4a standard
 tap_text '시작 00:00:01.000'
 adb shell input text '00:00:02.000'
 tap_text '적용'
@@ -110,3 +122,33 @@ sleep 3
 capture
 grep -q 'qa16-source_편집_' qa16/ui.xml || { echo QA16_EDITED_AUDIO_NOT_IN_LIBRARY;exit 89; }
 echo QA16_EDIT_AND_SHARE_GUARDS_PASS
+# Replace only files created by this synthetic emulator test. Record with the
+# upgraded APK and confirm that the new M4A contains individually muxed AAC.
+adb shell am force-stop "$PKG"
+adb shell content delete --uri "$URI" || true
+adb shell 'rm -rf "/sdcard/Music/로고스박스 편집"' || true
+rm -f qa8-content-uri.txt qa8-saved-files.txt qa8-recorded-audio.bin
+cp "$APK" qa8-apk/
+adb shell am start -n "$PKG/com.church.recordmod.MobileHomeActivity" --es open_tab home
+sleep 5
+set +e
+bash church-tv-mod/qa8_audio_record_playback.sh > qa16/new-record.log 2>&1
+new_status=$?
+set -e
+if [ ! -s qa8-recorded-audio.bin ] || [ ! -s qa8-content-uri.txt ];then
+  tail -60 qa16/new-record.log
+  echo "QA16_NEW_RECORD_FAILED: $new_status";exit 93
+fi
+cp qa8-recorded-audio.bin qa16/new-record.m4a
+python3 .github/qa/check-aac-audio.py qa16/new-record.m4a standard
+NEW_URI=$(cat qa8-content-uri.txt)
+adb shell am start -n "$PKG/com.church.recordmod.AudioEditorActivity" \
+  --es audio_editor_uri "$NEW_URI" --es audio_editor_name qa16-new.m4a
+for n in $(seq 1 40);do
+  capture || true
+  grep -q '파형 분석 완료' qa16/ui.xml && break
+  if grep -q '파형 분석 실패' qa16/ui.xml;then echo QA16_NEW_PROBE_FAILED;exit 94;fi
+  sleep 2
+done
+grep -q '파형 분석 완료' qa16/ui.xml && grep -q '소리 감지' qa16/ui.xml || { echo QA16_NEW_SILENT_WAVEFORM;exit 95; }
+echo QA16_NEW_CAPTURE_ACTUAL_PCM_WAVEFORM_PASS

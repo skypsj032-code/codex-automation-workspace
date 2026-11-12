@@ -306,9 +306,9 @@ public final class AudioEditorActivity extends Activity {
                     status.setText("파형 분석 중에도 구간 선택과 미리 듣기, 저장을 사용할 수 있어요.");
                 });
                 AudioClipEngine.Scan scanned=AudioClipEngine.scanProgressively(this,uri,info,
-                    (peaks,totalPeaks,decodedMs,percent)->handler.post(()->{
+                    (peaks,totalPeaks,decodedMs,percent,hasSignal)->handler.post(()->{
                         if(!isCurrentSource(revision,uri))return;
-                        waveform.updateWaveform(peaks,totalPeaks,percent);
+                        waveform.updateWaveform(peaks,totalPeaks,percent,hasSignal);
                         waveformStatus.setText(percent>=100?
                             "파형 분석 완료 · 전체 버튼으로 전체 보기":
                             "파형 분석 "+percent+"% · "+time(decodedMs)+" / "+time(durationMs));
@@ -316,7 +316,7 @@ public final class AudioEditorActivity extends Activity {
                 handler.post(()->{
                     if(!isCurrentSource(revision,uri))return;
                     // Progress updates do not reset a selection made while scanning.
-                    waveform.updateWaveform(scanned.peaks,scanned.peaks.length,100);
+                    waveform.updateWaveform(scanned.peaks,scanned.peaks.length,100,scanned.hasSignal);
                     waveformStatus.setText("파형 분석 완료 · 전체 버튼으로 전체 보기");
                     if(!busy&&lastSaved==null&&status.getText().toString().startsWith("파형 분석 중에도"))
                         status.setText("파형 분석 완료 · 시작과 끝을 조절해 주세요");

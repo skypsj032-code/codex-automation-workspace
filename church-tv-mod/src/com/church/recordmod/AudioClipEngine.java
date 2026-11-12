@@ -33,7 +33,7 @@ public final class AudioClipEngine {
     public interface Progress { void update(int percent); }
     /** A snapshot contains only decoded peaks, not synthetic audio data. */
     public interface WaveformProgress {
-        void update(float[] decodedPeaks,int totalPeaks,long decodedMs,int percent);
+        void update(float[] decodedPeaks,int totalPeaks,long decodedMs,int percent,boolean hasSignal);
     }
     public static final class Info {
         public final long durationMs;
@@ -46,7 +46,8 @@ public final class AudioClipEngine {
     public static final class Scan {
         public final Info info;
         public final float[] peaks;
-        Scan(Info i,float[] p){info=i;peaks=p;}
+        public final boolean hasSignal;
+        Scan(Info i,float[] p,boolean signal){info=i;peaks=p;hasSignal=signal;}
     }
     public static final class Saved {
         public final Uri uri;
@@ -167,6 +168,11 @@ public final class AudioClipEngine {
             decoder.start();
             MediaCodec.BufferInfo result=new MediaCodec.BufferInfo();
             boolean inputDone=false,outputDone=false;
+            ByteBuffer compressed=ByteBuffer.allocateDirect(4*1024*1024);
+            boolean aac="audio/mp4a-latm".equals(mime);
+            int adtsMode=-1,groupOffset=0,groupEnd=0,groupIndex=0;
+            long groupPts=0;
+            AdtsFrames.Timeline adtsTimes=new AdtsFrames.Timeline(info.rate);
             int timeouts=0;
             while(!outputDone&&!Thread.currentThread().isInterrupted()){
                 if(!inputDone){
@@ -175,14 +181,37 @@ public final class AudioClipEngine {
                         ByteBuffer data=decoder.getInputBuffer(slot);
                         if(data==null)throw new IllegalStateException("디코더 입력 버퍼 오류");
                         data.clear();
-                        int length=extractor.readSampleData(data,0);
-                        long pts=extractor.getSampleTime();
-                        if(length<0||pts>stopUs+250000){
-                            decoder.queueInputBuffer(slot,0,0,0,MediaCodec.BUFFER_FLAG_END_OF_STREAM);
-                            inputDone=true;
-                        }else{
+                        if(groupOffset>=groupEnd){
+                            compressed.clear();
+                            int n=extractor.readSampleData(compressed,0);
+                            long pts=extractor.getSampleTime();
+                            if(n<0||pts<0||pts>stopUs+250000){
+                                decoder.queueInputBuffer(slot,0,0,0,MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+                                inputDone=true;
+                            }else{
+                                compressed.position(0);compressed.limit(n);
+                                if(adtsMode<0)adtsMode=aac&&AdtsFrames.isCompleteSequence(compressed,0,n)?1:0;
+                                if(adtsMode==1&&!AdtsFrames.isCompleteSequence(compressed,0,n))
+                                    throw new IllegalArgumentException("AAC 프레임이 손상되어 읽지 못했습니다");
+                                groupOffset=0;groupEnd=n;groupPts=pts;groupIndex=0;
+                                extractor.advance();
+                            }
+                        }
+                        if(!inputDone){
+                            int offset=groupOffset, length=groupEnd-groupOffset;
+                            long pts=groupPts;
+                            if(adtsMode==1){
+                                int header=AdtsFrames.headerLength(compressed,offset);
+                                int frame=AdtsFrames.frameLength(compressed,offset);
+                                offset+=header;length=frame-header;
+                                pts=adtsTimes.adjust(groupPts+groupIndex*adtsTimes.step());
+                                groupOffset+=frame;groupIndex++;
+                            }else groupOffset=groupEnd;
+                            if(length>data.remaining())throw new IllegalStateException("오디오 프레임이 디코더 버퍼보다 큽니다");
+                            compressed.position(offset);compressed.limit(offset+length);
+                            data.put(compressed);
+                            compressed.limit(groupEnd);compressed.position(0);
                             decoder.queueInputBuffer(slot,0,length,Math.max(0,pts),0);
-                            extractor.advance();
                         }
                     }
                 }
@@ -232,6 +261,7 @@ public final class AudioClipEngine {
         final int length=(int)Math.max(240,Math.min(900000,totalUs/5000));
         final float[] peaks=new float[length];
         final int[] highest={-1};
+        final float[] maxPeak={0};
         final long[] decodedFrames={0},latestUs={0},lastUpdateNs={0};
         decode(context,uri,0,Long.MAX_VALUE-1000000,(buf,ptsUs,rate,channels,fmt)->{
             int bytes=bytesPerSample(fmt),frameBytes=channels*bytes;
@@ -245,6 +275,7 @@ public final class AudioClipEngine {
             for(int f=0;f<frames;f++){
                 float max=0;
                 for(int c=0;c<channels;c++)max=Math.max(max,amplitude(buf,fmt));
+                if(max>maxPeak[0])maxPeak[0]=max;
                 int ix=(int)Math.max(0,Math.min(length-1,position));
                 if(max>peaks[ix])peaks[ix]=max;
                 if(ix>highest[0])highest[0]=ix;
@@ -259,14 +290,14 @@ public final class AudioClipEngine {
                     lastUpdateNs[0]=now;
                     int count=Math.min(length,Math.max(1,highest[0]+1));
                     int percent=(int)Math.max(0,Math.min(99,(double)latestUs[0]*100/totalUs));
-                    waveform.update(Arrays.copyOf(peaks,count),length,latestUs[0]/1000L,percent);
+                    waveform.update(Arrays.copyOf(peaks,count),length,latestUs[0]/1000L,percent,maxPeak[0]>.0005f);
                 }
             }
         },callback);
         if(decodedFrames[0]==0)throw new IllegalArgumentException("오디오 파형 데이터를 읽지 못했습니다");
         if(callback!=null)callback.update(100);
-        if(waveform!=null)waveform.update(peaks,length,info.durationMs,100);
-        return new Scan(info,peaks);
+        if(waveform!=null)waveform.update(peaks,length,info.durationMs,100,maxPeak[0]>.0005f);
+        return new Scan(info,peaks,maxPeak[0]>.0005f);
     }
     private static File makeTemp(Context c,String extension)throws Exception{
         return File.createTempFile("logos_trim_",extension,c.getCacheDir());
@@ -281,6 +312,7 @@ public final class AudioClipEngine {
             ex.setDataSource(c,uri,null);
             int track=audioTrack(ex);
             ex.selectTrack(track);
+            Info audioInfo=getInfo(ex.getTrackFormat(track));
             int outTrack=0;
             if(!mpeg){
                 mux=new MediaMuxer(output.getAbsolutePath(),
@@ -289,10 +321,12 @@ public final class AudioClipEngine {
                 mux.start();muxStarted=true;
             }
             ex.seekTo(startUs,MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
-            ByteBuffer sample=ByteBuffer.allocateDirect(1024*1024);
+            ByteBuffer sample=ByteBuffer.allocateDirect(4*1024*1024);
             MediaCodec.BufferInfo bufferInfo=new MediaCodec.BufferInfo();
             long first=-1;
             boolean wrote=false;
+            int adtsMode=-1;
+            AdtsFrames.Timeline adtsTimes=new AdtsFrames.Timeline(audioInfo.rate);
             try(FileOutputStream mp3=mpeg?new FileOutputStream(output):null){
                 while(!Thread.currentThread().isInterrupted()){
                     sample.clear();
@@ -300,7 +334,26 @@ public final class AudioClipEngine {
                     if(timestamp<0||timestamp>=endUs)break;
                     int n=ex.readSampleData(sample,0);
                     if(n<0)break;
-                    if(timestamp>=startUs){
+                    sample.position(0);sample.limit(n);
+                    if(adtsMode<0)adtsMode=!mpeg&&AdtsFrames.isCompleteSequence(sample,0,n)?1:0;
+                    if(adtsMode==1){
+                        if(!AdtsFrames.isCompleteSequence(sample,0,n))
+                            throw new IllegalArgumentException("AAC 프레임이 손상되었습니다");
+                        int offset=0,index=0;
+                        while(offset<n){
+                            int header=AdtsFrames.headerLength(sample,offset);
+                            int frame=AdtsFrames.frameLength(sample,offset);
+                            long framePts=adtsTimes.adjust(timestamp+index*adtsTimes.step());
+                            if(framePts>=startUs&&framePts<endUs){
+                                if(first<0)first=framePts;
+                                sample.position(0);sample.limit(n);
+                                bufferInfo.set(offset+header,frame-header,Math.max(0,framePts-first),ex.getSampleFlags());
+                                mux.writeSampleData(outTrack,sample,bufferInfo);
+                                wrote=true;
+                            }
+                            offset+=frame;index++;
+                        }
+                    }else if(timestamp>=startUs){
                         if(first<0)first=timestamp;
                         if(mpeg){
                             byte[] bytes=new byte[n];

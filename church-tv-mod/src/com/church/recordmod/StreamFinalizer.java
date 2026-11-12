@@ -30,6 +30,10 @@ public final class StreamFinalizer {
             if (count == 0) throw new IOException("영상/음성 트랙이 없습니다");
             int[] mapped = new int[count];
             Arrays.fill(mapped, -1);
+            boolean[] aacTrack=new boolean[count];
+            int[] adtsMode=new int[count];
+            Arrays.fill(adtsMode,-1);
+            AdtsFrames.Timeline[] adtsTimes=new AdtsFrames.Timeline[count];
             int audioCount = 0;
             int videoCount = 0;
             muxer = new MediaMuxer(destination.getAbsolutePath(),
@@ -42,6 +46,7 @@ public final class StreamFinalizer {
                 boolean video = mime.startsWith("video/");
                 if(audio)sourceHasAudio=true;
                 if (audio && "audio/mp4a-latm".equals(mime)) {
+                    aacTrack[i]=true;
                     mapped[i] = muxer.addTrack(format);
                     extractor.selectTrack(i);
                     audioCount++;
@@ -77,7 +82,10 @@ public final class StreamFinalizer {
                 if(trackMime!=null && trackMime.startsWith("audio/") &&
                     fmt.containsKey(MediaFormat.KEY_SAMPLE_RATE)){
                     int rate=fmt.getInteger(MediaFormat.KEY_SAMPLE_RATE);
-                    if(rate>0)nominalStep[i]=Math.max(1L,1024000000L/rate);
+                    if(rate>0){
+                        nominalStep[i]=Math.max(1L,1024000000L/rate);
+                        adtsTimes[i]=new AdtsFrames.Timeline(rate);
+                    }
                 }else if(trackMime!=null && trackMime.startsWith("video/") &&
                     fmt.containsKey(MediaFormat.KEY_FRAME_RATE)){
                     int fps=fmt.getInteger(MediaFormat.KEY_FRAME_RATE);
@@ -99,28 +107,40 @@ public final class StreamFinalizer {
                     if (!extractor.advance()) break;
                     continue;
                 }
-                long sourcePts = extractor.getSampleTime();
-                if (sourcePts < 0) break;
-                if(firstSourcePts[originalTrack]<0)
-                    firstSourcePts[originalTrack]=sourcePts;
-                long pts=sourcePts-firstSourcePts[originalTrack]+timeShift[originalTrack];
-                // HLS MPEG-TS segments can repeat/reset their PTS. The old
-                // code incremented by one MICROSECOND, which creates invalid
-                // AAC sample durations and fails native MP4Writer with -1007.
-                // Preserve a full AAC frame duration when timestamps reset.
-                if(previousPts[originalTrack]>=0){
-                    long sourceDelta=sourcePts-previousSourcePts[originalTrack];
-                    if(sourceDelta<=0 || pts<=previousPts[originalTrack]){
-                        long corrected=previousPts[originalTrack]+nominalStep[originalTrack];
-                        timeShift[originalTrack]+=corrected-pts;
-                        pts=corrected;
+                long samplePts = extractor.getSampleTime();
+                if (samplePts < 0) break;
+                buffer.position(0);buffer.limit(size);
+                if(aacTrack[originalTrack]&&adtsMode[originalTrack]<0)
+                    adtsMode[originalTrack]=AdtsFrames.isCompleteSequence(buffer,0,size)?1:0;
+                boolean grouped=adtsMode[originalTrack]==1;
+                if(grouped&&!AdtsFrames.isCompleteSequence(buffer,0,size))
+                    throw new IOException("손상된 AAC 프레임이 있어 원본을 보관합니다");
+                if(grouped&&adtsTimes[originalTrack]==null)
+                    throw new IOException("AAC 샘플 속도를 알 수 없어 원본을 보관합니다");
+                int offset=0,index=0;
+                do {
+                    int header=grouped?AdtsFrames.headerLength(buffer,offset):0;
+                    int frame=grouped?AdtsFrames.frameLength(buffer,offset):size;
+                    long sourcePts=grouped?adtsTimes[originalTrack].adjust(
+                        samplePts+index*adtsTimes[originalTrack].step()):samplePts;
+                    if(firstSourcePts[originalTrack]<0)
+                        firstSourcePts[originalTrack]=sourcePts;
+                    long pts=sourcePts-firstSourcePts[originalTrack]+timeShift[originalTrack];
+                    // Restore a full frame interval for reset/repeated segment PTS.
+                    if(previousPts[originalTrack]>=0){
+                        long sourceDelta=sourcePts-previousSourcePts[originalTrack];
+                        if(sourceDelta<=0 || pts<=previousPts[originalTrack]){
+                            long corrected=previousPts[originalTrack]+nominalStep[originalTrack];
+                            timeShift[originalTrack]+=corrected-pts;pts=corrected;
+                        }
                     }
-                }
-                previousSourcePts[originalTrack]=sourcePts;
-                previousPts[originalTrack]=pts;
-                info.set(0, size, pts, extractor.getSampleFlags() & 1);
-                muxer.writeSampleData(mapped[originalTrack], buffer, info);
-                samples++;
+                    previousSourcePts[originalTrack]=sourcePts;
+                    previousPts[originalTrack]=pts;
+                    buffer.position(0);buffer.limit(size);
+                    info.set(offset+header,frame-header,pts,extractor.getSampleFlags() & 1);
+                    muxer.writeSampleData(mapped[originalTrack],buffer,info);
+                    samples++;offset+=frame;index++;
+                }while(offset<size);
                 if (!extractor.advance()) break;
             }
             if (samples == 0) throw new IOException("변환할 샘플이 없습니다");
@@ -180,7 +200,9 @@ public final class StreamFinalizer {
                     int size=extractor.readSampleData(buffer,0);
                     if(size<0)break;
                     if(size==0){if(!extractor.advance())break;continue;}
-                    if(size>4*1024*1024-7)
+                    buffer.position(0);buffer.limit(size);
+                    boolean alreadyAdts=AdtsFrames.isCompleteSequence(buffer,0,size);
+                    if(!alreadyAdts&&size>8191-7)
                         throw new IOException("AAC 프레임이 너무 큽니다");
                     int frame=size+7;
                     byte[] header=new byte[7];
@@ -191,7 +213,7 @@ public final class StreamFinalizer {
                     header[4]=(byte)((frame>>3)&255);
                     header[5]=(byte)(((frame&7)<<5)|0x1f);
                     header[6]=(byte)0xfc;
-                    output.write(header);
+                    if(!alreadyAdts)output.write(header);
                     byte[] payload=new byte[size];
                     buffer.position(0);
                     buffer.get(payload);
@@ -242,8 +264,15 @@ public final class StreamFinalizer {
                 check.selectTrack(i);
                 check.seekTo(0,MediaExtractor.SEEK_TO_CLOSEST_SYNC);
                 ByteBuffer buf=ByteBuffer.allocateDirect(4*1024*1024);
-                if(check.readSampleData(buf,0)<=0)
+                int sampleSize=check.readSampleData(buf,0);
+                if(sampleSize<=0)
                     throw new IOException("미디어 트랙은 있으나 재생할 샘플이 없습니다");
+                buf.position(0);buf.limit(sampleSize);
+                String filename=file.getName().toLowerCase(java.util.Locale.US);
+                if("audio/mp4a-latm".equals(mime)&&
+                    (filename.endsWith(".m4a")||filename.endsWith(".mp4"))&&
+                    AdtsFrames.isCompleteSequence(buf,0,sampleSize))
+                    throw new IOException("AAC 데이터가 MP4에 맞지 않아 원본을 보관합니다");
                 if(mime.startsWith("audio/"))foundAudio=true;
                 if(mime.startsWith("video/"))foundVideo=true;
                 check.unselectTrack(i);

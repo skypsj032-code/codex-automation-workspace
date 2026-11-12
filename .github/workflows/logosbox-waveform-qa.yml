@@ -34,6 +34,13 @@ jobs:
           echo "VERIFIED_BUILD_RUN=$RUN_ID"
           gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name Church-TV-PIP-Background-Recording-APK --dir qa-apk
           sha256sum qa-apk/church_tv_mod_pip_background_recording.apk
+          java -m jdk.compiler/com.sun.tools.javac.Main -d /tmp/adts-test church-tv-mod/src/com/church/recordmod/AdtsFrames.java church-tv-mod/tests/AdtsFramesTest.java
+          java -cp /tmp/adts-test com.church.recordmod.AdtsFramesTest
+          if [ '${{ matrix.suite }}' = short ];then
+            mkdir -p qa-old
+            gh run download 43178236358 --repo "$GITHUB_REPOSITORY" --name Church-TV-PIP-Background-Recording-APK --dir qa-old
+            echo '662aa4d9082f429302bd0fce0c0c933bbfbafd7a663b7bda4701f416319e8620  qa-old/church_tv_mod_pip_background_recording.apk' | sha256sum -c -
+          fi
           if ! command -v ffmpeg >/dev/null;then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg;fi
           ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=320x180:rate=15 -f lavfi -i sine=frequency=500:sample_rate=44100 -t 2 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 30 -c:a aac -b:a 96k -ar 44100 -f mpegts hls/sample.ts
           if [ '${{ matrix.suite }}' = long ];then

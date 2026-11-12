@@ -69,11 +69,12 @@ public final class AudioWaveformView extends View {
         invalidate();notifySelection();
     }
     /** Refresh decoded data without moving the user's selection or viewport. */
-    public void updateWaveform(float[] decoded,int expectedPeaks,int percent){
+    public void updateWaveform(float[] decoded,int expectedPeaks,int percent,boolean hasSignal){
         peaks=decoded==null?new float[0]:decoded;
         totalPeaks=Math.max(peaks.length,expectedPeaks);
         if(peaks.length>0)setContentDescription(percent>=100?
-            "파형 데이터 분석 완료":"파형 데이터 분석 중 "+percent+"%");
+            "파형 데이터 분석 완료 · "+(hasSignal?"소리 감지":"무음"):
+            "파형 데이터 분석 중 "+percent+"% · "+(hasSignal?"소리 감지":"무음"));
         invalidate();
     }
     /** Long recordings open on the beginning so early real peaks are visible. */
