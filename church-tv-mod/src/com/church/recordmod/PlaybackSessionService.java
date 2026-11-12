@@ -62,6 +62,8 @@ public final class PlaybackSessionService extends Service {
     private boolean destroyed;
     private int retries;
     private int resumePosition;
+    private int videoRecoveryAttempts;
+    private boolean videoRecoveryPending;
     private long lastPersist;
     private final Runnable heartbeat=new Runnable(){
         @Override public void run(){
@@ -224,6 +226,8 @@ public final class PlaybackSessionService extends Service {
         manuallyPaused=false;
         ready=false;
         retries=0;
+        videoRecoveryAttempts=0;
+        videoRecoveryPending=false;
         resumePosition=Math.max(0,position);
         savePlaybackSnapshot();
         startForeground(NOTIFY_ID,notification());
@@ -279,6 +283,31 @@ public final class PlaybackSessionService extends Service {
                 }
                 return true;
             });
+            player.setOnInfoListener((p,what,extra)->{
+                if(media!=p)return false;
+                if(what==MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START){
+                    videoRecoveryAttempts=0;
+                    videoRecoveryPending=false;
+                }else if(what==MediaPlayer.MEDIA_INFO_VIDEO_NOT_PLAYING &&
+                        !manuallyPaused && !listeningMode && surface!=null &&
+                        surface.getSurface()!=null && surface.getSurface().isValid() &&
+                        !videoRecoveryPending && videoRecoveryAttempts<2){
+                    // A decoder may fail when a running player changes surfaces.
+                    // Retry only twice without disturbing an audio-only session.
+                    videoRecoveryPending=true;
+                    videoRecoveryAttempts++;
+                    try{resumePosition=Math.max(0,p.getCurrentPosition());}catch(Exception ignored){}
+                    Log.w(TAG,"VIDEO_NOT_PLAYING; retry="+videoRecoveryAttempts);
+                    main.postDelayed(()->{
+                        if(media!=p||!videoRecoveryPending)return;
+                        videoRecoveryPending=false;
+                        if(!destroyed&&!manuallyPaused&&!listeningMode&&
+                                surface!=null&&surface.getSurface()!=null&&surface.getSurface().isValid())
+                            prepareMedia();
+                    },1200);
+                }
+                return false;
+            });
             player.setOnCompletionListener(p->{
                 if(media!=p)return;
                 if(live && !manuallyPaused){
@@ -308,7 +337,8 @@ public final class PlaybackSessionService extends Service {
         if(destroyed)return;
         surface=newSurface;
         if(media!=null){
-            try{media.setDisplay(newSurface);}catch(Exception ignored){}
+            try{media.setDisplay(newSurface);}
+            catch(Exception error){Log.w(TAG,"Video surface attachment failed",error);}
         }
     }
     public void userPause(){
