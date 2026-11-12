@@ -162,6 +162,10 @@ def replace_intro_label(m):
     updated, n = re.subn(r'android:label="[^"]+"',
                          'android:label="연세중앙교회 로고스박스"', tag, count=1)
     if n != 1: raise SystemExit('Intro launcher label not found')
+    # Initialise the legacy launcher but never keep its splash behind the
+    # Logosbox catalog; otherwise Back can unexpectedly reopen Intro.
+    if 'android:noHistory=' not in updated:
+        updated=updated[:-1]+' android:noHistory="true">'
     return updated
 s, changed = re.subn(intro_tag, replace_intro_label, s, count=1)
 if changed != 1: raise SystemExit('Intro launcher activity not found')
@@ -255,8 +259,7 @@ services+='''
                  android:theme="@android:style/Theme.Material.Light.NoActionBar"
                  android:label="음악 파형 편집" />
         <activity android:name="com.church.recordmod.RecordedMediaActivity"
-                 android:taskAffinity="yonsei_church.yonsei.tv.mod.saved"
-                 android:launchMode="singleTask"
+                 android:launchMode="singleTop"
                  android:exported="false" android:supportsPictureInPicture="true"
                  android:resizeableActivity="true"
                  android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
@@ -264,8 +267,7 @@ services+='''
                  android:theme="@android:style/Theme.Material.Light.NoActionBar"
                  android:label="저장 영상 재생" />
         <activity android:name="com.church.recordmod.MobilePlayerActivity"
-                  android:launchMode="singleTask"
-                  android:taskAffinity="yonsei_church.yonsei.tv.mod.player"
+                  android:launchMode="singleTop"
                   android:exported="false"
                   android:screenOrientation="unspecified"
                   android:supportsPictureInPicture="true"
@@ -320,9 +322,9 @@ manifest.write_text(s,encoding='utf8')
 # Bump version metadata saved in apktool.yml.
 meta=root/'apktool.yml'
 y=meta.read_text(encoding='utf8')
-y,n=re.subn(r'(?m)^(\s*versionCode:\s*)[^\n]+$',lambda m:m.group(1)+"10829",y,count=1)
+y,n=re.subn(r'(?m)^(\s*versionCode:\s*)[^\n]+$',lambda m:m.group(1)+"10830",y,count=1)
 if n!=1:raise SystemExit('apktool.yml versionCode not found')
-y,n=re.subn(r'(?m)^(\s*versionName:\s*)[^\n]+$',lambda m:m.group(1)+"5.5.1-InApp-BackFix",y,count=1)
+y,n=re.subn(r'(?m)^(\s*versionName:\s*)[^\n]+$',lambda m:m.group(1)+"5.6.0-Connected-Motion",y,count=1)
 if n!=1:raise SystemExit('apktool.yml versionName not found')
 meta.write_text(y,encoding='utf8')
 
