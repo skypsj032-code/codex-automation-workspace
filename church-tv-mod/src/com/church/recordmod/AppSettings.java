@@ -161,10 +161,9 @@ public final class AppSettings {
                     if(activity.getPackageName().equals(ownPackage)){
                         foreground=new WeakReference<Activity>(activity);
                         applyOrientation(activity);
-                        if(!(activity instanceof RecordingNameActivity)){
-                            activity.getWindow().getDecorView().post(
-                                ()->RecordingNameActivity.maybeLaunch(activity));
-                        }
+                        // Pending filename prompts belong to the completed
+                        // recording workflow. Never steal focus from video
+                        // playback, audio editing, PiP or app navigation.
                     }
                 }
                 @Override public void onActivityPaused(Activity activity){
@@ -178,10 +177,9 @@ public final class AppSettings {
             });
             final BroadcastReceiver recordingReady=new BroadcastReceiver(){
                 @Override public void onReceive(Context context,Intent intent){
-                    Activity visible=foreground.get();
-                    if(visible!=null && !visible.isFinishing())
-                        visible.getWindow().getDecorView().post(
-                            ()->RecordingNameActivity.maybeLaunch(visible));
+                    // Notification and the file library expose filename
+                    // editing. Avoid launching a blocking dialog over playback
+                    // when a recording finishes in the background.
                 }
             };
             IntentFilter finishFilter=new IntentFilter(RecordingNames.ACTION_READY);
