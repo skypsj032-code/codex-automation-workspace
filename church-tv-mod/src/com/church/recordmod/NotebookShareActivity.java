@@ -10,6 +10,9 @@ import android.widget.Toast;
 public final class NotebookShareActivity extends Activity {
     private static final int PICK_AUDIO = 6412;
 
+    @Override public void onBackPressed(){
+        LogosNavigation.backOrHome(this);
+    }
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         AppSettings.base(this);
@@ -23,7 +26,7 @@ public final class NotebookShareActivity extends Activity {
             } catch (Exception e) {
                 Toast.makeText(this, "음악 파일 선택기를 열 수 없습니다",
                     Toast.LENGTH_LONG).show();
-                finish();
+                LogosNavigation.backOrHome(this);
             }
         }
     }
@@ -39,6 +42,6 @@ public final class NotebookShareActivity extends Activity {
             catch (Exception ignored) {}
             NotebookShare.shareAudio(this, uri, mime, "선택한 음성 파일");
         }
-        finish();
+        LogosNavigation.backOrHome(this);
     }
 }
