@@ -111,13 +111,13 @@ for n in $(seq 1 45);do
   sleep 2
 done
 grep -q 'Ⅱ 일시정지' qa16/ui.xml || { echo QA16_LEGACY_PREVIEW_FAILED;exit 96; }
+tap_text 'Ⅱ 일시정지'
+capture
+grep -q '이어 듣기' qa16/ui.xml || { echo QA16_PREVIEW_PAUSE_FAILED;exit 98; }
 adb shell "find /data/user/0/$PKG/cache -name 'logos_trim_*.m4a' -type f" | tr -d '\r' > qa16/preview-path.txt
 test -s qa16/preview-path.txt || { echo QA16_LEGACY_PREVIEW_COPY_MISSING;exit 97; }
 adb pull "$(head -n1 qa16/preview-path.txt)" qa16/preview.m4a >/dev/null
 python3 .github/qa/check-aac-audio.py qa16/preview.m4a standard
-tap_text '일시정지'
-capture
-grep -q '이어 듣기' qa16/ui.xml || { echo QA16_PREVIEW_PAUSE_FAILED;exit 98; }
 echo QA16_LEGACY_PREVIEW_AND_PAUSE_PASS
 # Explicitly relaunch the legacy Intro while the editor is in use. It must not
 # open a fresh Home now or from its old delayed callback.

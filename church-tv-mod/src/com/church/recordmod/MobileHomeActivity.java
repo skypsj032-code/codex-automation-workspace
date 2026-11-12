@@ -575,28 +575,46 @@ public final class MobileHomeActivity extends Activity {
     }
     private void renderMore(){
         pageHeading("둘러보기","예배, 찬양, 기도음악과 지난 방송");
-        addMenuAction("영상 검색","search",null);
-        addMenuAction("예배","worship",null);
-        addMenuAction("찬양","praise",null);
-        addMenuAction("기도음악","prayer",null);
-        addMenuAction("다시보기","replay",null);
-        addMenuAction("뉴스","news",null);
-        addMenuAction("문화·행사","culture",null);
-        addMenuAction("기획·특집","special",null);
-        addMenuAction("어린이","kids",null);
+        LinearLayout browse=menuGroup();
+        addMenuAction(browse,"영상 검색","search",null);
+        addMenuAction(browse,"예배","worship",null);
+        addMenuAction(browse,"찬양","praise",null);
+        addMenuAction(browse,"기도음악","prayer",null);
+        addMenuAction(browse,"다시보기","replay",null);
+        addMenuAction(browse,"뉴스","news",null);
+        addMenuAction(browse,"문화·행사","culture",null);
+        addMenuAction(browse,"기획·특집","special",null);
+        addMenuAction(browse,"어린이","kids",null);
         pageHeading("녹화·편집 도구","녹화 예약과 오디오 작업");
-        addMenuAction("녹화 예약 관리",null,RecordingScheduleActivity.class);
-        addMenuAction("음악 파형 편집",null,AudioEditorActivity.class);
-        addMenuAction("NotebookLM으로 음악 보내기",null,NotebookShareActivity.class);
+        LinearLayout tools=menuGroup();
+        addMenuAction(tools,"녹화 예약 관리",null,RecordingScheduleActivity.class);
+        addMenuAction(tools,"음악 파형 편집",null,AudioEditorActivity.class);
+        addMenuAction(tools,"NotebookLM으로 음악 보내기",null,NotebookShareActivity.class);
         pageHeading("앱 관리",null);
-        addMenuAction("설정",null,SettingsActivity.class);
+        addMenuAction(menuGroup(),"설정",null,SettingsActivity.class);
     }
-    private void addMenuAction(String label,String mode,Class<?> destination){
-        Button item=button(label+"     ›");
-        item.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);
-        item.setTextSize(14);
-        item.setMinHeight(dp(49));
-        page.addView(item,verticalSpace(1,5));
+    private LinearLayout menuGroup(){
+        LinearLayout group=column();group.setBackground(bg(AppleStyle.SURFACE,15));
+        group.setClipToOutline(true);page.addView(group,verticalSpace(3,12));
+        return group;
+    }
+    private void addMenuAction(LinearLayout group,String label,String mode,Class<?> destination){
+        if(group.getChildCount()>0){
+            View separator=new View(this);separator.setBackgroundColor(AppleStyle.SEPARATOR);
+            LinearLayout.LayoutParams line=new LinearLayout.LayoutParams(-1,dp(1));
+            line.leftMargin=dp(16);group.addView(separator,line);
+        }
+        LinearLayout item=row();item.setPadding(dp(16),0,dp(16),0);
+        item.setContentDescription(label);item.setClickable(true);item.setFocusable(true);
+        android.util.TypedValue value=new android.util.TypedValue();
+        if(getTheme().resolveAttribute(android.R.attr.selectableItemBackground,value,true))
+            item.setBackgroundResource(value.resourceId);
+        TextView title=text(label,15,WHITE,false);title.setSingleLine(true);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        item.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        TextView arrow=text("›",23,AppleStyle.TERTIARY,false);
+        item.addView(arrow,new LinearLayout.LayoutParams(-2,-2));
+        group.addView(item,new LinearLayout.LayoutParams(-1,dp(50)));
         item.setOnClickListener(v->{
             if(destination!=null)LogosMotion.start(this,new Intent(this,destination));
             else choose(mode);

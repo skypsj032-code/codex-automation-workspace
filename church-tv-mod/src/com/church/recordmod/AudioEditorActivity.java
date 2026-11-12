@@ -195,7 +195,8 @@ public final class AudioEditorActivity extends Activity {
         status.setMaxLines(2);
         footer.addView(status,space(0,7));
         LinearLayout transport=horizontal();
-        undoButton=button("↶",false);undoButton.setContentDescription("이전 편집으로 돌아가기");
+        undoButton=button("↶",false);undoButton.setTextSize(20);
+        undoButton.setContentDescription("이전 편집으로 돌아가기");
         undoButton.setOnClickListener(v->applyHistory(false));
         transport.addView(undoButton,new LinearLayout.LayoutParams(dp(58),dp(46)));
         previewButton=button("▶ 재생",false);
@@ -203,7 +204,8 @@ public final class AudioEditorActivity extends Activity {
         previewButton.setOnClickListener(v->togglePreview());
         LinearLayout.LayoutParams playLp=new LinearLayout.LayoutParams(0,dp(46),1);
         playLp.leftMargin=dp(7);playLp.rightMargin=dp(7);transport.addView(previewButton,playLp);
-        redoButton=button("↷",false);redoButton.setContentDescription("다음 편집으로 다시 실행");
+        redoButton=button("↷",false);redoButton.setTextSize(20);
+        redoButton.setContentDescription("다음 편집으로 다시 실행");
         redoButton.setOnClickListener(v->applyHistory(true));
         transport.addView(redoButton,new LinearLayout.LayoutParams(dp(58),dp(46)));
         footer.addView(transport,space(0,7));

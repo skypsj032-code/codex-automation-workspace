@@ -101,7 +101,7 @@ for n in $(seq 1 15);do
 done
 grep -q 'Ⅱ 일시정지' wave-fixed/ui.xml || { echo WAVE_PREVIEW_DURING_SCAN_FAILED;exit 56; }
 echo LONG_WAVEFORM_PREVIEW_DURING_SCAN_PASS
-tap_text '일시정지'
+tap_text 'Ⅱ 일시정지'
 tap_text '끝 '
 adb shell input text '00:00:10.000'
 tap_text '적용'
