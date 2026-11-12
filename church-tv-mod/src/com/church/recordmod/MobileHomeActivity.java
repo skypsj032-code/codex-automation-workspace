@@ -100,14 +100,18 @@ public final class MobileHomeActivity extends Activity {
         AppSettings.base(this);
         userId=getSavedUserId();
         buildFrame();
-        choose("live".equals(getIntent().getStringExtra("open_tab"))?"live":"home");
+        String initial=getIntent().getStringExtra("open_tab");
+        choose("live".equals(initial)||"more".equals(initial)?initial:"home");
     }
 
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);
         setIntent(intent);
-        if(intent!=null && "live".equals(intent.getStringExtra("open_tab")))
-            choose("live");
+        if(intent!=null){
+            String tab=intent.getStringExtra("open_tab");
+            if("home".equals(tab)||"live".equals(tab)||"more".equals(tab))
+                choose(tab);
+        }
     }
     @Override public void onResume(){
         super.onResume();
@@ -206,7 +210,7 @@ public final class MobileHomeActivity extends Activity {
         all.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
         bottomTabs=row();
         bottomTabs.setBackgroundColor(AppleStyle.SURFACE);
-        bottomTabs.setPadding(dp(11),dp(5),dp(11),dp(6));
+        bottomTabs.setPadding(dp(7),0,dp(7),0);
         all.addView(bottomTabs,new LinearLayout.LayoutParams(-1,dp(61)));
         rebuildTabs();
     }
@@ -229,11 +233,13 @@ public final class MobileHomeActivity extends Activity {
         addTab("kids","어린이");
         addTab("search","⌕ 검색");
 
-        bottomTabs.removeAllViews();
-        bottom("home","⌂","홈");
-        bottom("live","●","라이브");
-        bottom("library","▤","보관함");
-        bottom("more","•••","더보기");
+        LogosNavigation.fill(this,bottomTabs,
+            "home".equals(current)?"home":"live".equals(current)?"live":"more",
+            tab->{
+                if("library".equals(tab)) {
+                    startActivity(new Intent(this,RecordingLibraryActivity.class));
+                }else if(!tab.equals(current))choose(tab);
+            });
     }
     private boolean categorySelected(String code){
         return code.equals(current)||("category".equals(current)&&
@@ -309,29 +315,29 @@ public final class MobileHomeActivity extends Activity {
         else if("more".equals(mode))renderMore();
     }
     private void renderMore(){
-        pageHeading("더보기","콘텐츠 분류와 로고스박스 기능");
-        addMenuAction("⌕  영상 검색","search",null);
-        addMenuAction("✝  예배","worship",null);
-        addMenuAction("♫  찬양","praise",null);
-        addMenuAction("▤  기도음악","prayer",null);
-        addMenuAction("↶  다시보기","replay",null);
-        addMenuAction("▣  뉴스","news",null);
-        addMenuAction("▥  문화·행사","culture",null);
-        addMenuAction("✧  기획·특집","special",null);
-        addMenuAction("♧  어린이","kids",null);
-        addMenuAction("⌚  자동 녹화 예약",null,RecordingScheduleActivity.class);
-        addMenuAction("▣  녹화 보관함",null,RecordingLibraryActivity.class);
-        addMenuAction("⇧  NotebookLM 음악파일 업로드",null,NotebookShareActivity.class);
-        addMenuAction("✂  음악 파형 확대·자르기",null,AudioEditorActivity.class);
-        addMenuAction("⚙  설정",null,SettingsActivity.class);
+        pageHeading("둘러보기","예배, 찬양, 기도음악과 지난 방송");
+        addMenuAction("영상 검색","search",null);
+        addMenuAction("예배","worship",null);
+        addMenuAction("찬양","praise",null);
+        addMenuAction("기도음악","prayer",null);
+        addMenuAction("다시보기","replay",null);
+        addMenuAction("뉴스","news",null);
+        addMenuAction("문화·행사","culture",null);
+        addMenuAction("기획·특집","special",null);
+        addMenuAction("어린이","kids",null);
+        pageHeading("녹화·편집 도구","녹화 예약과 오디오 작업");
+        addMenuAction("녹화 예약 관리",null,RecordingScheduleActivity.class);
+        addMenuAction("음악 파형 편집",null,AudioEditorActivity.class);
+        addMenuAction("NotebookLM으로 음악 보내기",null,NotebookShareActivity.class);
+        pageHeading("앱 관리",null);
+        addMenuAction("설정",null,SettingsActivity.class);
     }
     private void addMenuAction(String label,String mode,Class<?> destination){
-        Button item=button(label+"   ›");
+        Button item=button(label+"     ›");
         item.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);
-        item.setTextSize(15);
-        item.setMinHeight(dp(55));
-        item.setBackground(bg(AppleStyle.SURFACE,14));
-        page.addView(item,verticalSpace(2,6));
+        item.setTextSize(14);
+        item.setMinHeight(dp(49));
+        page.addView(item,verticalSpace(1,5));
         item.setOnClickListener(v->{
             if(destination!=null)startActivity(new Intent(this,destination));
             else choose(mode);
@@ -441,7 +447,7 @@ public final class MobileHomeActivity extends Activity {
         });
     }
     private void pageHeading(String main,String desc){
-        TextView header=text(main,22,WHITE,true);
+        TextView header=text(main,21,WHITE,true);
         header.setPadding(0,dp(7),0,dp(7));
         page.addView(header,verticalSpace(0,0));
         if(desc!=null&&!desc.isEmpty()){
