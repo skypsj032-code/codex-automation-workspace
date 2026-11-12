@@ -155,7 +155,20 @@ public final class AppSettings {
             registered=true;
             final String ownPackage=a.getPackageName();
             a.getApplication().registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
-                @Override public void onActivityCreated(Activity activity,Bundle state){}
+                @Override public void onActivityCreated(Activity activity,Bundle state){
+                    // The original TV application's watchdog/login code can
+                    // explicitly relaunch IntroActivity even after the user
+                    // has opened Logosbox. It briefly covers the current
+                    // screen with the legacy splash during Back navigation.
+                    // Finish that redundant Activity before onStart/onResume.
+                    if(activity.getClass().getName().equals(
+                        "yonsei_church.yonsei.tv.view.Intro.IntroActivity") &&
+                        MobileHomeActivity.hasActiveHome()){
+                        android.util.Log.w("LogosboxMotion",
+                            "SUPPRESS_LEGACY_INTRO_REENTRY");
+                        activity.finish();
+                    }
+                }
                 @Override public void onActivityStarted(Activity activity){}
                 @Override public void onActivityResumed(Activity activity){
                     if(activity.getPackageName().equals(ownPackage)){
