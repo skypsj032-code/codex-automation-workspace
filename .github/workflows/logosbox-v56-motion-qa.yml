@@ -17,7 +17,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          EXPECTED_SHA="b172ed1e9fd540d52046ec7bdf6c089a034b35f1"
+          EXPECTED_SHA="7f2738f5880ca0338c5790b4375c6d493aa6bada"
           RUN_ID=""
           mkdir -p qa11-apk
           for attempt in $(seq 1 45);do
