@@ -71,6 +71,7 @@ public final class MobileHomeActivity extends Activity {
     private boolean foreground=false;
     private boolean liveOpened=false;
     private boolean liveFetching=false;
+    private String lastLiveState="";
     private TextView quickRecordStatus;
     private boolean quickRecordChecking;
     private final Runnable recordingStatusPoll=new Runnable(){
@@ -402,6 +403,7 @@ public final class MobileHomeActivity extends Activity {
         current=mode;
         currentPage=1;
         liveOpened=false;
+        lastLiveState="";
         handler.removeCallbacks(liveTimer);
         transitionContent(forward);
         rebuildTabs();
@@ -982,6 +984,8 @@ public final class MobileHomeActivity extends Activity {
     }
 
     private void renderLiveWelcome(){
+        lastLiveState="";
+        page.removeAllViews();
         pageHeading("● 라이브 생방송","방송 일정에 따라 서버가 영상을 열면 재생할 수 있어요");
         TextView tip=text("실시간 방송 상태를 확인하고 있어요.\n"+
             "자동 대기가 켜져 있으면 방송 시작 후 이 화면에서 바로 입장합니다.",15,WHITE,false);
@@ -1006,8 +1010,14 @@ public final class MobileHomeActivity extends Activity {
                 liveFetching=false;
                 if(isFinishing()||job!=generation||!"live".equals(current))return;
                 if(raw==null){
-                    page.removeAllViews();pageHeading("라이브 연결 상태","방송 상태를 확인할 수 없습니다");
-                    error(why,()->{renderLiveWelcome();});
+                    String failure="ERROR:"+why;
+                    if(!failure.equals(lastLiveState)){
+                        lastLiveState=failure;
+                        page.removeAllViews();
+                        pageHeading("라이브 연결 상태","방송 상태를 확인할 수 없습니다");
+                        error(why,()->renderLiveWelcome());
+                        LogosMotion.reveal(page);
+                    }
                 }else{
                     try{handleLive(new JSONObject(raw));}
                     catch(Exception error){error("방송 정보 처리 오류: "+error.getMessage(),this::fetchLive);}
@@ -1028,6 +1038,11 @@ public final class MobileHomeActivity extends Activity {
         String flag=live.optString("liveflag","");
         String stream=live.optString("url","");
         String notice=live.optString("livebr","");
+        String signature=flag+"|"+stream+"|"+notice;
+        // Scheduled 20-second live checks must not redraw an unchanged
+        // screen and restart its appearance animation on every poll.
+        if(signature.equals(lastLiveState))return;
+        lastLiveState=signature;
         page.removeAllViews();
         if("Y".equals(flag)&&stream.startsWith("http")){
             pageHeading("● 방송 중","현재 시청 가능한 라이브 방송이 있어요");
