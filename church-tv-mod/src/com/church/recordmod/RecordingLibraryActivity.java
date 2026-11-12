@@ -60,6 +60,9 @@ public final class RecordingLibraryActivity extends Activity {
         return Math.max(0,n)/1024L+"KB";
     }
     @Override public void onCreate(Bundle b){super.onCreate(b);show();}
+    @Override public void onBackPressed(){
+        LogosNavigation.go(this,"home");
+    }
     @Override public void onResume(){super.onResume();if(list!=null)show();}
     private void query(Uri table,String folder){
         if(Build.VERSION.SDK_INT<29)return;
