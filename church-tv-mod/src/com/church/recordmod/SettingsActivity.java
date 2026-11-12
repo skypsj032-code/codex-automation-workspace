@@ -51,106 +51,106 @@ public class SettingsActivity extends Activity {
         scroll.setBackgroundColor(BG);
         root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(16),dp(17),dp(16),dp(28));
+        root.setPadding(dp(17),dp(15),dp(17),dp(30));
         scroll.addView(root);
         setContentView(scroll);
-        TextView heading=makeText("설정",28,AppleStyle.INK);
+
+        LinearLayout toolbar=new LinearLayout(this);
+        toolbar.setGravity(Gravity.CENTER_VERTICAL);
+        Button back=AppleStyle.button(this,"‹ 뒤로",false);
+        back.setOnClickListener(v->finish());
+        toolbar.addView(back,new LinearLayout.LayoutParams(dp(87),dp(44)));
+        root.addView(toolbar,full());
+
+        TextView heading=makeText("설정",25,AppleStyle.INK);
         heading.setTypeface(null,1);
+        heading.setPadding(0,dp(19),0,0);
         root.addView(heading,full());
-        TextView desc=makeText("모든 변경사항은 자동 저장돼요. 일부 재생 화면 설정은 영상을 다시 열 때 적용됩니다.",12,SUB);
-        desc.setPadding(0,dp(8),0,dp(6));
+        TextView desc=makeText(
+            "자주 쓰는 설정부터 정리했어요. 변경사항은 자동 저장됩니다.",13,SUB);
+        desc.setPadding(0,dp(8),0,dp(10));
         root.addView(desc,full());
 
-        section("앱 아이콘");
-        iconChooser();
-
         section("화면 · 재생");
-        selection("영상 재생 방식","playback_engine",
-                new String[]{"휴대폰 전용 플레이어 (권장)","기존 TV용 플레이어"},
-                new String[]{"mobile","tv"},
-                "기존 TV용은 세로 화면에서 조작이 불편할 수 있습니다.");
-        selection("기본 화면 방향","orientation",new String[]{"세로 화면 (기본)","가로 화면","자동 회전"},new String[]{"portrait","landscape","auto"},
-                "앱 실행과 영상 재생 화면에 적용됩니다.");
-        toggle("홈 버튼 누르면 PIP","pip_home",true,
-            "영상 재생 중 홈 제스처/버튼을 누르면 작은 창으로 전환");
-        toggle("작은창 버튼 표시","pip_button",true,
-            "영상 재생 화면에서 PIP를 수동 실행하는 버튼");
-        toggle("화면 꺼짐 음성 재생","background_audio",true,
-            "작은창을 사용하지 않거나 화면을 잠그면 오디오 서비스를 이용해 재생");
-        toggle("영상 화면 기능 버튼 표시","show_controls",true,
-            "녹화·음성 녹음·화면 방향 버튼을 표시합니다. 설정은 홈 메뉴에서도 열 수 있어요.");
+        selection("기본 화면 방향","orientation",
+            new String[]{"세로 화면 (기본)","가로 화면","자동 회전"},
+            new String[]{"portrait","landscape","auto"},
+            "영상 재생 화면과 일반 화면에 적용됩니다.");
+        toggle("홈 화면에서 자동 작은창(PiP)","pip_home",true,
+            "방송 재생 중 홈 버튼이나 제스처로 나가면 작은창으로 전환합니다.");
+        toggle("플레이어의 작은창 버튼","pip_button",true,
+            "영상 화면에서 직접 작은창을 켜는 버튼을 표시합니다.");
+        toggle("화면을 꺼도 오디오 재생","background_audio",true,
+            "듣기 모드와 화면 잠금 중 연속 재생을 허용합니다.");
 
-        section("녹화 보관함");
-        Button library=AppleStyle.button(this,"▤ 저장한 영상·음성 보기  ›",false);
+        section("녹화 · 보관함");
+        toggle("라이브 영상 녹화","video_record",true,
+            "지원하는 비암호화 라이브 방송을 영상으로 저장합니다.");
+        toggle("라이브 음성 녹음","audio_record",true,
+            "지원하는 AAC 방송 음성을 M4A 또는 AAC 파일로 저장합니다.");
+        toggle("화면 잠금 중 녹화 유지","background_record",true,
+            "다른 앱으로 전환하거나 화면을 꺼도 녹화 서비스를 유지합니다.");
+        toggle("Wi-Fi에서만 녹화 시작","wifi_only",false,
+            "모바일 데이터 사용을 원하지 않을 때 켜 주세요.");
+        toggle("녹화 알림에 진행상태 표시","notification_detail",true,
+            "경과 시간, 저장 용량, 중지·저장 버튼을 표시합니다.");
+        Button library=AppleStyle.button(this,"내 보관함 열기  ›",false);
         library.setOnClickListener(v->startActivity(
             new android.content.Intent(this,RecordingLibraryActivity.class)));
         root.addView(library,full());
 
-        section("자동 예약 녹화 · 홈 위젯");
-        Button planner=AppleStyle.button(this,"⌚  자동 녹화 예약 관리",true);
+        section("라이브 · 예약");
+        toggle("방송 시작까지 자동 대기","live_wait",true,
+            "라이브 화면을 열어 두면 방송 시작 여부를 반복 확인합니다.");
+        selection("방송 확인 간격","live_interval",
+            new String[]{"10초","20초 (기본)","30초","60초","120초"},
+            new String[]{"10","20","30","60","120"},
+            "기본값 20초를 권장합니다.");
+        toggle("자동 예약 녹화 사용","schedule_enabled",true,
+            "예약 시각에 녹화를 시도합니다. 꺼도 기존 예약은 유지됩니다.");
+        Button planner=AppleStyle.button(this,"녹화 예약 관리  ›",false);
         planner.setOnClickListener(v->startActivity(
             new android.content.Intent(this,RecordingScheduleActivity.class)));
         root.addView(planner,full());
         Button widgetLength=AppleStyle.button(this,
-            "⏱  홈 위젯 녹화시간 · "+AppSettings.widgetDurationLabel(AppSettings.widgetDuration(this)),
+            "홈 위젯 녹화시간  ·  "+AppSettings.widgetDurationLabel(AppSettings.widgetDuration(this)),
             false);
         widgetLength.setOnClickListener(v->startActivity(
             new android.content.Intent(this,WidgetDurationActivity.class)));
         widgetLengthButton=widgetLength;
         root.addView(widgetLength,full());
-        TextView widgetWaitNote=makeText(
-            "위젯 녹화길이 0분 = 자동 종료 없음. 방송 시작 대기시간은 별도로 설정할 수 있어요.",
-            12,SUB);
-        root.addView(widgetWaitNote,full());
-        toggle("자동 예약 녹화 사용","schedule_enabled",true,
-            "꺼두면 등록된 예약을 보관하지만 시간이 되어도 자동 녹화를 시작하지 않습니다.");
-        toggle("녹화 알림 자세히 표시","notification_detail",true,
-            "알림창에 경과 시간, 저장 용량, 예약 정보 및 바로가기 버튼을 보여 줍니다.");
+        selection("라이브 입장 시 자동 녹화","live_auto_record",
+            new String[]{"자동 녹화 안 함 (기본)","라이브 영상 녹화","라이브 음성만 녹음"},
+            new String[]{"off","video","audio"},
+            "라이브 영상이 열렸을 때만 녹화를 시도합니다.");
+
+        section("고급 설정");
+        selection("영상 재생 방식","playback_engine",
+            new String[]{"휴대폰 전용 플레이어 (권장)","기존 TV용 플레이어"},
+            new String[]{"mobile","tv"},
+            "TV용 플레이어는 모바일 화면과 일부 녹화 기능이 다를 수 있습니다.");
+        selection("영상 녹화 파일 형식","video_format",
+            new String[]{"MP4 우선 · 실패 시 TS","원본 TS 저장 (HLS)"},
+            new String[]{"mp4","ts"},
+            "일부 기기에서 TS는 내부 재생이 어려울 수 있습니다.");
+        toggle("추가 플레이어 조작 표시","show_controls",true,
+            "작은창, 듣기 모드, 녹화 옵션을 표시합니다.");
         if(android.os.Build.VERSION.SDK_INT>=33 &&
-           checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=
-             android.content.pm.PackageManager.PERMISSION_GRANTED){
-            Button permission=AppleStyle.button(this,"🔔 알림 표시 권한 허용",false);
+            checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=
+                android.content.pm.PackageManager.PERMISSION_GRANTED){
+            Button permission=AppleStyle.button(this,"알림 권한 허용  ›",false);
             permission.setOnClickListener(v->
                 requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},4300));
             root.addView(permission,full());
         }
-        TextView widgetHint=makeText(
-            "위젯은 홈 화면을 길게 누른 뒤 → 위젯 → 연세중앙교회 로고스박스에서 추가하거나 예약 관리 화면에서 바로 추가할 수 있어요.",
-            12,SUB);
-        widgetHint.setPadding(dp(3),dp(8),dp(3),dp(16));
-        root.addView(widgetHint,full());
 
-        section("녹화 · 음성 저장");
-        toggle("MP4/TS 영상 녹화 사용","video_record",true,
-            "권한이 허용된 비암호화 영상의 녹화 버튼");
-        toggle("M4A 음성 녹음 사용","audio_record",true,
-            "지원되는 AAC 스트림에서 음성만 추출");
-        selection("영상 녹화 파일 형식","video_format",
-                new String[]{"MP4 우선 · 변환 불가 시 TS","원본 TS 저장 (HLS)"},new String[]{"mp4","ts"},
-                "비호환 스트림은 MP4가 보장되지 않습니다.");
-        toggle("다른 앱·화면 잠금 중 녹화","background_record",true,
-            "녹화 서비스를 유지합니다. 끄면 재생 화면을 벗어날 때 녹화를 종료합니다.");
-        toggle("Wi-Fi에서만 새 녹화 시작","wifi_only",false,
-            "켜면 모바일 데이터에서는 녹화를 시작하지 않습니다.");
-
-        section("라이브 방송 자동 입장");
-        toggle("방송 시작까지 자동 대기","live_wait",true,
-            "라이브 탭을 화면에 열어둔 상태에서 서버 상태를 다시 확인");
-        selection("라이브 상태 확인 간격","live_interval",
-                new String[]{"10초","20초 (기본)","30초","60초","120초"},
-                new String[]{"10","20","30","60","120"},
-                "너무 짧은 확인 간격은 방송 서버에 부담을 줄 수 있습니다.");
-        selection("라이브 입장 시 자동 녹화","live_auto_record",
-                new String[]{"자동 녹화 안 함 (기본)","라이브 영상 녹화","라이브 음성만 녹음"},
-                new String[]{"off","video","audio"},
-                "방송이 정상적으로 열리고 재생 화면에 진입할 때만 시작");
-
-        section("설정 관리");
+        section("앱");
+        iconChooser();
         Button reset=AppleStyle.button(this,"설정 초기화",false);
         reset.setTextColor(ACCENT);
         reset.setOnClickListener(v -> new AlertDialog.Builder(this)
-            .setTitle("모든 설정 초기화")
-            .setMessage("세로모드와 기본 재생·녹화 설정으로 되돌릴까요?")
+            .setTitle("설정을 초기화할까요?")
+            .setMessage("기본 재생·녹화 설정으로 돌아갑니다. 녹화파일은 삭제되지 않습니다.")
             .setNegativeButton("취소",null)
             .setPositiveButton("초기화",(dialog,which)->{
                 AppSettings.prefs(this).edit().clear().apply();
@@ -162,14 +162,11 @@ public class SettingsActivity extends Activity {
             }).show());
         root.addView(reset,full());
         TextView foot=makeText(
-            "※ 녹화는 비암호화 영상만 지원하며 DRM/접근 제한은 우회하지 않습니다. "+
-            "예약 시각에는 방송 확인·녹화를 시도하지만 기기 제한으로 지연될 수 있습니다. "+
-            "백그라운드 녹화 중에도 알림창에서 중지할 수 있습니다.",11,SUB);
-        foot.setPadding(0,dp(18),0,0);
+            "일부 영상은 원본 방송 형식이나 기기의 코덱 지원 여부에 따라 "+
+            "MP4로 저장되거나 재생되지 않을 수 있습니다. 녹화파일은 보관함에서 관리할 수 있어요.",
+            12,SUB);
+        foot.setPadding(dp(3),dp(15),dp(3),dp(8));
         root.addView(foot,full());
-        Button close=AppleStyle.button(this,"← 돌아가기",false);
-        close.setOnClickListener(v->finish());
-        root.addView(close,full());
     }
     /**
      * Launcher icon selector: each row is a real Android activity-alias switch,
