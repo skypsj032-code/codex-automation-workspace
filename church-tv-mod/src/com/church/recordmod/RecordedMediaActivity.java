@@ -411,8 +411,46 @@ public final class RecordedMediaActivity extends Activity {
                 video.setOnPreparedListener(p->{
                     if(currentVideo!=video || isFinishing())return;
                     status.setText(recoveredVideo==null?
-                        "저장한 영상 재생 중":"녹화 영상 재생 복구 완료 · 원본 보존");
-                    if(!userPaused)currentVideo.start();
+                        "영상 재생 연결됨 · 실제 재생 확인 중":
+                        "복구 영상 연결됨 · 실제 재생 확인 중");
+                    if(!userPaused){
+                        try{currentVideo.start();}
+                        catch(Exception startError){
+                            android.util.Log.e("LogosboxRecordPlayer",
+                                "Saved video start failure",startError);
+                            if(!retryingSavedVideo)retrySavedVideo(-20,-20);
+                            return;
+                        }
+                        final int generation=mediaGeneration;
+                        final int begin=currentVideo.getCurrentPosition();
+                        // Some Samsung decoders report prepared without ever
+                        // advancing frames or reporting onError. Verify real
+                        // playback, rather than claiming success onPrepared.
+                        ui.postDelayed(()->{
+                            if(isFinishing()||generation!=mediaGeneration||
+                               currentVideo!=video||userPaused||pip)return;
+                            try{
+                                int position=currentVideo.getCurrentPosition();
+                                int duration=currentVideo.getDuration();
+                                if(currentVideo.isPlaying() &&
+                                   (position>begin+120 || duration>0 && duration<4000)){
+                                    status.setText(recoveredVideo==null?
+                                        "저장 영상 정상 재생 중":
+                                        "복구 영상 정상 재생 중 · 원본 보존");
+                                }else if(!retryingSavedVideo && duration>4000){
+                                    android.util.Log.w("LogosboxRecordPlayer",
+                                        "Video start stuck; retrying remux position="+position+
+                                        " start="+begin+" duration="+duration);
+                                    retrySavedVideo(-30,-30);
+                                }else if(retryingSavedVideo){
+                                    status.setText("복구 영상이 실제로 재생되지 않았습니다. "+
+                                        "다른 앱으로 열기를 시도해 주세요.");
+                                }
+                            }catch(Exception stall){
+                                if(!retryingSavedVideo)retrySavedVideo(-31,-31);
+                            }
+                        },6500);
+                    }
                 });
                 video.setOnErrorListener((p,what,extra)->{
                     if(currentVideo!=video || isFinishing())return true;
