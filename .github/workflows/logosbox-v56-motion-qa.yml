@@ -17,7 +17,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          EXPECTED_SHA="2fd330d0f6699329e4bd8e894b0543a34242ec35"
+          EXPECTED_SHA="2fc97f1d633d8ff5d874397e9d32b3427677e76c"
           RUN_ID=""
           mkdir -p qa11-apk
           for attempt in $(seq 1 45);do
@@ -59,10 +59,9 @@ jobs:
             adb logcat -d -v brief > qa11-motion-logcat.txt
             grep -q "TAB_CROSS_SLIDE" qa11-motion-logcat.txt
             grep -q "ACTIVITY_FADE" qa11-motion-logcat.txt
-            if grep -Eq 'topResumedActivity=.*IntroActivity' qa11-focus-library_back.txt;then
-              echo QA11_LEGACY_INTRO_SPLASH_REAPPEARED
-              exit 58
-            fi
+            # reactivecircus runs each 'script' line in an independent shell;
+            # keep the conditional on a single line to avoid a false QA error.
+            if grep -Eq 'topResumedActivity=.*IntroActivity' qa11-focus-library_back.txt; then echo QA11_LEGACY_INTRO_SPLASH_REAPPEARED; exit 58; fi
             echo LOGOSBOX_V56_NATIVE_MOTION_AND_BACK_PASS
       - name: Save motion snapshots and navigation diagnostics
         if: always()
