@@ -26,105 +26,148 @@ import java.util.TimeZone;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** Name editor shown for every completed recording, including audio-only files. */
+/** File naming is a dedicated user-requested step, not a global blocking dialog. */
 public final class RecordingNameActivity extends Activity {
-    private static boolean launching;
-    private AlertDialog dialog;
-
-    static void maybeLaunch(Activity activity) {
-        if(activity==null || activity instanceof RecordingNameActivity ||
-           launching || activity.isFinishing())return;
-        if(Build.VERSION.SDK_INT>=17 && activity.isDestroyed())return;
-        if(Build.VERSION.SDK_INT>=26 && activity.isInPictureInPictureMode())return;
-        if(!RecordingNames.hasPending(activity))return;
-        launching=true;
-        try {
-            Intent i=new Intent(activity,RecordingNameActivity.class);
-            i.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            activity.startActivity(i);
-        }catch(Exception ex){
-            launching=false;
-            android.util.Log.w("Logosbox","Could not open recording name dialog",ex);
-        }
+    public static final String EXTRA_DIRECT_URI="rename_uri";
+    public static final String EXTRA_DIRECT_NAME="rename_name";
+    public static final String EXTRA_DIRECT_MIME="rename_mime";
+    private JSONObject item;
+    private boolean fromQueue;
+    private EditText input;
+    private String mime;
+    static void maybeLaunch(Activity activity){
+        // Historical entry point: only explicit user actions open the editor.
+        // Playback and background recording must never be interrupted.
     }
-
-    @Override public void onCreate(Bundle state) {
+    @Override public void onCreate(Bundle state){
         super.onCreate(state);
         AppSettings.base(this);
         AppleStyle.window(this);
-        showNext(true);
+        String uri=getIntent().getStringExtra(EXTRA_DIRECT_URI);
+        if(uri!=null&&!uri.isEmpty()){
+            try{
+                item=new JSONObject();
+                item.put("uri",uri);
+                item.put("name",getIntent().getStringExtra(EXTRA_DIRECT_NAME));
+                mime=getIntent().getStringExtra(EXTRA_DIRECT_MIME);
+            }catch(Exception ex){finish();return;}
+            fromQueue=false;
+        }else{
+            item=RecordingNames.peek(this);
+            fromQueue=true;
+            mime=item==null?"video/mp4":item.optString("mime","video/mp4");
+        }
+        if(item==null){startActivity(new Intent(this,RecordingLibraryActivity.class));finish();return;}
+        draw();
     }
     private int dp(int n){return AppleStyle.dp(this,n);}
-    private void showNext(boolean first) {
-        JSONObject pending=RecordingNames.peek(this);
-        if(pending==null){
-            if(first){
-                // The completion notification may be tapped again after naming.
-                startActivity(new Intent(this,RecordingLibraryActivity.class));
-            }
-            finish();
-            return;
-        }
-        final String uri=pending.optString("uri","");
-        final String filename=pending.optString("name","녹화 파일.mp4");
-        final String ext=RecordingNames.extension(filename);
-        String base=filename.substring(0,Math.max(0,filename.length()-ext.length()));
-        LinearLayout wrapper=new LinearLayout(this);
-        wrapper.setOrientation(LinearLayout.VERTICAL);
-        wrapper.setPadding(dp(22),dp(8),dp(22),dp(4));
-        TextView info=AppleStyle.label(this,
-            "녹화가 저장됐어요. 예배명이 자동 입력됐으니 원하는 파일명으로 바꿔 주세요.",
+    private void draw(){
+        final String uri=item.optString("uri","");
+        final String filename=item.optString("name","녹화 파일.mp4");
+        final String extension=RecordingNames.extension(filename);
+        final String base=filename.substring(0,Math.max(0,filename.length()-extension.length()));
+
+        LinearLayout screen=new LinearLayout(this);
+        screen.setOrientation(LinearLayout.VERTICAL);
+        screen.setBackgroundColor(AppleStyle.CANVAS);
+        screen.setPadding(dp(19),dp(19),dp(19),dp(27));
+        setContentView(screen);
+        LinearLayout toolbar=new LinearLayout(this);
+        toolbar.setGravity(Gravity.CENTER_VERTICAL);
+        Button back=AppleStyle.button(this,"‹ 뒤로",false);
+        back.setOnClickListener(v->finish());
+        toolbar.addView(back,new LinearLayout.LayoutParams(dp(82),dp(44)));
+        screen.addView(toolbar);
+        TextView title=AppleStyle.label(this,
+            fromQueue?"녹화 저장 완료":"파일 이름 변경",24,AppleStyle.INK,true);
+        LinearLayout.LayoutParams titleP=new LinearLayout.LayoutParams(-1,-2);
+        titleP.topMargin=dp(21);
+        screen.addView(title,titleP);
+        TextView help=AppleStyle.label(this,
+            fromQueue?"파일이 저장됐어요. 이름을 변경하거나 그대로 재생할 수 있습니다.":
+                "파일 형식과 원본 내용은 바뀌지 않고 이름만 변경됩니다.",
             14,AppleStyle.SECONDARY,false);
-        wrapper.addView(info,new LinearLayout.LayoutParams(-1,-2));
-        EditText input=new EditText(this);
+        LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);
+        hp.topMargin=dp(8);hp.bottomMargin=dp(24);
+        screen.addView(help,hp);
+
+        TextView label=AppleStyle.label(this,"파일 이름",14,AppleStyle.INK,true);
+        screen.addView(label);
+        input=new EditText(this);
         input.setSingleLine(true);
         input.setText(base);
-        input.setSelectAllOnFocus(false);
         input.setSelection(input.length());
-        input.setHint("녹화 파일 이름");
-        input.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        input.setHint("파일 이름 입력");
+        input.setTextSize(16);
+        input.setTextColor(AppleStyle.INK);
+        input.setPadding(dp(14),0,dp(14),0);
+        input.setBackground(AppleStyle.bordered(this,AppleStyle.SURFACE,12));
         LinearLayout.LayoutParams field=new LinearLayout.LayoutParams(-1,dp(55));
-        field.topMargin=dp(14);
-        wrapper.addView(input,field);
-        TextView suffix=AppleStyle.label(this,"파일 형식 "+ext+" · 이름만 변경해요",
-            12,AppleStyle.TERTIARY,false);
-        suffix.setGravity(Gravity.END);
-        wrapper.addView(suffix,new LinearLayout.LayoutParams(-1,-2));
-        dialog=new AlertDialog.Builder(this)
-            .setTitle("녹화 파일 이름 정하기")
-            .setView(wrapper)
-            .setCancelable(false)
-            .setNegativeButton("기본 이름 사용",(d,which)->{
-                RecordingNames.complete(this,uri);
-                if(RecordingNames.hasPending(this))showNext(false);
-                else finish();
-            })
-            .setPositiveButton("이름 저장",null)
-            .create();
-        dialog.setCanceledOnTouchOutside(false);
-        dialog.show();
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
-            try {
-                String saved=RecordingNames.rename(this,pending,input.getText().toString());
-                Toast.makeText(this,"파일명 저장: "+saved,Toast.LENGTH_LONG).show();
-                dialog.dismiss();
-                if(RecordingNames.hasPending(this))showNext(false);
-                else finish();
-            }catch(Exception ex){
-                input.setError(ex.getMessage()==null?"파일명을 다시 확인해 주세요":ex.getMessage());
+        field.topMargin=dp(9);
+        screen.addView(input,field);
+        TextView suffix=AppleStyle.label(this,
+            "파일 형식 "+extension+"  ·  확장자는 자동으로 유지됩니다",12,AppleStyle.SECONDARY,false);
+        LinearLayout.LayoutParams ext=new LinearLayout.LayoutParams(-1,-2);
+        ext.topMargin=dp(9);ext.bottomMargin=dp(25);
+        screen.addView(suffix,ext);
+
+        Button save=AppleStyle.button(this,"이름 저장",true);
+        save.setOnClickListener(v->{
+            try{
+                String renamed=RecordingNames.rename(this,item,input.getText().toString());
+                Toast.makeText(this,"이름 변경 완료",Toast.LENGTH_SHORT).show();
+                showResult(renamed,uri);
+            }catch(Exception error){
+                input.setError(error.getMessage()==null?
+                    "이름을 확인해 주세요":error.getMessage());
             }
         });
+        screen.addView(save,new LinearLayout.LayoutParams(-1,dp(49)));
+        Button play=AppleStyle.button(this,fromQueue?"이름 그대로 사용하고 재생":"▶ 파일 재생",false);
+        LinearLayout.LayoutParams playP=new LinearLayout.LayoutParams(-1,dp(48));
+        playP.topMargin=dp(10);
+        screen.addView(play,playP);
+        play.setOnClickListener(v->{
+            if(fromQueue)RecordingNames.complete(this,uri);
+            play(uri,filename);
+        });
+        Button library=AppleStyle.button(this,"보관함으로",false);
+        LinearLayout.LayoutParams libP=new LinearLayout.LayoutParams(-1,dp(46));
+        libP.topMargin=dp(11);
+        screen.addView(library,libP);
+        library.setOnClickListener(v->{
+            startActivity(new Intent(this,RecordingLibraryActivity.class));
+            finish();
+        });
+        TextView note=AppleStyle.label(this,
+            "녹화파일 이름을 나중에 변경하려면 보관함의 ⋮ 메뉴를 이용하세요.",
+            12,AppleStyle.TERTIARY,false);
+        LinearLayout.LayoutParams n=new LinearLayout.LayoutParams(-1,-2);
+        n.topMargin=dp(17);
+        screen.addView(note,n);
     }
-    @Override public void onBackPressed(){
-        Toast.makeText(this,"파일 이름을 저장하거나 기본 이름을 선택해 주세요",Toast.LENGTH_SHORT).show();
+    private void showResult(String name,String uri){
+        new AlertDialog.Builder(this)
+            .setTitle("파일 이름 저장 완료")
+            .setMessage(name)
+            .setPositiveButton("▶ 재생",(d,w)->play(uri,name))
+            .setNegativeButton("보관함",(d,w)->{
+                startActivity(new Intent(this,RecordingLibraryActivity.class));
+                finish();
+            }).show();
     }
-    @Override protected void onDestroy(){
-        if(dialog!=null){dialog.dismiss();dialog=null;}
-        launching=false;
-        super.onDestroy();
+    private void play(String uri,String name){
+        Intent i=new Intent(this,RecordedMediaActivity.class);
+        i.putExtra(RecordedMediaActivity.EXTRA_MEDIA_URI,uri);
+        i.putExtra(RecordedMediaActivity.EXTRA_MIME,mime);
+        i.putExtra(RecordedMediaActivity.EXTRA_FILENAME,name);
+        i.setData(Uri.parse(uri));
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        startActivity(i);
+        finish();
     }
 }
-
+ 
 /** Persist prompts across background, lock screen and scheduled recordings. */
 final class RecordingNames {
     static final String ACTION_READY="com.church.recordmod.RECORDING_NAME_READY";
