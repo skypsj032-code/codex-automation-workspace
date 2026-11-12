@@ -60,22 +60,30 @@ public final class SplashMotion {
         private final Rect bounds;
         private final Paint imagePaint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
         private final Paint mask=new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final long minEnd;
+        private long minEnd;
+        private final long firstFrameDeadline;
         private ValueAnimator animator;
         private float reveal=1f;
-        private boolean posted;
+        private boolean posted,animationStarted,progressLogged;
         LogoReveal(Activity activity,Bitmap source){
             super(activity);bitmap=source;setBackgroundColor(Color.BLACK);
             bounds=findLogo(source);
             boolean animate=Build.VERSION.SDK_INT<26||ValueAnimator.areAnimatorsEnabled();
             minEnd=SystemClock.elapsedRealtime()+(animate?850:0);
+            firstFrameDeadline=SystemClock.elapsedRealtime()+3000;
             if(animate){
                 reveal=0;
                 animator=ValueAnimator.ofFloat(0f,1f);
                 animator.setDuration(850);
                 animator.setInterpolator(new DecelerateInterpolator(1.6f));
-                animator.addUpdateListener(a->{reveal=(Float)a.getAnimatedValue();invalidate();});
-                animator.start();
+                animator.addUpdateListener(a->{
+                    reveal=(Float)a.getAnimatedValue();
+                    if(!progressLogged&&reveal>.03f&&reveal<.96f){
+                        progressLogged=true;
+                        android.util.Log.i("LogosboxSplash","SPLASH_REVEAL_PROGRESS");
+                    }
+                    invalidate();
+                });
             }
         }
         private static Rect findLogo(Bitmap b){
@@ -95,6 +103,13 @@ public final class SplashMotion {
         }
         @Override protected void onDraw(Canvas canvas){
             super.onDraw(canvas);
+            // Do not spend the animation while Android is still preparing the
+            // first launch frame. Start after the black reveal view was drawn.
+            if(animator!=null&&!animationStarted){
+                animationStarted=true;
+                minEnd=SystemClock.elapsedRealtime()+850;
+                post(()->{if(isAttachedToWindow())animator.start();});
+            }
             float density=getResources().getDisplayMetrics().density;
             float width=Math.min(getWidth()*.78f,420*density);
             float height=width*bounds.height()/(float)Math.max(1,bounds.width());
@@ -111,14 +126,21 @@ public final class SplashMotion {
             canvas.restoreToCount(layer);
         }
         boolean deferHome(Activity activity){
-            long wait=Math.max(0,minEnd-SystemClock.elapsedRealtime());
+            long now=SystemClock.elapsedRealtime();
+            long wait=Math.max(0,minEnd-now);
+            if(animator!=null&&!animationStarted&&now<firstFrameDeadline)
+                wait=Math.max(wait,150);
             if(wait==0)return false;
             if(!posted){
                 posted=true;WeakReference<Activity> ref=new WeakReference<>(activity);
                 postDelayed(()->{
+                    posted=false;
                     Activity a=ref.get();
                     if(a==null||a.isFinishing()||(Build.VERSION.SDK_INT>=17&&a.isDestroyed()))return;
                     if(MobileHomeActivity.hasActiveHome()){a.finish();return;}
+                    // A first draw can reset minEnd after this callback was
+                    // scheduled; recheck before leaving the reveal.
+                    if(deferHome(a))return;
                     try{
                         a.startActivity(new Intent(a,MobileHomeActivity.class));
                         a.overridePendingTransition(android.R.anim.fade_in,android.R.anim.fade_out);
@@ -140,3 +162,4 @@ public final class SplashMotion {
         }
     }
 }
+

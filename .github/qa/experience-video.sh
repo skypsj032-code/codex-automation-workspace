@@ -52,6 +52,13 @@ else
  SPLASH_VERIFIED=0
  echo QA18_SPLASH_UNVERIFIED_CONTINUING_VIDEO_TESTS
 fi
+adb logcat -d -s LogosboxSplash:I '*:S' > qa18/splash-animation.log || true
+if grep -q 'SPLASH_REVEAL_PROGRESS' qa18/splash-animation.log;then
+ echo QA18_SPLASH_REVEAL_PROGRESS_PASS
+else
+ SPLASH_VERIFIED=0
+ echo QA18_SPLASH_REVEAL_UNVERIFIED_CONTINUING_VIDEO_TESTS
+fi
 
 adb shell am force-stop "$PKG"
 python3 church-tv-mod/qa6_continuous_stream.py --sample hls/sample.ts --port 8765 > qa18/server.log 2>&1 &
