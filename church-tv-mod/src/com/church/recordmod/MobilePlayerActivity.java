@@ -498,14 +498,20 @@ public final class MobilePlayerActivity extends Activity {
         openingSettings=true;
         if(Build.VERSION.SDK_INT>=31)
             try{setPictureInPictureParams(pipParams(false));}catch(Exception ignored){}
-        target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_REORDER_TO_FRONT|
-            Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        // Return to the existing Logosbox task. REORDER_TO_FRONT could bring
+        // a stale Activity from a detached PiP task to the top.
+        target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|
+            Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
         try{startActivity(target);}
         catch(Exception error){toast("화면 이동 실패: "+error.getMessage());}
     }
     private void returnToCatalog(){
-        // Explicit Back is ordinary navigation, not a hidden PiP command.
-        navigateTo(new Intent(this,MobileHomeActivity.class));
+        // Back must remain within Logosbox. Do not automatically enter PiP.
+        openingSettings=true;
+        if(Build.VERSION.SDK_INT>=31)
+            try{setPictureInPictureParams(pipParams(false));}
+            catch(Exception ignored){}
+        LogosNavigation.go(this,"home");
         finish();
     }
     private void toast(String msg){Toast.makeText(this,msg,Toast.LENGTH_SHORT).show();}
@@ -538,7 +544,6 @@ public final class MobilePlayerActivity extends Activity {
     }
 
     @Override public void onBackPressed(){
-        if(userStopped){super.onBackPressed();return;}
         returnToCatalog();
     }
 
