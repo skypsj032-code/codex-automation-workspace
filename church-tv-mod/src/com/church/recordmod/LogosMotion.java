@@ -35,9 +35,11 @@ public final class LogosMotion {
     public static void reveal(View view){
         if(view==null)return;
         view.animate().cancel();
-        view.setAlpha(0f);
-        view.setTranslationY(16f*view.getResources().getDisplayMetrics().density);
-        view.animate().alpha(1f).translationY(0f)
+        // Keep content visible when live/network results arrive; zero alpha
+        // caused a fully blank page during otherwise normal navigation.
+        view.setAlpha(1f);
+        view.setTranslationY(8f*view.getResources().getDisplayMetrics().density);
+        view.animate().translationY(0f)
             .setInterpolator(new DecelerateInterpolator(1.3f))
             .setDuration(235)
             .start();

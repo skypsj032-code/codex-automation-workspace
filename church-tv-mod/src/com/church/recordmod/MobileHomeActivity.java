@@ -374,6 +374,9 @@ public final class MobileHomeActivity extends Activity {
             }
         }
         scroll=new ScrollView(this);
+        // Opaque pages prevent unrelated text from appearing superimposed
+        // while the incoming and outgoing screens slide together.
+        scroll.setBackgroundColor(AppleStyle.CANVAS);
         scroll.setFillViewport(true);
         scroll.setVerticalScrollBarEnabled(false);
         page=column();
@@ -382,14 +385,16 @@ public final class MobileHomeActivity extends Activity {
         contentStage.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
         final float direction=forward?1f:-1f;
         final float offset=dp(26)*direction;
-        scroll.setAlpha(0f);
+        scroll.setAlpha(1f);
         scroll.setTranslationX(offset);
-        scroll.animate().alpha(1f).translationX(0f)
+        scroll.animate().translationX(0f)
             .setDuration(250)
             .setInterpolator(new android.view.animation.DecelerateInterpolator(1.35f))
             .start();
         previous.animate().cancel();
-        previous.animate().alpha(0f).translationX(-offset*0.65f)
+        previous.setAlpha(1f);
+        previous.setTranslationX(0f);
+        previous.animate().translationX(-offset*0.35f)
             .setDuration(225)
             .setInterpolator(new android.view.animation.DecelerateInterpolator())
             .withEndAction(()->{
