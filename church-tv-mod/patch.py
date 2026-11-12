@@ -274,6 +274,7 @@ services+='''
                   android:theme="@android:style/Theme.Material.Light.NoActionBar"
                   android:label="영상 재생" />
         <activity android:name="com.church.recordmod.MobileHomeActivity"
+                  android:launchMode="singleTop"
                   android:exported="false"
                   android:screenOrientation="unspecified"
                   android:theme="@android:style/Theme.Material.Light.NoActionBar"
@@ -319,9 +320,9 @@ manifest.write_text(s,encoding='utf8')
 # Bump version metadata saved in apktool.yml.
 meta=root/'apktool.yml'
 y=meta.read_text(encoding='utf8')
-y,n=re.subn(r'(?m)^(\s*versionCode:\s*)[^\n]+$',lambda m:m.group(1)+"10828",y,count=1)
+y,n=re.subn(r'(?m)^(\s*versionCode:\s*)[^\n]+$',lambda m:m.group(1)+"10829",y,count=1)
 if n!=1:raise SystemExit('apktool.yml versionCode not found')
-y,n=re.subn(r'(?m)^(\s*versionName:\s*)[^\n]+$',lambda m:m.group(1)+"5.5.0-UX-Refresh",y,count=1)
+y,n=re.subn(r'(?m)^(\s*versionName:\s*)[^\n]+$',lambda m:m.group(1)+"5.5.1-InApp-BackFix",y,count=1)
 if n!=1:raise SystemExit('apktool.yml versionName not found')
 meta.write_text(y,encoding='utf8')
 
