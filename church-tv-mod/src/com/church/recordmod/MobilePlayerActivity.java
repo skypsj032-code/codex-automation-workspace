@@ -63,6 +63,7 @@ public final class MobilePlayerActivity extends Activity {
     private Button recordVideo;
     private Button audioOnlyButton;
     private Button recordAudio;
+    private Button recordAction;
     private String uri="";
     private String title="연세중앙교회 영상";
     private boolean live;
@@ -151,22 +152,23 @@ public final class MobilePlayerActivity extends Activity {
         scroller=sc;
         sc.setFillViewport(true);
         root=column();
-        root.setPadding(dp(12),dp(8),dp(12),dp(24));
+        root.setPadding(dp(16),dp(12),dp(16),dp(24));
         sc.addView(root,new ScrollView.LayoutParams(-1,-2));
         frame.addView(sc,new FrameLayout.LayoutParams(-1,-1));
 
         LinearLayout bar=row();
         topBar=bar;
-        Button back=button("‹ 뒤로");
-        bar.addView(back,new LinearLayout.LayoutParams(dp(75),dp(43)));
-        back.setOnClickListener(v->minimizeTo(new Intent(this,MobileHomeActivity.class)));
-        TextView heading=text("로고스박스",17,WHITE,true);
+        Button back=button("‹ 목록");
+        bar.addView(back,new LinearLayout.LayoutParams(dp(82),dp(44)));
+        back.setOnClickListener(v->returnToCatalog());
+        TextView heading=text(live?"라이브 방송":"영상 재생",17,WHITE,true);
         heading.setGravity(Gravity.CENTER);
-        bar.addView(heading,new LinearLayout.LayoutParams(0,dp(43),1));
-        Button settings=button("⚙");
-        bar.addView(settings,new LinearLayout.LayoutParams(dp(53),dp(43)));
-        settings.setOnClickListener(v->
-            minimizeTo(new Intent(this,SettingsActivity.class)));
+        bar.addView(heading,new LinearLayout.LayoutParams(0,dp(44),1));
+        Button menu=button("⋯");
+        menu.setContentDescription("영상 재생 더보기");
+        menu.setTextSize(20);
+        bar.addView(menu,new LinearLayout.LayoutParams(dp(47),dp(44)));
+        menu.setOnClickListener(v->showPlayerMenu());
         root.addView(bar,new LinearLayout.LayoutParams(-1,dp(49)));
 
         playbackTitle=text(title,16,WHITE,true);
@@ -211,75 +213,44 @@ public final class MobilePlayerActivity extends Activity {
 
         LinearLayout playbackControls=row();
         playbackActions=playbackControls;
-        Button toggle=button("⏯ 재생/정지");
+        Button toggle=button("⏯ 재생·일시정지");
         toggle.setOnClickListener(v->{
-            if(!prepared)return;
-            if(video.isPlaying()){
-                userPaused=true;video.pause();
-            }else{
-                userPaused=false;video.start();
-            }
+            if(!prepared || video==null){toast("재생 연결 중입니다");return;}
+            if(video.isPlaying()){userPaused=true;video.pause();}
+            else{userPaused=false;video.start();}
             refreshPipParams();
         });
         addSpacedButton(playbackControls,toggle);
-        Button pip=button("▣ 작은창");
-        pip.setOnClickListener(v->enterPip());
-        if(AppSettings.enabled(this,AppSettings.PIP_BUTTON))addSpacedButton(playbackControls,pip);
-        if(!live){
-            Button rewind=button("↶ 10초");
-            rewind.setOnClickListener(v->video.seekTo(Math.max(0,video.getCurrentPosition()-10000)));
-            addSpacedButton(playbackControls,rewind);
+        if(AppSettings.enabled(this,AppSettings.PIP_BUTTON)){
+            Button pip=button("▣ 작은창");
+            pip.setOnClickListener(v->enterPip());
+            addSpacedButton(playbackControls,pip);
         }
-        addRow(root,playbackControls,4);
+        Button listen=button("♫ 듣기 모드");
+        audioOnlyButton=listen;
+        listen.setOnClickListener(v->toggleAudio());
+        addSpacedButton(playbackControls,listen);
+        addRow(root,playbackControls,9);
 
-        LinearLayout mainControls=row();
-        recorderActions=mainControls;
-        recordVideo=button(RecordingService.activeNow&&!RecordingService.recordingAudioNow?
-            "■ 영상 종료":"● 영상 녹화");
-        recordVideo.setTextColor(AppleStyle.ACCENT);
-        recordVideo.setOnClickListener(v->toggleRecord(false));
-        if(AppSettings.enabled(this,AppSettings.VIDEO_RECORD))
-            addSpacedButton(mainControls,recordVideo);
-        recordAudio=button(RecordingService.activeNow&&RecordingService.recordingAudioNow?
-            "■ 음성 종료":"♪ 음성 녹음");
-        recordAudio.setTextColor(AppleStyle.ACCENT);
-        recordAudio.setOnClickListener(v->toggleRecord(true));
-        if(AppSettings.enabled(this,AppSettings.AUDIO_RECORD))
-            addSpacedButton(mainControls,recordAudio);
-        addRow(root,mainControls,8);
+        LinearLayout tools=row();
+        recorderActions=tools;
+        recordAction=button(live?"● 라이브 녹화":"● 영상 저장");
+        recordAction.setOnClickListener(v->showRecordMenu());
+        addSpacedButton(tools,recordAction);
+        Button more=button("⋯ 재생 옵션");
+        more.setOnClickListener(v->showPlayerMenu());
+        addSpacedButton(tools,more);
+        addRow(root,tools,9);
 
-        LinearLayout other=row();
-        additionalActions=other;
-        Button background=button("♫ 듣기 모드");
-        audioOnlyButton=background;
-        background.setOnClickListener(v->toggleAudio());
-        addSpacedButton(other,background);
-        Button rotate=button("↕ 화면 회전");
-        rotate.setOnClickListener(v->AppSettings.switchOrientation(this));
-        addSpacedButton(other,rotate);
-        addRow(root,other,8);
-        Button stopVideo=button("■ 영상 완전히 종료");
-        stopVideo.setTextColor(AppleStyle.ACCENT);
-        LinearLayout.LayoutParams stopParams=new LinearLayout.LayoutParams(-1,dp(47));
-        stopParams.topMargin=dp(7);
-        root.addView(stopVideo,stopParams);
-        stopVideo.setOnClickListener(v->{
-            userStopped=true;
-            userPaused=true;
-            PlaybackSessionService.command(this,PlaybackSessionService.ACTION_STOP);
-            finish();
-        });
+        TextView info=text(live?
+            "이 화면의 녹화 메뉴는 지금 진행 중인 라이브 방송을 저장합니다.":
+            "재생 중인 영상의 저장 옵션은 녹화 메뉴에서 선택할 수 있어요.",
+            12,SOFT,false);
+        hintView=info;
+        info.setPadding(dp(4),dp(13),dp(4),dp(9));
+        root.addView(info);
+        if(audioOnly)applyListeningMode();
 
-        Button original=button("원본 TV 플레이어로 재생");
-        originalFallback=original;
-        original.setOnClickListener(v->openOriginalPlayer());
-        LinearLayout.LayoutParams fallback=new LinearLayout.LayoutParams(-1,dp(43));
-        fallback.topMargin=dp(15);
-        root.addView(original,fallback);
-        TextView tip=text("녹화는 영상 화면과 별도로 실행돼요. 중지 후 MP4/M4A 파일 처리가 끝날 때까지 알림을 확인해 주세요.",12,SOFT,false);
-        hintView=tip;
-        tip.setPadding(dp(7),dp(12),dp(7),0);
-        root.addView(tip);
         if("off".equals(AppSettings.autoRecord(this))==false && live && uri.startsWith("http")){
             handler.postDelayed(()->{
                 if(isFinishing()||RecordingService.activeNow)return;
@@ -372,8 +343,7 @@ public final class MobilePlayerActivity extends Activity {
             if(Build.VERSION.SDK_INT>=26)startForegroundService(intent);
             else startService(intent);
             toast(voice?"M4A 녹음을 시작합니다":"영상 녹화를 시작합니다");
-            if(voice)recordAudio.setText("■ 음성 종료");
-            else recordVideo.setText("■ 영상 종료");
+            if(recordAction!=null)recordAction.setText("■ 녹화 중 · 중지/저장");
         }catch(Exception e){toast("녹화 오류: "+e.getMessage());}
     }
     private void toggleRecord(boolean voice){
@@ -385,8 +355,7 @@ public final class MobilePlayerActivity extends Activity {
             stop.setAction(RecordingService.ACTION_STOP);
             startService(stop);
             toast("녹화 종료 요청 · 파일 저장 중");
-            if(voice)recordAudio.setText("♪ 음성 녹음");
-            else recordVideo.setText("● 영상 녹화");
+            if(recordAction!=null)recordAction.setText(live?"● 라이브 녹화":"● 영상 저장");
             return;
         }
         startRecord(voice);
@@ -475,6 +444,70 @@ public final class MobilePlayerActivity extends Activity {
                 AppSettings.enabled(this,AppSettings.PIP_HOME)));
         }catch(Exception ignored){}
     }
+    private void showRecordMenu(){
+        if(RecordingService.activeNow){
+            new android.app.AlertDialog.Builder(this)
+                .setTitle(RecordingService.recordingAudioNow?"음성 녹음 진행 중":"영상 녹화 진행 중")
+                .setMessage("녹화를 종료하면 파일을 변환·저장합니다. 저장 완료 알림으로 파일을 열 수 있어요.")
+                .setNegativeButton("계속 녹화",null)
+                .setPositiveButton("■ 중지하고 저장",(d,w)->
+                    toggleRecord(RecordingService.recordingAudioNow))
+                .show();
+            return;
+        }
+        final boolean videoAllowed=AppSettings.enabled(this,AppSettings.VIDEO_RECORD);
+        final boolean audioAllowed=AppSettings.enabled(this,AppSettings.AUDIO_RECORD);
+        final String[] choices={
+            (live?"라이브 영상 녹화":"영상 저장")+" · MP4 우선",
+            (live?"라이브 음성 녹음":"음성만 추출")+" · M4A 우선"
+        };
+        new android.app.AlertDialog.Builder(this)
+            .setTitle(live?"라이브 녹화":"영상 저장")
+            .setMessage("원본 방송이 지원하는 형식에 따라 TS/AAC로 저장될 수 있어요.")
+            .setItems(choices,(dialog,which)->{
+                if(which==0&&videoAllowed)toggleRecord(false);
+                else if(which==1&&audioAllowed)toggleRecord(true);
+                else toast("설정에서 해당 녹화 기능을 켜 주세요");
+            })
+            .setNegativeButton("취소",null).show();
+    }
+    private void showPlayerMenu(){
+        String[] items={"화면 회전","10초 뒤로","원본 TV 플레이어로 열기",
+            "플레이어 설정","재생 완전히 종료"};
+        new android.app.AlertDialog.Builder(this)
+            .setTitle("재생 옵션")
+            .setItems(items,(dialog,which)->{
+                if(which==0)AppSettings.switchOrientation(this);
+                else if(which==1){
+                    if(live)toast("실시간 방송에서는 되감기를 지원하지 않아요");
+                    else if(video!=null)video.seekTo(Math.max(0,video.getCurrentPosition()-10000));
+                }else if(which==2)openOriginalPlayer();
+                else if(which==3)navigateTo(new Intent(this,SettingsActivity.class));
+                else if(which==4)new android.app.AlertDialog.Builder(this)
+                    .setTitle("재생을 종료할까요?")
+                    .setMessage("재생 중인 영상이 완전히 종료됩니다. 녹화 중인 파일 저장에는 영향을 주지 않아요.")
+                    .setNegativeButton("취소",null)
+                    .setPositiveButton("재생 종료",(d,w)->{
+                        userStopped=true;
+                        PlaybackSessionService.command(this,PlaybackSessionService.ACTION_STOP);
+                        finish();
+                    }).show();
+            }).setNegativeButton("닫기",null).show();
+    }
+    private void navigateTo(Intent target){
+        openingSettings=true;
+        if(Build.VERSION.SDK_INT>=31)
+            try{setPictureInPictureParams(pipParams(false));}catch(Exception ignored){}
+        target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_REORDER_TO_FRONT|
+            Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        try{startActivity(target);}
+        catch(Exception error){toast("화면 이동 실패: "+error.getMessage());}
+    }
+    private void returnToCatalog(){
+        // Explicit Back is ordinary navigation, not a hidden PiP command.
+        navigateTo(new Intent(this,MobileHomeActivity.class));
+        finish();
+    }
     private void toast(String msg){Toast.makeText(this,msg,Toast.LENGTH_SHORT).show();}
     /** Move the same, still-playing activity to PiP before opening a screen. */
     private void minimizeTo(Intent target){
@@ -506,7 +539,7 @@ public final class MobilePlayerActivity extends Activity {
 
     @Override public void onBackPressed(){
         if(userStopped){super.onBackPressed();return;}
-        minimizeTo(new Intent(this,MobileHomeActivity.class));
+        returnToCatalog();
     }
 
     @Override protected void onNewIntent(Intent intent){
@@ -591,12 +624,8 @@ public final class MobilePlayerActivity extends Activity {
         pipTransition=false;
         AppSettings.applyOrientation(this);
         syncOptionalControls();
-        if(recordVideo!=null)recordVideo.setText(
-            RecordingService.activeNow&&!RecordingService.recordingAudioNow?
-            "■ 영상 종료":"● 영상 녹화");
-        if(recordAudio!=null)recordAudio.setText(
-            RecordingService.activeNow&&RecordingService.recordingAudioNow?
-            "■ 음성 종료":"♪ 음성 녹음");
+        if(recordAction!=null)recordAction.setText(RecordingService.activeNow?
+            "■ 녹화 중 · 중지/저장":live?"● 라이브 녹화":"● 영상 저장");
         if(audioOnly)applyListeningMode();
         else refreshPipParams();
         // No audio-only player switch on resume: the foreground stream
