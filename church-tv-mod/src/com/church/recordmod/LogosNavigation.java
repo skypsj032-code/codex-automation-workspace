@@ -49,6 +49,17 @@ public final class LogosNavigation {
             LinearLayout.LayoutParams t=new LinearLayout.LayoutParams(-1,20*dp);
             t.topMargin=2*dp;
             item.addView(title,t);
+            if(selected){
+                // The selected tab glides into emphasis without rebuilding the
+                // whole Activity or jumping the content's scroll position.
+                icon.setScaleX(.87f);
+                icon.setScaleY(.87f);
+                icon.setAlpha(.65f);
+                icon.animate().scaleX(1f).scaleY(1f).alpha(1f)
+                    .setDuration(205)
+                    .setInterpolator(new android.view.animation.DecelerateInterpolator())
+                    .start();
+            }
             LinearLayout.LayoutParams slot=new LinearLayout.LayoutParams(0,59*dp,1);
             item.setOnClickListener(v->{
                 if(handler!=null)handler.open(route);
