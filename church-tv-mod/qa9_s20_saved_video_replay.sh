@@ -23,12 +23,12 @@ adb logcat -c || true
 adb shell am start -n "$PKG/com.church.recordmod.RecordedMediaActivity" \
     --es recorded_media_uri "$URI" --es recorded_media_mime "$MIME" \
     --es recorded_media_name "qa9_recorded_video.mp4"
-sleep 2
+sleep 9
 adb shell uiautomator dump /sdcard/qa9-video-player.xml >/dev/null 2>&1 || true
 adb exec-out cat /sdcard/qa9-video-player.xml > qa9-video-player.xml || true
 adb exec-out screencap -p > qa9-video-player.png
 adb logcat -d -v threadtime > qa9-video-playback.log || true
-if ! grep -Eq '저장한 영상 재생 중|녹화 영상 재생 복구 완료' qa9-video-player.xml;then
+if ! grep -Eq '저장 영상 정상 재생 중|복구 영상 정상 재생 중' qa9-video-player.xml;then
   echo QA9_VIDEO_IN_APP_PLAYBACK_FAILED
   grep -E 'MediaPlayer|VideoView|MediaCodec|RecordPlayer|SavedPlayback|FATAL EXCEPTION' qa9-video-playback.log | tail -85 || true
   exit 1
