@@ -85,6 +85,8 @@ public final class LogosNavigation {
         // Single Logosbox task: CLEAR_TOP returns to the existing tab rather
         // than recreating the launcher/splash or opening a detached screen.
         i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        android.util.Log.i("LogosboxMotion","ACTIVITY_ROUTE "+tab+" from="+
+            activity.getClass().getSimpleName());
         LogosMotion.start(activity,i);
         if(activity instanceof RecordingLibraryActivity ||
            activity instanceof RecordedMediaActivity)activity.finish();
