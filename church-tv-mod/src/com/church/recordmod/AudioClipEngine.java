@@ -81,7 +81,42 @@ public final class AudioClipEngine {
         Info info;
         try {
             ex.setDataSource(context,uri,null);
-            info=getInfo(ex.getTrackFormat(audioTrack(ex)));
+            int track=audioTrack(ex);
+            info=getInfo(ex.getTrackFormat(track));
+            if("audio/mp4a-latm".equals(info.mime)){
+                // Older recordings wrote several ADTS frames into one MP4
+                // sample; the stored container duration can be too short.
+                // Counting compressed frames is much cheaper than decoding
+                // every PCM sample and keeps the final audio selectable.
+                ex.selectTrack(track);
+                ByteBuffer sample=ByteBuffer.allocateDirect(4*1024*1024);
+                int size=ex.readSampleData(sample,0);
+                if(size>0){
+                    sample.position(0);sample.limit(size);
+                    if(AdtsFrames.isCompleteSequence(sample,0,size)){
+                        AdtsFrames.Timeline times=new AdtsFrames.Timeline(info.rate);
+                        long end=0;boolean complete=true;
+                        while(size>0){
+                            if(Thread.currentThread().isInterrupted())throw new InterruptedException("파일 확인 중단");
+                            sample.position(0);sample.limit(size);
+                            if(!AdtsFrames.isCompleteSequence(sample,0,size)){complete=false;break;}
+                            long pts=ex.getSampleTime();
+                            if(pts<0){complete=false;break;}
+                            int offset=0,index=0;
+                            while(offset<size){
+                                int frame=AdtsFrames.frameLength(sample,offset);
+                                end=times.adjust(pts+index*times.step())+times.step();
+                                offset+=frame;index++;
+                            }
+                            if(!ex.advance())break;
+                            sample.clear();size=ex.readSampleData(sample,0);
+                            if(size<0)break;
+                        }
+                        if(complete&&end>info.durationMs*1000L)
+                            info=new Info((end+999)/1000,info.rate,info.channels,info.mime);
+                    }
+                }
+            }
         }finally{ex.release();}
         if(info.durationMs>1)return info;
         // Some providers omit duration on the audio track even though the

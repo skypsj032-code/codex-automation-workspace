@@ -89,6 +89,18 @@ for n in $(seq 1 40);do
 done
 grep -q '파형 분석 완료' qa16/ui.xml || { echo QA16_AUDIO_ANALYSIS_FAILED;exit 82; }
 grep -q '소리 감지' qa16/ui.xml || { echo QA16_LEGACY_SILENT_WAVEFORM;exit 92; }
+python3 - <<'PY2'
+import re,subprocess,xml.etree.ElementTree as ET
+labels=[n.get('text','') for n in ET.parse('qa16/ui.xml').iter('node')]
+end=next(s for s in labels if s.startswith('끝 '))
+m=re.search(r'(\d+):(\d+):(\d+)\.(\d+)',end)
+assert m, f'could not read selection end: {end}'
+h,minute,second,ms=map(int,m.groups()); shown=h*3600+minute*60+second+ms/1000
+data=subprocess.check_output(['ffmpeg','-v','error','-i','qa16/legacy.m4a','-ac','1','-ar','44100','-f','s16le','-'])
+actual=len(data)/2/44100
+assert abs(shown-actual)<.4, f'legacy duration loses audio: shown={shown}, actual={actual}'
+print('QA16_LEGACY_FULL_DURATION_PASS',shown,actual)
+PY2
 echo QA16_LEGACY_ACTUAL_PCM_WAVEFORM_PASS
 # Explicitly relaunch the legacy Intro while the editor is in use. It must not
 # open a fresh Home now or from its old delayed callback.
