@@ -345,12 +345,14 @@ public final class MobileHomeActivity extends Activity {
     private void transitionContent(boolean forward){
         if(contentStage==null)return;
         if(firstScene){
+            android.util.Log.i("LogosboxMotion","TAB_FIRST_SCENE");
             firstScene=false;
             page.removeAllViews();
             scroll.scrollTo(0,0);
             return;
         }
         final ScrollView previous=scroll;
+        android.util.Log.i("LogosboxMotion","TAB_CROSS_SLIDE 250ms forward="+forward);
         // Rapid consecutive swipes/taps must not leave stale off-screen pages.
         for(int i=contentStage.getChildCount()-1;i>=0;i--){
             View child=contentStage.getChildAt(i);
