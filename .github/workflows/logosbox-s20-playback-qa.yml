@@ -20,12 +20,19 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p qa7-apk qa8-apk
-          RUN_ID=$(gh run list --repo "$GITHUB_REPOSITORY" \
-            --workflow build-church-tv-mod.yml --branch "$GITHUB_REF_NAME" \
-            --status success --limit 8 --json databaseId \
-            --jq '.[0].databaseId')
+          # Use only the version with the Samsung playback-stall watchdog.
+          EXPECTED_SHA="6f6fc42ea799fa587a9a23a838dcb8c7b3a822a1"
+          RUN_ID=""
+          for attempt in $(seq 1 36); do
+            RUN_ID=$(gh run list --repo "$GITHUB_REPOSITORY" \
+              --workflow build-church-tv-mod.yml --branch "$GITHUB_REF_NAME" \
+              --status success --limit 30 --json databaseId,headSha \
+              --jq '.[] | select(.headSha=="'"${EXPECTED_SHA}"'") | .databaseId' | head -1)
+            if [ -n "$RUN_ID" ];then break;fi
+            sleep 10
+          done
           test -n "$RUN_ID"
-          echo "TESTING_BUILD_RUN=$RUN_ID"
+          echo "TESTING_BUILD_RUN=$RUN_ID expected=$EXPECTED_SHA"
           gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" \
             --name Church-TV-PIP-Background-Recording-APK --dir qa7-apk
           test -s qa7-apk/church_tv_mod_pip_background_recording.apk
