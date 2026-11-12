@@ -316,7 +316,7 @@ public final class MobilePlayerActivity extends Activity {
             Intent original=new Intent(this,Class.forName(
                 "yonsei_church.yonsei.tv.view.playback.activity.PlaybackActivity"));
             original.putExtras(getIntent());
-            startActivity(original);
+            LogosMotion.start(this,original);
             // The user deliberately switched playback engines. Stop the
             // previous foreground player to avoid duplicate audio streams.
             PlaybackSessionService.command(this,PlaybackSessionService.ACTION_STOP);
@@ -500,9 +500,8 @@ public final class MobilePlayerActivity extends Activity {
             try{setPictureInPictureParams(pipParams(false));}catch(Exception ignored){}
         // Return to the existing Logosbox task. REORDER_TO_FRONT could bring
         // a stale Activity from a detached PiP task to the top.
-        target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|
-            Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        try{startActivity(target);}
+        target.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        try{LogosMotion.start(this,target);}
         catch(Exception error){toast("화면 이동 실패: "+error.getMessage());}
     }
     private void returnToCatalog(){
@@ -519,8 +518,7 @@ public final class MobilePlayerActivity extends Activity {
     private void minimizeTo(Intent target){
         // IMPORTANT: the player owns a distinct task. Start home/settings in
         // the app's normal task, never inside the pinned player task.
-        target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|
-            Intent.FLAG_ACTIVITY_REORDER_TO_FRONT|Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        target.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         openingSettings=target.getComponent()!=null &&
             target.getComponent().getClassName().equals(SettingsActivity.class.getName());
         boolean entered=false;
@@ -539,7 +537,7 @@ public final class MobilePlayerActivity extends Activity {
         }else if(!entered) {
             toast("휴대폰 설정에서 PIP 허용이 필요합니다. 음성은 계속 재생됩니다");
         }
-        try{startActivity(target);}
+        try{LogosMotion.start(this,target);}
         catch(Exception e){toast("화면 이동 오류: "+e.getMessage());}
     }
 
