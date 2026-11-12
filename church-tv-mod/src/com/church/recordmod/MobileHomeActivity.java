@@ -74,11 +74,22 @@ public final class MobileHomeActivity extends Activity {
             if(quickRecordStatus!=null){
                 String state=RecordingService.publicStatus();
                 boolean active=RecordingService.activeNow;
-                if(state!=null && !state.isEmpty()){
-                    quickRecordStatus.setText((active?"● 라이브 녹화 · ":"최근 녹화 상태 · ")+state);
-                    quickRecordStatus.setTextColor(active?ACCENT:MUTED);
-                }else if(!quickRecordChecking){
-                    quickRecordStatus.setText("이 버튼은 현재 라이브 방송만 녹화해요. 녹화가 시작되면 알림창에 표시됩니다.");
+                if(!active&&RecordingNames.hasPending(MobileHomeActivity.this)){
+                    quickRecordStatus.setText("✓ 녹화 저장 완료 · 눌러서 파일 이름 정하기  ›");
+                    quickRecordStatus.setTextColor(ACCENT);
+                    quickRecordStatus.setClickable(true);
+                    quickRecordStatus.setOnClickListener(v->startActivity(
+                        new Intent(MobileHomeActivity.this,RecordingNameActivity.class)));
+                }else{
+                    quickRecordStatus.setClickable(false);
+                    quickRecordStatus.setOnClickListener(null);
+                    if(state!=null && !state.isEmpty()){
+                        quickRecordStatus.setText((active?"● 라이브 녹화 · ":"최근 녹화 상태 · ")+state);
+                        quickRecordStatus.setTextColor(active?ACCENT:MUTED);
+                    }else if(!quickRecordChecking){
+                        quickRecordStatus.setText(
+                            "라이브 녹화는 라이브 화면에서 시작할 수 있어요.");
+                    }
                 }
             }
             handler.postDelayed(this,1300);
