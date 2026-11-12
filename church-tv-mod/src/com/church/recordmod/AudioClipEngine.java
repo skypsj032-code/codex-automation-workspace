@@ -100,8 +100,10 @@ public final class AudioClipEngine {
                             if(Thread.currentThread().isInterrupted())throw new InterruptedException("파일 확인 중단");
                             sample.position(0);sample.limit(size);
                             if(!AdtsFrames.isCompleteSequence(sample,0,size)){complete=false;break;}
-                            long pts=ex.getSampleTime();
-                            if(pts<0){complete=false;break;}
+                            // Encoder priming may legitimately give the first
+                            // packet a negative timestamp. A negative PTS is
+                            // not EOF when readSampleData returned bytes.
+                            long pts=Math.max(0,ex.getSampleTime());
                             int offset=0,index=0;
                             while(offset<size){
                                 int frame=AdtsFrames.frameLength(sample,offset);
@@ -226,7 +228,7 @@ public final class AudioClipEngine {
                             compressed.clear();
                             int n=extractor.readSampleData(compressed,0);
                             long pts=extractor.getSampleTime();
-                            if(n<0||pts<0||pts>stopUs+250000){
+                            if(n<0||pts>stopUs+250000){
                                 decoder.queueInputBuffer(slot,0,0,0,MediaCodec.BUFFER_FLAG_END_OF_STREAM);
                                 inputDone=true;
                             }else{
@@ -383,9 +385,10 @@ public final class AudioClipEngine {
                 while(!Thread.currentThread().isInterrupted()){
                     sample.clear();
                     long timestamp=ex.getSampleTime();
-                    if(timestamp<0||timestamp>=endUs)break;
+                    if(timestamp>=endUs)break;
                     int n=ex.readSampleData(sample,0);
                     if(n<0)break;
+                    timestamp=Math.max(0,timestamp);
                     sample.position(0);sample.limit(n);
                     if(adtsMode<0)adtsMode=!mpeg&&AdtsFrames.isCompleteSequence(sample,0,n)?1:0;
                     if(adtsMode==1){
