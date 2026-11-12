@@ -56,6 +56,7 @@ public final class SplashMotion {
         return ((LogoReveal)found).deferHome(activity);
     }
     private static final class LogoReveal extends View {
+        private static final int REVEAL_MS=1100;
         private final Bitmap bitmap;
         private final Rect bounds;
         private final Paint imagePaint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
@@ -64,17 +65,17 @@ public final class SplashMotion {
         private final long firstFrameDeadline;
         private ValueAnimator animator;
         private float reveal=1f;
-        private boolean posted,animationStarted,progressLogged;
+        private boolean posted,animationStarted,animationScheduled,progressLogged;
         LogoReveal(Activity activity,Bitmap source){
             super(activity);bitmap=source;setBackgroundColor(Color.BLACK);
             bounds=findLogo(source);
             boolean animate=Build.VERSION.SDK_INT<26||ValueAnimator.areAnimatorsEnabled();
-            minEnd=SystemClock.elapsedRealtime()+(animate?850:0);
-            firstFrameDeadline=SystemClock.elapsedRealtime()+3000;
+            minEnd=SystemClock.elapsedRealtime()+(animate?REVEAL_MS:0);
+            firstFrameDeadline=SystemClock.elapsedRealtime()+5000;
             if(animate){
                 reveal=0;
                 animator=ValueAnimator.ofFloat(0f,1f);
-                animator.setDuration(850);
+                animator.setDuration(REVEAL_MS);
                 animator.setInterpolator(new DecelerateInterpolator(1.6f));
                 animator.addUpdateListener(a->{
                     reveal=(Float)a.getAnimatedValue();
@@ -101,15 +102,29 @@ public final class SplashMotion {
             }
             return right<left?new Rect(0,0,w,h):new Rect(left,top,right+1,bottom+1);
         }
+        @Override public void onWindowFocusChanged(boolean focused){
+            super.onWindowFocusChanged(focused);
+            if(focused)startRevealWhenVisible();
+        }
+        private void startRevealWhenVisible(){
+            if(animator==null||animationStarted||animationScheduled||
+               !isShown()||!hasWindowFocus())return;
+            animationScheduled=true;
+            // A launch window can draw before it is visible to the user.
+            // Allow its first focused frame to reach the display before the
+            // reveal timer starts, including on slower Android devices.
+            postOnAnimation(()->postDelayed(()->{
+                animationScheduled=false;
+                if(animator==null||animationStarted||!isAttachedToWindow()||
+                   !isShown()||!hasWindowFocus())return;
+                animationStarted=true;
+                minEnd=SystemClock.elapsedRealtime()+REVEAL_MS;
+                animator.start();
+            },120));
+        }
         @Override protected void onDraw(Canvas canvas){
             super.onDraw(canvas);
-            // Do not spend the animation while Android is still preparing the
-            // first launch frame. Start after the black reveal view was drawn.
-            if(animator!=null&&!animationStarted){
-                animationStarted=true;
-                minEnd=SystemClock.elapsedRealtime()+850;
-                post(()->{if(isAttachedToWindow())animator.start();});
-            }
+            startRevealWhenVisible();
             float density=getResources().getDisplayMetrics().density;
             float width=Math.min(getWidth()*.78f,420*density);
             float height=width*bounds.height()/(float)Math.max(1,bounds.width());

@@ -28,6 +28,7 @@ if python3 - <<'PY2'
 from PIL import Image
 from glob import glob
 matched=[]
+motion=[]
 for path in glob('qa18/splash-*.png'):
  im=Image.open(path).convert('RGB')
  w,h=im.size
@@ -42,8 +43,14 @@ for path in glob('qa18/splash-*.png'):
  if black>total*.85 and len(red)>25 and white>35:
   xs=[x for x,y in red]
   if min(xs)>w*.03 and max(xs)<w*.97:matched.append(path)
+ if black>total*.85 and len(red)>10:
+  motion.append((path,len(red),white))
 assert matched,'No screen-fitting church logo was captured during startup'
+full=max((white for _,_,white in motion),default=0)
+partial=[p for p,r,white in motion if full>35 and white<full*.85]
+assert partial,'No intermediate logo reveal was visible in the recorded frames'
 print('QA18_SPLASH_FITS_SCREEN_PASS',matched)
+print('QA18_SPLASH_VISIBLE_REVEAL_PASS',partial)
 PY2
 then
  SPLASH_VERIFIED=1
