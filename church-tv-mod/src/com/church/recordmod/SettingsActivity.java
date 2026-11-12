@@ -98,7 +98,7 @@ public class SettingsActivity extends Activity {
         toggle("녹화 알림에 진행상태 표시","notification_detail",true,
             "경과 시간, 저장 용량, 중지·저장 버튼을 표시합니다.");
         Button library=AppleStyle.button(this,"내 보관함 열기  ›",false);
-        library.setOnClickListener(v->startActivity(
+        library.setOnClickListener(v->LogosMotion.start(this,
             new android.content.Intent(this,RecordingLibraryActivity.class)));
         root.addView(library,full());
 
@@ -112,13 +112,13 @@ public class SettingsActivity extends Activity {
         toggle("자동 예약 녹화 사용","schedule_enabled",true,
             "예약 시각에 녹화를 시도합니다. 꺼도 기존 예약은 유지됩니다.");
         Button planner=AppleStyle.button(this,"녹화 예약 관리  ›",false);
-        planner.setOnClickListener(v->startActivity(
+        planner.setOnClickListener(v->LogosMotion.start(this,
             new android.content.Intent(this,RecordingScheduleActivity.class)));
         root.addView(planner,full());
         Button widgetLength=AppleStyle.button(this,
             "홈 위젯 녹화시간  ·  "+AppSettings.widgetDurationLabel(AppSettings.widgetDuration(this)),
             false);
-        widgetLength.setOnClickListener(v->startActivity(
+        widgetLength.setOnClickListener(v->LogosMotion.start(this,
             new android.content.Intent(this,WidgetDurationActivity.class)));
         widgetLengthButton=widgetLength;
         root.addView(widgetLength,full());
