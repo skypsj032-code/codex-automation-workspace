@@ -15,7 +15,7 @@ adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
 
 # Capture the real launcher, not a replacement image or a mocked UI.
 adb shell am force-stop "$PKG"
-adb shell screenrecord --time-limit 5 /sdcard/qa18-splash.mp4 >/dev/null 2>&1 &
+adb shell screenrecord --time-limit 9 /sdcard/qa18-splash.mp4 >/dev/null 2>&1 &
 RECORD_PID=$!
 sleep 1
 adb shell am start -n "$PKG/yonsei_church.yonsei.tv.view.Intro.IntroActivity" > qa18/splash-start.txt
@@ -98,6 +98,8 @@ start_player(){
  sleep 5
  adb shell am start -n "$PKG/com.church.recordmod.MobilePlayerActivity" --es bannerUrl "$URL" >/dev/null
  wait_text '영상 계속 재생 중'
+ # UI readiness does not mean the codec has rendered the first video frame.
+ sleep 8
 }
 assert_pip(){
  local expected="$1" out="$2"
@@ -120,7 +122,7 @@ start_player
 adb shell input keyevent KEYCODE_BACK
 wait_text '재생 중인 영상 미니 플레이어'
 cp qa18/ui.xml qa18/mini.xml
-adb exec-out screencap -p > qa18/mini.png
+mini_frame_ready(){
 python3 - <<'PY2'
 from PIL import Image
 import re,xml.etree.ElementTree as E
@@ -132,9 +134,20 @@ assert len(b)==4 and b[2]-b[0]>100 and b[3]-b[1]>70,b
 im=Image.open('qa18/mini.png').convert('RGB').crop(b)
 pixels=list(im.getdata())
 bright=sum(max(p)>60 for p in pixels)
-assert bright>len(pixels)*.03,'mini player shows no real video frame'
+if bright<=len(pixels)*.03:raise SystemExit(1)
 print('QA18_MINI_REAL_VIDEO_PASS',b,bright)
 PY2
+}
+# Surface ownership can change before Android delivers the first decoded frame.
+visible=0
+for n in $(seq 1 25);do
+ capture
+ cp qa18/ui.xml qa18/mini.xml
+ adb exec-out screencap -p > qa18/mini.png
+ if mini_frame_ready;then visible=1;break;fi
+ sleep 2
+done
+[ "$visible" -eq 1 ] || { echo QA18_MINI_REAL_VIDEO_FAILED;exit 74; }
 tap_text '더보기 탭'
 wait_text '둘러보기'
 wait_text '재생 중인 영상 미니 플레이어'

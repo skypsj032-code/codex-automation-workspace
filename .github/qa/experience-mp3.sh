@@ -115,8 +115,16 @@ PY2
 )
 [ "${#coords[@]}" -eq 3 ] || { echo QA17_MP3_FIELDS_NOT_VISIBLE;exit 69; }
 values=(QA_NEW_TITLE QA_NEW_ARTIST QA_NEW_ALBUM)
+expected=(Original OriginalArtist OriginalAlbum)
+adb shell input tap ${coords[0]}
 for i in 0 1 2;do
- adb shell input tap ${coords[$i]}
+ if [ "$i" -gt 0 ];then adb shell input keyevent KEYCODE_TAB;fi
+ capture
+ python3 - "${expected[$i]}" <<'PY2'
+import sys,xml.etree.ElementTree as E
+nodes=[n for n in E.parse('qa17/ui.xml').iter('node') if n.get('class')=='android.widget.EditText' and n.get('focused')=='true']
+assert nodes and nodes[0].get('text')==sys.argv[1], 'wrong field focused: '+str([(n.get('text'),n.get('bounds')) for n in nodes])
+PY2
  adb shell input keyevent 123
  adb shell input keyevent $(printf '67 %.0s' $(seq 1 32))
  adb shell input text "${values[$i]}"
