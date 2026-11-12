@@ -1,0 +1,30 @@
+name: Inspect Android baseline resources
+on:
+  push:
+    paths: ['.github/workflows/logosbox-sdk-inspect.yml']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Decode existing app resources
+        run: |
+          set -euo pipefail
+          mkdir -p inspect
+          curl -k -fsSL --max-time 90 --retry 3 --compressed -e 'https://apkpure.net/' -A 'Mozilla/5.0' 'https://d.apkpure.net/b/APK/yonsei_church.yonsei.tv?version=latest' -o inspect/original.apk
+          echo '75717f9d41fa9aaaa67c801d0a05756998dea7b48f386270d519bb0beaede2ea  inspect/original.apk' | sha256sum -c -
+          curl -fsSL --max-time 120 --retry 3 'https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar' -o inspect/apktool.jar
+          echo 'dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423  inspect/apktool.jar' | sha256sum -c -
+          java -jar inspect/apktool.jar d -f -o inspect/decoded inspect/original.apk >/dev/null
+          mkdir -p inspect/export
+          cp "$ANDROID_HOME/platforms/android-35/android.jar" inspect/export/android.jar
+          cp inspect/decoded/smali/yonsei_church/yonsei/tv/view/Intro/IntroActivity.smali inspect/export/IntroActivity.smali
+          cp inspect/decoded/res/layout/activity_intro.xml inspect/export/activity_intro.xml
+          cp inspect/decoded/AndroidManifest.xml inspect/export/AndroidManifest.xml
+      - uses: actions/upload-artifact@v4
+        with:
+          name: logosbox-android-baseline-inspection
+          path: inspect/export/
+          retention-days: 2
