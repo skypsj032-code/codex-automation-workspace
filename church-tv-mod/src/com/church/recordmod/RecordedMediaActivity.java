@@ -198,6 +198,10 @@ public final class RecordedMediaActivity extends Activity {
             status.setPadding(dp(4),dp(9),dp(4),dp(8));
             content.addView(status,new LinearLayout.LayoutParams(-1,-2));
             progress=new SeekBar(this);
+            android.content.res.ColorStateList tint=
+                android.content.res.ColorStateList.valueOf(AppleStyle.ACCENT);
+            progress.setProgressTintList(tint);
+            progress.setThumbTintList(tint);
             content.addView(progress,new LinearLayout.LayoutParams(-1,dp(42)));
             position=text("00:00",13);position.setGravity(Gravity.CENTER);
             content.addView(position,new LinearLayout.LayoutParams(-1,dp(35)));
@@ -683,3 +687,4 @@ public final class RecordedMediaActivity extends Activity {
         super.onDestroy();
     }
 }
+
