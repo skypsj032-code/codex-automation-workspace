@@ -1,0 +1,104 @@
+name: Logosbox v5.5 UX navigation and saved playback QA
+on:
+  push:
+    paths:
+      - ".github/workflows/logosbox-ux-v55-qa.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  android-13-ux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch signed APK built from matching UX revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p qa10-apk qa7-apk qa8-apk
+          EXPECTED_SHA="27b5948a36cc451a5aeb866690be2a4f38509151"
+          RUN_ID=""
+          for retry in $(seq 1 50); do
+            RUN_ID=$(gh run list --repo "$GITHUB_REPOSITORY" \
+              --workflow build-church-tv-mod.yml --branch "$GITHUB_REF_NAME" \
+              --status success --limit 45 --json databaseId,headSha \
+              --jq '.[] | select(.headSha=="'"$EXPECTED_SHA"'") | .databaseId' | head -1)
+            if [ -n "$RUN_ID" ];then break;fi
+            sleep 8
+          done
+          test -n "$RUN_ID"
+          echo "QA_TARGET_BUILD=$RUN_ID"
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" \
+            --name Church-TV-PIP-Background-Recording-APK --dir qa10-apk
+          test -s qa10-apk/church_tv_mod_pip_background_recording.apk
+          cp qa10-apk/church_tv_mod_pip_background_recording.apk qa7-apk/
+          cp qa10-apk/church_tv_mod_pip_background_recording.apk qa8-apk/
+      - name: Prepare unencrypted synthetic audio and video
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg >/dev/null
+          mkdir -p hls
+          ffmpeg -hide_banner -loglevel error -y \
+            -f lavfi -i testsrc2=size=320x180:rate=15 \
+            -f lavfi -i sine=frequency=550:sample_rate=44100 \
+            -t 2 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 30 \
+            -c:a aac -b:a 96k -ar 44100 -f mpegts hls/sample.ts
+          bash -n church-tv-mod/qa10_ux_navigation_test.sh
+          bash -n church-tv-mod/qa7_recording_library_test.sh
+          bash -n church-tv-mod/qa9_s20_saved_video_replay.sh
+      - name: Free host disk for emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/powershell \
+            /opt/hostedtoolcache/CodeQL "$ANDROID_HOME/ndk" || true
+          df -h /
+      - name: Enable KVM
+        run: sudo chmod 666 /dev/kvm || true
+      - name: Android 13 UX screenshot and playback tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 2
+          ram-size: 2048M
+          heap-size: 512M
+          emulator-boot-timeout: 800
+          disable-animations: true
+          script: |
+            set -e
+            bash church-tv-mod/qa10_ux_navigation_test.sh
+            set +e
+            bash church-tv-mod/qa7_recording_library_test.sh > qa10-record.log 2>&1
+            REC=$?
+            if [ "$REC" = 0 ]; then
+              bash church-tv-mod/qa9_s20_saved_video_replay.sh > qa10-replay.log 2>&1
+              PLAY=$?
+            else
+              PLAY=99
+            fi
+            set -e
+            printf 'recording=%s\nsaved_video_playback=%s\n' "$REC" "$PLAY" > qa10-playback-results.txt
+            cat qa10-playback-results.txt
+      - name: Upload screenshots and recording diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Logosbox-v5.5-UX-and-Playback-QA
+          path: |
+            qa10-*.png
+            qa10-*.xml
+            qa10-*.txt
+            qa10-*.log
+            qa7-*.png
+            qa7-*.txt
+            qa7-*.log
+          if-no-files-found: ignore
+          retention-days: 7
