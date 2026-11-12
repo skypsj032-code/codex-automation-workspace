@@ -68,19 +68,38 @@ public final class LogosNavigation {
         container.addView(tabs,new LinearLayout.LayoutParams(-1,AppleStyle.dp(activity,60)));
         return container;
     }
+    /** Navigate within the Logosbox application task.
+     *  Video/PiP activities use a separate affinity intentionally. NEW_TASK
+     *  selects the existing app task instead of creating a duplicate home
+     *  inside the isolated player task.
+     */
     public static void go(Activity activity,String tab){
-        if("library".equals(tab)){
-            if(activity instanceof RecordingLibraryActivity)return;
-            activity.startActivity(new Intent(activity,RecordingLibraryActivity.class)
-                .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
-            return;
-        }
-        Intent i=new Intent(activity,MobileHomeActivity.class);
-        i.putExtra("open_tab",tab);
-        i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP|
-            Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+        if(activity==null)return;
+        boolean library="library".equals(tab);
+        if(library && activity instanceof RecordingLibraryActivity)return;
+        Intent i=library?
+            new Intent(activity,RecordingLibraryActivity.class):
+            new Intent(activity,MobileHomeActivity.class);
+        if(!library)i.putExtra("open_tab",
+            "live".equals(tab)||"more".equals(tab)?tab:"home");
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|
+            Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
         activity.startActivity(i);
-        if(activity instanceof RecordingLibraryActivity)activity.finish();
+        // Do not leave an orphan copy of the library in a playback task.
+        if(activity instanceof RecordingLibraryActivity ||
+           activity instanceof RecordedMediaActivity)activity.finish();
+    }
+    /** Close a detail screen without ever abandoning the app on a root
+     *  Activity launched from a widget, notification or Android task restore.
+     */
+    public static void backOrHome(Activity activity){
+        if(activity==null)return;
+        if(activity.isTaskRoot()){
+            if(!(activity instanceof MobileHomeActivity)){
+                go(activity,"home");
+                activity.finish();
+            }
+        }else activity.finish();
     }
     private static final class NavIcon extends View {
         private final int kind;
