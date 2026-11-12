@@ -40,6 +40,9 @@ public final class RecordingLibraryActivity extends Activity {
     private final SimpleDateFormat dates=new SimpleDateFormat("yyyy.MM.dd HH:mm",Locale.KOREA);
     private LinearLayout list;
     private String filter="all";
+    private int resumeCount=0;
+    private String lastFingerprint="";
+    private boolean lastPendingNaming=false;
     private int dp(int n){return AppleStyle.dp(this,n);}
     private LinearLayout col(){
         LinearLayout x=new LinearLayout(this);x.setOrientation(LinearLayout.VERTICAL);return x;
@@ -65,7 +68,29 @@ public final class RecordingLibraryActivity extends Activity {
         // Avoid CLEAR_TOP/new launcher stack and unwanted splash replay.
         LogosNavigation.backOrHome(this);
     }
-    @Override public void onResume(){super.onResume();if(list!=null)show();}
+    /** Do not rebuild the entire file list every time a saved player returns.
+     * Keep the scroll position and the same button elements unless the file
+     * collection or pending naming state actually changed.
+     */
+    @Override public void onResume(){
+        super.onResume();
+        if(++resumeCount<=1||list==null)return;
+        files.clear();
+        query(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,"연세중앙교회 녹화");
+        query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,"연세중앙교회 녹음");
+        String signature=fingerprint();
+        boolean pending=RecordingNames.hasPending(this);
+        if(!signature.equals(lastFingerprint)||pending!=lastPendingNaming)show();
+    }
+    private String fingerprint(){
+        java.util.ArrayList<String> items=new java.util.ArrayList<String>();
+        for(Entry e:files){
+            items.add(e.uri.toString()+"|"+e.name+"|"+e.date+"|"+
+                e.bytes+"|"+e.durationMs+"|"+e.mime);
+        }
+        java.util.Collections.sort(items);
+        return items.toString();
+    }
     private void query(Uri table,String folder){
         if(Build.VERSION.SDK_INT<29)return;
         String[] columns={MediaStore.MediaColumns._ID,MediaStore.MediaColumns.DISPLAY_NAME,
@@ -107,6 +132,8 @@ public final class RecordingLibraryActivity extends Activity {
         Collections.sort(files,new Comparator<Entry>(){
             public int compare(Entry a,Entry b){return Long.compare(b.date,a.date);}
         });
+        lastFingerprint=fingerprint();
+        lastPendingNaming=RecordingNames.hasPending(this);
         LinearLayout whole=col();
         whole.setBackgroundColor(AppleStyle.CANVAS);
         setContentView(whole);
@@ -169,6 +196,7 @@ public final class RecordingLibraryActivity extends Activity {
 
         whole.addView(LogosNavigation.create(this,"library"),
             new LinearLayout.LayoutParams(-1,dp(61)));
+        if(resumeCount>1)LogosMotion.reveal(list);
     }
     private void addFilter(LinearLayout parent,String name,String id){
         Button button=AppleStyle.button(this,name,id.equals(filter));
