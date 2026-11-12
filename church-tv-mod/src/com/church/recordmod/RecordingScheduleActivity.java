@@ -53,6 +53,9 @@ public final class RecordingScheduleActivity extends Activity {
         chosen.set(Calendar.MILLISECOND,0);
         render();
     }
+    @Override public void onBackPressed(){
+        LogosNavigation.backOrHome(this);
+    }
     @Override public void onResume(){
         super.onResume();
         if(opened)render();
@@ -86,7 +89,7 @@ public final class RecordingScheduleActivity extends Activity {
         scroll.addView(root);
         setContentView(scroll);
         Button backTop=button("‹ 뒤로");
-        backTop.setOnClickListener(v->finish());
+        backTop.setOnClickListener(v->LogosNavigation.backOrHome(this));
         root.addView(backTop,block(0,15));
         TextView title=label("녹화 예약",25,AppleStyle.INK);
         title.setTypeface(null,1);
@@ -224,7 +227,7 @@ public final class RecordingScheduleActivity extends Activity {
         });
         root.addView(battery,block(2,7));
         Button back=button("뒤로 가기");
-        back.setOnClickListener(v->finish());
+        back.setOnClickListener(v->LogosNavigation.backOrHome(this));
         root.addView(back,block(2,5));
         root.addView(label("※ Wi-Fi 전용 녹화가 켜져 있으면 모바일 데이터에서 자동 녹화가 시작되지 않습니다. 인터넷·배터리 상태와 방송 서버에 따라 지연될 수 있습니다.",
             12,AppleStyle.SECONDARY),block(7,0));
