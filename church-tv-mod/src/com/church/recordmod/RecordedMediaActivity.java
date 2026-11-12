@@ -250,6 +250,7 @@ public final class RecordedMediaActivity extends Activity {
                 if(video==null)return;
                 if(video.isPlaying()){userPaused=true;video.pause();}
                 else{userPaused=false;video.start();}
+                refreshAutomaticPip();
             });
             content.addView(toggle,new LinearLayout.LayoutParams(-1,dp(48)));
             MediaController mc=new MediaController(this);
@@ -337,6 +338,19 @@ public final class RecordedMediaActivity extends Activity {
     private void returnToLibrary(){
         navigatingInsideApp=true;
         disableAutomaticPip();
+        if(!audioFile&&video!=null){
+            try{
+                if(video.isPlaying()){
+                    Uri playable=recoveredVideo==null?saved:recoveredVideo.playbackUri;
+                    PlaybackSessionService.startSaved(this,playable.toString(),name,
+                        video.getCurrentPosition(),recoveredVideo);
+                    // The session owns any temporary recovery file until stop.
+                    recoveredVideo=null;
+                }
+            }catch(Exception error){
+                Toast.makeText(this,"미니 재생을 시작하지 못했어요",Toast.LENGTH_SHORT).show();
+            }
+        }
         stopAll();
         // The saved-player Activity has a separate PiP task affinity.
         // NEW_TASK here selects the existing Logosbox main task instead of
@@ -478,7 +492,7 @@ public final class RecordedMediaActivity extends Activity {
                         "영상 재생 연결됨 · 실제 재생 확인 중":
                         "복구 영상 연결됨 · 실제 재생 확인 중");
                     if(!userPaused){
-                        try{currentVideo.start();}
+                        try{currentVideo.start();refreshAutomaticPip();}
                         catch(Exception startError){
                             android.util.Log.e("LogosboxRecordPlayer",
                                 "Saved video start failure",startError);
@@ -633,16 +647,22 @@ public final class RecordedMediaActivity extends Activity {
     @Override public void onResume(){
         super.onResume();
         navigatingInsideApp=false;
+        refreshAutomaticPip();
+    }
+    private void refreshAutomaticPip(){
         if(Build.VERSION.SDK_INT>=31&&!audioFile){
             try{setPictureInPictureParams(new PictureInPictureParams.Builder()
                 .setAspectRatio(new Rational(16,9))
-                .setAutoEnterEnabled(true).build());}catch(Exception ignored){}
+                .setAutoEnterEnabled(!navigatingInsideApp&&!userPaused&&video!=null&&
+                    video.isPlaying()&&AppSettings.enabled(this,AppSettings.PIP_HOME))
+                .build());}catch(Exception ignored){}
         }
     }
     @Override protected void onUserLeaveHint(){
         super.onUserLeaveHint();
         if(navigatingInsideApp)return;
-        if(Build.VERSION.SDK_INT>=26&&Build.VERSION.SDK_INT<31&&!audioFile){
+        if(Build.VERSION.SDK_INT>=26&&Build.VERSION.SDK_INT<31&&!audioFile&&video!=null&&
+            video.isPlaying()&&AppSettings.enabled(this,AppSettings.PIP_HOME)){
             try{enterPictureInPictureMode(new PictureInPictureParams.Builder()
                 .setAspectRatio(new Rational(16,9)).build());}catch(Exception ignored){}
         }

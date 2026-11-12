@@ -37,17 +37,21 @@ public final class PlaybackSessionService extends Service {
     public static final String EXTRA_URL="session_url";
     public static final String EXTRA_TITLE="session_title";
     public static final String EXTRA_LIVE="session_live";
+    private static final String EXTRA_POSITION="session_handoff_position";
+    private static final String EXTRA_SAVED="session_saved_handoff";
     private static final String CHANNEL="church_playback_session_v5";
     private static final int NOTIFY_ID=9611;
     private static final String PREFS="church_playback_session_state";
     private static final String TAG="ChurchSession";
     private static volatile PlaybackSessionService active;
+    private static SavedPlaybackRecovery.Result pendingRecovery;
     private static WeakReference<PersistentVideoSurface> currentView=
         new WeakReference<PersistentVideoSurface>(null);
 
     private final Handler main=new Handler(Looper.getMainLooper());
     private MediaPlayer media;
     private MediaSession mediaSession;
+    private SavedPlaybackRecovery.Result ownedRecovery;
     private SurfaceHolder surface;
     private String currentUrl;
     private String currentTitle="연세중앙교회 영상";
@@ -90,6 +94,21 @@ public final class PlaybackSessionService extends Service {
             .putExtra(EXTRA_TITLE,title).putExtra(EXTRA_LIVE,live);
         if(Build.VERSION.SDK_INT>=26)context.startForegroundService(request);
         else context.startService(request);
+    }
+    /** Transfer a saved video at its current position without modifying it. */
+    public static void startSaved(Context context,String url,String title,int position,
+                                  SavedPlaybackRecovery.Result recovery){
+        if(!PlaybackSource.isSaved(url))throw new IllegalArgumentException("저장 영상 주소 오류");
+        if(pendingRecovery!=null&&pendingRecovery!=recovery)pendingRecovery.deleteTemporary();
+        pendingRecovery=recovery;
+        Intent request=new Intent(context,PlaybackSessionService.class);
+        request.setAction(ACTION_PLAY).putExtra(EXTRA_URL,url).putExtra(EXTRA_TITLE,title)
+            .putExtra(EXTRA_LIVE,false).putExtra(EXTRA_POSITION,Math.max(0,position))
+            .putExtra(EXTRA_SAVED,true);
+        try{
+            if(Build.VERSION.SDK_INT>=26)context.startForegroundService(request);
+            else context.startService(request);
+        }catch(RuntimeException error){pendingRecovery=null;throw error;}
     }
     public static void command(Context context,String action){
         Intent i=new Intent(context,PlaybackSessionService.class);
@@ -146,12 +165,21 @@ public final class PlaybackSessionService extends Service {
         }
         if(ACTION_PLAY.equals(action)){
             String url=intent.getStringExtra(EXTRA_URL);
-            if(url==null||!(url.startsWith("http://")||url.startsWith("https://"))){
+            if(!PlaybackSource.supported(url)){
                 stopSelf();return START_NOT_STICKY;
             }
+            boolean handoff=intent.getBooleanExtra(EXTRA_SAVED,false);
+            SavedPlaybackRecovery.Result transferred=handoff?pendingRecovery:null;
+            if(handoff)pendingRecovery=null;
             String title=intent.getStringExtra(EXTRA_TITLE);
             boolean isLive=intent.getBooleanExtra(EXTRA_LIVE,false);
             if(url.equals(currentUrl)&&media!=null){
+                if(transferred!=null&&ownedRecovery!=transferred){
+                    if(ownedRecovery!=null)ownedRecovery.deleteTemporary();
+                    ownedRecovery=transferred;
+                }
+                if(handoff){resumePosition=Math.max(0,intent.getIntExtra(EXTRA_POSITION,0));
+                    seek(resumePosition);userResume();}
                 // Returning from PiP, settings or home must not restart the stream.
                 attach(currentView.get()==null?surface:
                     (currentView.get().hasSurface()?currentView.get().getHolder():null));
@@ -162,14 +190,18 @@ public final class PlaybackSessionService extends Service {
             SharedPreferences snapshot=getSharedPreferences(PREFS,MODE_PRIVATE);
             int lastPosition=(!isLive && url.equals(snapshot.getString("url",null))
                  &&snapshot.getBoolean("active",false))?snapshot.getInt("position",0):0;
+            if(handoff)lastPosition=intent.getIntExtra(EXTRA_POSITION,lastPosition);
+            if(ownedRecovery!=null&&ownedRecovery!=transferred){
+                releaseMedia();ownedRecovery.deleteTemporary();ownedRecovery=null;
+            }
+            ownedRecovery=transferred;
             open(url,title,isLive,lastPosition);
             return START_STICKY;
         }
         if(intent==null){
             SharedPreferences old=getSharedPreferences(PREFS,MODE_PRIVATE);
             String recover=old.getString("url",null);
-            if(old.getBoolean("active",false)&&recover!=null &&
-                (recover.startsWith("https://")||recover.startsWith("http://"))){
+            if(old.getBoolean("active",false)&&PlaybackSource.supported(recover)){
                 open(recover,old.getString("title","연세중앙교회 영상"),
                     old.getBoolean("live",false),old.getInt("position",0));
                 return START_STICKY;
@@ -359,7 +391,7 @@ public final class PlaybackSessionService extends Service {
         Intent intent=new Intent(this,MobilePlayerActivity.class);
         intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP|
             Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        intent.putExtra(live?"liveUrl":"bannerUrl",currentUrl);
+        intent.putExtra(PlaybackSource.isSaved(currentUrl)?"savedVideoUrl":live?"liveUrl":"bannerUrl",currentUrl);
         intent.putExtra("session_title",currentTitle);
         int flags=PendingIntent.FLAG_UPDATE_CURRENT;
         if(Build.VERSION.SDK_INT>=23)flags|=PendingIntent.FLAG_IMMUTABLE;
@@ -426,6 +458,7 @@ public final class PlaybackSessionService extends Service {
         getSharedPreferences(PREFS,MODE_PRIVATE).edit().putBoolean("active",false).remove("url").apply();
         main.removeCallbacksAndMessages(null);
         releaseMedia();
+        if(ownedRecovery!=null){ownedRecovery.deleteTemporary();ownedRecovery=null;}
         currentUrl=null;
         listeningMode=false;
         manuallyPaused=true;

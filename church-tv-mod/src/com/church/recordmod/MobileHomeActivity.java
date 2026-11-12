@@ -1,6 +1,14 @@
 package com.church.recordmod;
 
 import android.app.Activity;
+import android.app.PendingIntent;
+import android.app.PictureInPictureParams;
+import android.app.RemoteAction;
+import android.content.res.Configuration;
+import android.graphics.Rect;
+import android.graphics.drawable.Icon;
+import android.os.Build;
+import android.util.Rational;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -58,6 +66,10 @@ public final class MobileHomeActivity extends Activity {
     private LinearLayout tabs;
     private LinearLayout bottomTabs;
     private FrameLayout contentStage;
+    private LinearLayout appFrame,appHeader;
+    private View navDivider;
+    private MiniPlaybackBar miniPlayer;
+    private boolean inMiniPip,miniPipExitPending,internalNavigation;
     private boolean firstScene=true;
     private static volatile java.lang.ref.WeakReference<MobileHomeActivity> visibleHome=
         new java.lang.ref.WeakReference<MobileHomeActivity>(null);
@@ -79,6 +91,13 @@ public final class MobileHomeActivity extends Activity {
     private String browseBack="more";
     private long lastHomeBackAt=0L;
     private boolean foreground=false;
+    private final Runnable miniPlayerPoll=new Runnable(){
+        @Override public void run(){
+            if(!foreground)return;
+            if(miniPlayer!=null){miniPlayer.refresh();refreshMiniPipParams();}
+            handler.postDelayed(this,1000);
+        }
+    };
     private boolean liveOpened=false;
     private boolean liveFetching=false;
     private String lastLiveState="";
@@ -94,8 +113,10 @@ public final class MobileHomeActivity extends Activity {
                     quickRecordStatus.setText("✓ 녹화 저장 완료 · 눌러서 파일 이름 정하기  ›");
                     quickRecordStatus.setTextColor(ACCENT);
                     quickRecordStatus.setClickable(true);
-                    quickRecordStatus.setOnClickListener(v->startActivity(
-                        new Intent(MobileHomeActivity.this,RecordingNameActivity.class)));
+                    quickRecordStatus.setOnClickListener(v->{
+                        prepareInternalNavigation();startActivity(
+                            new Intent(MobileHomeActivity.this,RecordingNameActivity.class));
+                    });
                 }else{
                     quickRecordStatus.setClickable(false);
                     quickRecordStatus.setOnClickListener(null);
@@ -180,16 +201,18 @@ public final class MobileHomeActivity extends Activity {
     }
     @Override public void onResume(){
         super.onResume();
-        foreground=true;
+        foreground=true;internalNavigation=false;miniPipExitPending=false;
         AppSettings.applyOrientation(this);
         if("live".equals(current) && !liveOpened && !liveFetching)fetchLive();
         handler.removeCallbacks(recordingStatusPoll);
         handler.post(recordingStatusPoll);
+        handler.removeCallbacks(miniPlayerPoll);handler.post(miniPlayerPoll);
     }
     @Override public void onPause(){
         foreground=false;
         handler.removeCallbacks(liveTimer);
         handler.removeCallbacks(recordingStatusPoll);
+        handler.removeCallbacks(miniPlayerPoll);
         super.onPause();
     }
     @Override public void onDestroy(){
@@ -198,8 +221,101 @@ public final class MobileHomeActivity extends Activity {
         workers.shutdownNow();
         handler.removeCallbacks(liveTimer);
         handler.removeCallbacks(recordingStatusPoll);
+        handler.removeCallbacks(miniPlayerPoll);
+        if(miniPlayer!=null)miniPlayer.releaseSurface();
         imageCache.evictAll();
         super.onDestroy();
+    }
+    /** Temporarily suppress automatic PiP for navigation within Logosbox. */
+    void prepareInternalNavigation(){
+        internalNavigation=true;
+        if(miniPlayer!=null)miniPlayer.releaseSurface();
+        if(Build.VERSION.SDK_INT>=31)try{setPictureInPictureParams(miniPipParams(false));}
+        catch(Exception ignored){}
+    }
+    void openCurrentPlayback(){
+        PlaybackSessionService session=PlaybackSessionService.get();
+        String url=PlaybackSessionService.sessionUrl();
+        if(session==null||url==null)return;
+        Intent player=new Intent(this,MobilePlayerActivity.class);
+        player.putExtra(PlaybackSource.isSaved(url)?"savedVideoUrl":session.isLive()?"liveUrl":"bannerUrl",url);
+        player.putExtra("session_title",session.getTitle());
+        player.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        LogosMotion.start(this,player);
+    }
+    private PendingIntent miniCommand(String action,int request){
+        Intent intent=new Intent(this,PlaybackSessionService.class);intent.setAction(action);
+        int flags=PendingIntent.FLAG_UPDATE_CURRENT;
+        if(Build.VERSION.SDK_INT>=23)flags|=PendingIntent.FLAG_IMMUTABLE;
+        return PendingIntent.getService(this,request,intent,flags);
+    }
+    private PictureInPictureParams miniPipParams(boolean automatic){
+        PictureInPictureParams.Builder params=new PictureInPictureParams.Builder().setAspectRatio(new Rational(16,9));
+        RemoteAction toggle=new RemoteAction(Icon.createWithResource(this,android.R.drawable.ic_media_play),
+            "재생·일시정지","재생·일시정지",miniCommand(PlaybackSessionService.ACTION_TOGGLE,9841));
+        RemoteAction stop=new RemoteAction(Icon.createWithResource(this,android.R.drawable.ic_menu_close_clear_cancel),
+            "재생 종료","재생 종료",miniCommand(PlaybackSessionService.ACTION_STOP,9842));
+        params.setActions(java.util.Arrays.asList(toggle,stop));
+        if(miniPlayer!=null){
+            Rect rect=new Rect();
+            if(miniPlayer.videoView().getGlobalVisibleRect(rect)&&rect.width()>0&&rect.height()>0)
+                params.setSourceRectHint(rect);
+        }
+        if(Build.VERSION.SDK_INT>=31){params.setSeamlessResizeEnabled(true);params.setAutoEnterEnabled(automatic);}
+        if(Build.VERSION.SDK_INT>=33){
+            Intent close=new Intent(this,PipCloseReceiver.class).setAction("com.church.recordmod.CLOSE_PIP");
+            PendingIntent action=PendingIntent.getBroadcast(this,9843,close,
+                PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+            params.setCloseAction(new RemoteAction(Icon.createWithResource(this,android.R.drawable.ic_menu_close_clear_cancel),
+                "작은창 닫기","작은창을 닫고 재생을 종료합니다",action));
+        }
+        return params.build();
+    }
+    void refreshMiniPipParams(){
+        if(Build.VERSION.SDK_INT<26||isFinishing())return;
+        PlaybackSessionService session=PlaybackSessionService.get();
+        boolean automatic=!internalNavigation&&!MobilePlayerActivity.hasActivePip()&&
+            session!=null&&session.isPlaying()&&!session.isListeningMode()&&
+            AppSettings.enabled(this,AppSettings.PIP_HOME)&&miniPlayer!=null&&
+            miniPlayer.getVisibility()==View.VISIBLE;
+        try{setPictureInPictureParams(miniPipParams(automatic));}catch(Exception ignored){}
+    }
+    @Override protected void onUserLeaveHint(){
+        super.onUserLeaveHint();
+        PlaybackSessionService session=PlaybackSessionService.get();
+        if(internalNavigation||inMiniPip||MobilePlayerActivity.hasActivePip()||
+            session==null||!session.isPlaying()||session.isListeningMode()||
+            !AppSettings.enabled(this,AppSettings.PIP_HOME))return;
+        if(Build.VERSION.SDK_INT>=31){refreshMiniPipParams();return;}
+        if(Build.VERSION.SDK_INT>=26&&miniPlayer!=null&&miniPlayer.getVisibility()==View.VISIBLE)
+            try{enterPictureInPictureMode(miniPipParams(false));}catch(Exception ignored){}
+    }
+    @Override public void onPictureInPictureModeChanged(boolean pip,Configuration configuration){
+        super.onPictureInPictureModeChanged(pip,configuration);
+        if(inMiniPip&&!pip)miniPipExitPending=true;
+        inMiniPip=pip;
+        if(appHeader!=null)appHeader.setVisibility(pip?View.GONE:View.VISIBLE);
+        if(contentStage!=null)contentStage.setVisibility(pip?View.GONE:View.VISIBLE);
+        if(navDivider!=null)navDivider.setVisibility(pip?View.GONE:View.VISIBLE);
+        if(bottomTabs!=null)bottomTabs.setVisibility(pip?View.GONE:View.VISIBLE);
+        if(categoryScroll!=null)categoryScroll.setVisibility(View.GONE);
+        if(miniPlayer!=null){
+            miniPlayer.setPipLayout(pip);
+            miniPlayer.setLayoutParams(new LinearLayout.LayoutParams(-1,pip?-1:dp(68)));
+            if(!pip){miniPlayer.refresh();rebuildTabs();}
+        }
+    }
+    @Override protected void onStop(){
+        if(miniPipExitPending&&!foreground&&!isChangingConfigurations()){
+            miniPipExitPending=false;
+            PlaybackSessionService.command(this,PlaybackSessionService.ACTION_STOP);
+        }
+        super.onStop();
+    }
+    static void closeMiniPipFromAction(){
+        MobileHomeActivity home=visibleHome.get();
+        if(home!=null&&Build.VERSION.SDK_INT>=26&&home.isInPictureInPictureMode())
+            home.runOnUiThread(home::finish);
     }
     private int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+0.5f);}
     private TextView text(String msg,int sp,int color,boolean strong){
@@ -233,9 +349,11 @@ public final class MobileHomeActivity extends Activity {
     private void buildFrame(){
         AppleStyle.window(this);
         LinearLayout all=column();
+        appFrame=all;
         all.setBackgroundColor(BACK);
         setContentView(all);
         LinearLayout head=row();
+        appHeader=head;
         head.setPadding(dp(19),dp(6),dp(16),dp(5));
         LinearLayout branding=column();
         TextView small=text("연세중앙교회",12,MUTED,false);
@@ -275,7 +393,11 @@ public final class MobileHomeActivity extends Activity {
         contentStage.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
         all.addView(contentStage,new LinearLayout.LayoutParams(-1,0,1));
 
+        miniPlayer=new MiniPlaybackBar(this);
+        all.addView(miniPlayer,new LinearLayout.LayoutParams(-1,dp(68)));
+
         View divider=new View(this);
+        navDivider=divider;
         divider.setBackgroundColor(AppleStyle.SEPARATOR);
         all.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
         bottomTabs=row();
@@ -737,7 +859,6 @@ public final class MobileHomeActivity extends Activity {
                     // even when the catalog API fails or times out.
                     if("home".equals(current)){
                         renderHomeLiveCard();
-                        renderNowPlaying();
                         error("영상 목록을 불러올 수 없어요. 연결을 확인해 주세요.",onRetry);
                         homeQuickActions();
                     }else error("인터넷 연결 또는 방송 서버를 확인해 주세요.\n"+why,onRetry);
@@ -753,7 +874,6 @@ public final class MobileHomeActivity extends Activity {
      */
     private void loadHome(){
         renderHomeLiveCard();
-        renderNowPlaying();
         pageHeading("최근 예배 · 찬양","최근 영상부터 편하게 이어서 볼 수 있어요");
         final LinearLayout feed=column();
         TextView loading=text("최근 영상 불러오는 중…",13,MUTED,false);

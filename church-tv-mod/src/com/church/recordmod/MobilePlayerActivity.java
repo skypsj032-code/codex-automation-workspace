@@ -109,10 +109,22 @@ public final class MobilePlayerActivity extends Activity {
 
     private void identifyVideo(){
         Intent i=getIntent();
+        String saved=i.getStringExtra("savedVideoUrl");
+        if(PlaybackSource.isSaved(saved)){
+            uri=saved;live=false;
+            String named=i.getStringExtra("session_title");
+            title=named==null||named.isEmpty()?"저장한 영상":named;
+            return;
+        }
         String url=i.getStringExtra("liveUrl");
         if(url!=null&&!url.isEmpty()){uri=url;live=true;title="라이브 생방송";return;}
         url=i.getStringExtra("bannerUrl");
-        if(url!=null&&!url.isEmpty()){uri=url;live=false;title="추천 영상";return;}
+        if(url!=null&&!url.isEmpty()){
+            uri=url;live=false;
+            String named=i.getStringExtra("session_title");
+            title=named==null||named.isEmpty()?"추천 영상":named;
+            return;
+        }
         try {
             Object item=i.getSerializableExtra("Video");
             if(item!=null){
@@ -288,7 +300,7 @@ public final class MobilePlayerActivity extends Activity {
     }
 
     private void startVideo(){
-        if(!uri.startsWith("http://")&&!uri.startsWith("https://")){
+        if(!PlaybackSource.supported(uri)){
             status.setText("영상 주소가 없습니다. 원본 플레이어로 시도해 주세요.");
             return;
         }
@@ -407,6 +419,11 @@ public final class MobilePlayerActivity extends Activity {
             player.userStopped=true;
             try{player.finishAndRemoveTask();}catch(Exception ex){player.finish();}
         });
+    }
+    static boolean hasActivePip(){
+        MobilePlayerActivity player=currentPlayer.get();
+        return player!=null&&!player.isFinishing()&&(player.inPip||player.pipTransition||
+            (Build.VERSION.SDK_INT>=26&&player.isInPictureInPictureMode()));
     }
     private PendingIntent pipCommand(String action,int request){
         Intent i=new Intent(this,PlaybackSessionService.class);

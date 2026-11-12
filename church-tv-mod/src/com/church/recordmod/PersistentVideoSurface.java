@@ -68,16 +68,17 @@ public final class PersistentVideoSurface extends SurfaceView
     }
     @Override public void surfaceCreated(SurfaceHolder holder){
         surfaceReady=true;
-        PlaybackSessionService.attachView(this);
+        if(!disposed)PlaybackSessionService.attachView(this);
     }
     @Override public void surfaceChanged(SurfaceHolder holder,int format,int width,int height){
         surfaceReady=true;
-        PlaybackSessionService.attachView(this);
+        if(!disposed)PlaybackSessionService.attachView(this);
     }
     @Override public void surfaceDestroyed(SurfaceHolder holder){
         surfaceReady=false;
-        PlaybackSessionService service=PlaybackSessionService.get();
-        if(service!=null)service.attach(null);
+        // An older Activity can lose its surface after Home has attached a
+        // new one. Detach only if THIS view still owns the service surface.
+        PlaybackSessionService.removeView(this);
     }
     boolean hasSurface(){
         return surfaceReady && getHolder().getSurface()!=null &&

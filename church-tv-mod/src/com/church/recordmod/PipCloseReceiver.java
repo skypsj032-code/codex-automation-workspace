@@ -9,5 +9,6 @@ public final class PipCloseReceiver extends BroadcastReceiver {
     @Override public void onReceive(Context context,Intent intent){
         PlaybackSessionService.command(context,PlaybackSessionService.ACTION_STOP);
         MobilePlayerActivity.closeFromPip();
+        MobileHomeActivity.closeMiniPipFromAction();
     }
 }

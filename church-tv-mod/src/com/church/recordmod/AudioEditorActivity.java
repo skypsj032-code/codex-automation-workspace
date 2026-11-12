@@ -22,6 +22,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+import java.io.File;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -34,6 +35,8 @@ public final class AudioEditorActivity extends Activity {
     private static final int PICK_AUDIO=9214;
     private final ExecutorService jobs=Executors.newSingleThreadExecutor();
     private final ExecutorService waveformJobs=Executors.newSingleThreadExecutor();
+    private final ExecutorService previewJobs=Executors.newSingleThreadExecutor();
+    private final SelectionHistory history=new SelectionHistory(100);
     private final Handler handler=new Handler(Looper.getMainLooper());
     private Future<?> analysis;
     private Uri source;
@@ -42,9 +45,15 @@ public final class AudioEditorActivity extends Activity {
     private long savedStartMs=-1,savedEndMs=-1;
     private AudioWaveformView waveform;
     private TextView status,filename,selection,selectedRange,waveformStatus;
-    private Button startButton,endButton,previewButton,shareButton,exportButton;
+    private Button startButton,endButton,previewButton,undoButton,redoButton,shareButton,exportButton;
     private CheckBox preciseCut;
     private MediaPlayer preview;
+    private boolean previewPrepared;
+    private Future<?> previewTask;
+    private File previewFile;
+    private long previewStartMs,previewEndMs,previewRevision;
+    private AudioClipEngine.Info sourceInfo;
+    private Mp3Tags sourceTags;
     private long durationMs=1;
     private long sourceRevision=0;
     private boolean metadataReady=false;
@@ -56,6 +65,7 @@ public final class AudioEditorActivity extends Activity {
                 if(preview.isPlaying()&&preview.getCurrentPosition()>=waveform.endMs()){
                     stopPreview();return;
                 }
+                if(preview.isPlaying())waveform.setPlayhead(preview.getCurrentPosition());
                 handler.postDelayed(this,75);
             }catch(Exception ignored){stopPreview();}
         }
@@ -130,8 +140,11 @@ public final class AudioEditorActivity extends Activity {
         waveform=new AudioWaveformView(this);
         waveform.setElevation(dp(2));
         waveform.setWaveform(new float[0],1000);
+        waveform.setEnabled(false);
         root.addView(waveform,new LinearLayout.LayoutParams(-1,dp(235)));
         waveform.setOnSelectionChanged((start,end)->updateSelection());
+        waveform.setOnSelectionCommit((start,end)->recordSelection());
+        history.reset(0,1000);
 
         LinearLayout zoom=horizontal();
         rowButton(zoom,button("− 축소",false));
@@ -158,9 +171,6 @@ public final class AudioEditorActivity extends Activity {
         selection=label("선택한 구간 길이",13);
         selection.setPadding(dp(4),dp(9),0,dp(8));
         root.addView(selection);
-        previewButton=button("▶ 선택 구간 미리 듣기",false);
-        previewButton.setOnClickListener(v->togglePreview());
-        root.addView(previewButton,new LinearLayout.LayoutParams(-1,dp(49)));
         preciseCut=new CheckBox(this);
         preciseCut.setText("🎯 정밀 자르기 (WAV 저장 · 파일 용량 증가)");
         preciseCut.setTextColor(AppleStyle.INK);
@@ -184,14 +194,32 @@ public final class AudioEditorActivity extends Activity {
         status.setTextColor(AppleStyle.SECONDARY);
         status.setMaxLines(2);
         footer.addView(status,space(0,7));
+        LinearLayout transport=horizontal();
+        undoButton=button("↶",false);undoButton.setContentDescription("이전 편집으로 돌아가기");
+        undoButton.setOnClickListener(v->applyHistory(false));
+        transport.addView(undoButton,new LinearLayout.LayoutParams(dp(58),dp(46)));
+        previewButton=button("▶ 재생",false);
+        previewButton.setContentDescription("선택 구간 재생 또는 일시정지");
+        previewButton.setOnClickListener(v->togglePreview());
+        LinearLayout.LayoutParams playLp=new LinearLayout.LayoutParams(0,dp(46),1);
+        playLp.leftMargin=dp(7);playLp.rightMargin=dp(7);transport.addView(previewButton,playLp);
+        redoButton=button("↷",false);redoButton.setContentDescription("다음 편집으로 다시 실행");
+        redoButton.setOnClickListener(v->applyHistory(true));
+        transport.addView(redoButton,new LinearLayout.LayoutParams(dp(58),dp(46)));
+        footer.addView(transport,space(0,7));
+        LinearLayout actions=horizontal();
         exportButton=button("✂ 선택 구간 저장",true);
         exportButton.setOnClickListener(v->saveTrim());
-        footer.addView(exportButton,new LinearLayout.LayoutParams(-1,dp(48)));
+        exportButton.setTextSize(13);
+        actions.addView(exportButton,new LinearLayout.LayoutParams(0,dp(48),1));
         shareButton=button("NotebookLM으로 보내기",false);
         shareButton.setOnClickListener(v->share());
-        footer.addView(shareButton,space(7,0));
+        shareButton.setTextSize(13);
+        LinearLayout.LayoutParams shareLp=new LinearLayout.LayoutParams(0,dp(48),1);
+        shareLp.leftMargin=dp(7);actions.addView(shareButton,shareLp);
+        footer.addView(actions);
         screen.addView(footer,new LinearLayout.LayoutParams(-1,-2));
-        updateSelection();
+        updateSelection();updateHistoryControls();
     }
     private String time(long ms){
         long t=Math.max(0,ms);
@@ -216,6 +244,8 @@ public final class AudioEditorActivity extends Activity {
     }
     private void updateSelection(){
         if(startButton==null||waveform==null)return;
+        if((preview!=null||previewTask!=null)&&
+            (waveform.startMs()!=previewStartMs||waveform.endMs()!=previewEndMs))stopPreview();
         if(lastSaved!=null&&(waveform.startMs()!=savedStartMs||waveform.endMs()!=savedEndMs)){
             lastSaved=null;
             if(status!=null&&!busy)status.setText("선택 구간이 바뀌었어요. 전송하려면 다시 저장해 주세요.");
@@ -227,9 +257,27 @@ public final class AudioEditorActivity extends Activity {
             " ~ "+time(waveform.endMs()));
         if(shareButton!=null){
             boolean changed=waveform.startMs()>0||waveform.endMs()<durationMs;
-            shareButton.setText(lastSaved!=null?"⇧ 편집본 NotebookLM으로 보내기":
+            shareButton.setText("↗ NotebookLM");
+            shareButton.setContentDescription(lastSaved!=null?"편집본 NotebookLM으로 보내기":
                 changed?"선택 구간 저장 후 NotebookLM으로 보내기":"원본 파일 NotebookLM으로 보내기");
         }
+    }
+    private void recordSelection(){
+        if(!metadataReady)return;
+        history.record(waveform.startMs(),waveform.endMs());
+        updateHistoryControls();
+    }
+    private void updateHistoryControls(){
+        boolean available=metadataReady&&!busy;
+        if(undoButton!=null)undoButton.setEnabled(available&&history.canUndo());
+        if(redoButton!=null)redoButton.setEnabled(available&&history.canRedo());
+        if(previewButton!=null)previewButton.setEnabled(available);
+    }
+    private void applyHistory(boolean redo){
+        SelectionHistory.Range state=redo?history.redo():history.undo();
+        if(state==null)return;
+        stopPreview();waveform.setSelection(state.startMs,state.endMs);
+        waveform.focusOnSelection();updateHistoryControls();
     }
     private void editTime(boolean start){
         EditText input=new EditText(this);
@@ -248,7 +296,7 @@ public final class AudioEditorActivity extends Activity {
                     if(t>durationMs || t<0)throw new IllegalArgumentException("음악 길이를 벗어났어요");
                     if(start)waveform.setSelection(Math.min(t,waveform.endMs()-1),waveform.endMs());
                     else waveform.setSelection(waveform.startMs(),Math.max(t,waveform.startMs()+1));
-                    waveform.focusOnSelection();
+                    recordSelection();waveform.focusOnSelection();
                 }catch(Exception e){toast("시간 입력 오류: "+e.getMessage());}
             }).show();
     }
@@ -279,13 +327,14 @@ public final class AudioEditorActivity extends Activity {
     }
     private void openAudio(Uri uri,String name){
         stopPreview();
+        if(previewFile!=null){previewFile.delete();previewFile=null;}
         final long revision=++sourceRevision;
         if(analysis!=null)analysis.cancel(true);
         source=uri;sourceName=name==null?fileName(uri):name;lastSaved=null;
         savedStartMs=-1;savedEndMs=-1;
-        durationMs=1;metadataReady=false;
+        durationMs=1;metadataReady=false;sourceInfo=null;sourceTags=null;
         waveform.setWaveform(new float[0],durationMs);
-        shareButton.setText("원본 파일 NotebookLM으로 보내기");
+        waveform.setEnabled(false);updateHistoryControls();
         filename.setText("원본 · "+sourceName);
         waveformStatus.setText("파일 정보를 확인하고 있어요...");
         status.setText("파일을 여는 중입니다...");
@@ -293,13 +342,15 @@ public final class AudioEditorActivity extends Activity {
         analysis=waveformJobs.submit(()->{
             try{
                 AudioClipEngine.Info info=AudioClipEngine.probe(this,uri);
+                Mp3Tags tags="audio/mpeg".equals(info.mime)?AudioClipEngine.readMp3Tags(this,uri):null;
                 handler.post(()->{
                     if(!isCurrentSource(revision,uri))return;
-                    durationMs=info.durationMs;
+                    durationMs=info.durationMs;sourceInfo=info;sourceTags=tags;
                     waveform.setWaveform(new float[0],durationMs);
                     waveform.showBeginning();
-                    metadataReady=true;
+                    waveform.setEnabled(true);history.reset(0,durationMs);metadataReady=true;
                     busy=false;exportButton.setEnabled(true);shareButton.setEnabled(true);
+                    updateHistoryControls();updateSelection();
                     waveformStatus.setText(durationMs>120000?
                         "파형을 앞부분부터 표시해요 · 전체 버튼으로 전체 보기":
                         "실제 소리로 파형을 만들고 있어요...");
@@ -329,6 +380,7 @@ public final class AudioEditorActivity extends Activity {
                     if(!metadataReady){
                         status.setText("파일을 열지 못했어요: "+why);
                         busy=false;exportButton.setEnabled(false);shareButton.setEnabled(true);
+                        updateHistoryControls();
                     }else if(!busy){
                         status.setText("파형 분석을 마치지 못했어요. 선택과 미리 듣기는 사용할 수 있어요.");
                     }
@@ -340,25 +392,77 @@ public final class AudioEditorActivity extends Activity {
         return revision==sourceRevision && uri.equals(source) && !isFinishing() && !isDestroyed();
     }
     private void togglePreview(){
-        if(preview!=null){stopPreview();return;}
-        if(source==null||busy){toast("파일을 연 뒤 미리 들어 주세요");return;}
+        if(previewTask!=null){stopPreview();status.setText("재생 준비를 취소했어요.");return;}
+        if(preview!=null){
+            if(!previewPrepared){stopPreview();return;}
+            try{
+                if(preview.isPlaying()){
+                    preview.pause();handler.removeCallbacks(previewTick);
+                    previewButton.setText("▶ 이어 듣기");
+                }else{
+                    preview.start();handler.post(previewTick);previewButton.setText("Ⅱ 일시정지");
+                }
+            }catch(Exception e){stopPreview();toast("재생을 계속할 수 없어요");}
+            return;
+        }
+        if(source==null||busy||!metadataReady){toast("파일을 연 뒤 재생해 주세요");return;}
         PlaybackSessionService playback=PlaybackSessionService.get();
         if(playback!=null&&playback.isPlaying())playback.userPause();
+        previewStartMs=waveform.startMs();previewEndMs=waveform.endMs();
+        if(sourceInfo!=null&&sourceInfo.legacyGrouped&&previewFile==null){
+            final Uri uri=source;final long revision=sourceRevision,request=++previewRevision;
+            final AudioClipEngine.Info info=sourceInfo;
+            previewButton.setText("■ 준비 취소");
+            status.setText("기존 녹음을 재생할 수 있도록 준비 중이에요...");
+            previewTask=previewJobs.submit(()->{
+                try{
+                    final int[] last={-1};
+                    File file=AudioClipEngine.makeLegacyPreview(this,uri,info,p->{
+                        int step=p/10;
+                        if(step!=last[0]){
+                            last[0]=step;handler.post(()->{
+                                if(isCurrentSource(revision,uri)&&request==previewRevision)
+                                    status.setText("기존 녹음 재생 준비 중 "+p+"%");
+                            });
+                        }
+                    });
+                    if(Thread.currentThread().isInterrupted()){if(file!=null)file.delete();return;}
+                    handler.post(()->{
+                        if(!isCurrentSource(revision,uri)||request!=previewRevision){
+                            if(file!=null)file.delete();return;
+                        }
+                        previewTask=null;previewFile=file;
+                        status.setText("재생 준비 완료 · 원본은 그대로 보관돼요.");
+                        startPreviewMedia();
+                    });
+                }catch(Exception error){handler.post(()->{
+                    if(!isCurrentSource(revision,uri)||request!=previewRevision)return;
+                    previewTask=null;previewButton.setText("▶ 재생");
+                    status.setText("재생 준비 실패: "+error.getMessage());
+                });}
+            });
+            return;
+        }
+        startPreviewMedia();
+    }
+    private void startPreviewMedia(){
         try{
             MediaPlayer player=new MediaPlayer();
-            preview=player;
+            preview=player;previewPrepared=false;
+            previewButton.setText("■ 준비 취소");
             player.setAudioAttributes(new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_MEDIA)
                 .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
-            player.setDataSource(this,source);
+            if(previewFile!=null)player.setDataSource(previewFile.getAbsolutePath());
+            else player.setDataSource(this,source);
             player.setOnSeekCompleteListener(p->{
-                if(preview==p)try{p.start();handler.post(previewTick);}
+                if(preview==p)try{p.start();previewButton.setText("Ⅱ 일시정지");handler.post(previewTick);}
                 catch(Exception e){stopPreview();}
             });
             player.setOnPreparedListener(p->{
                 if(preview!=p)return;
                 try{
-                    previewButton.setText("■ 미리 듣기 종료");
+                    previewPrepared=true;previewButton.setText("Ⅱ 일시정지");
                     long s=waveform.startMs();
                     if(s>0)p.seekTo((int)Math.min(Integer.MAX_VALUE,s));
                     else{p.start();handler.post(previewTick);}
@@ -366,25 +470,68 @@ public final class AudioEditorActivity extends Activity {
             });
             player.setOnCompletionListener(p->stopPreview());
             player.setOnErrorListener((p,w,ex)->{
-                handler.post(()->toast("이 오디오를 재생할 수 없어요"));
-                stopPreview();return true;
+                if(preview==p){handler.post(()->toast("이 오디오를 재생할 수 없어요"));stopPreview();}
+                return true;
             });
             player.prepareAsync();
         }catch(Exception e){stopPreview();toast("미리 듣기 실패: "+e.getMessage());}
     }
     private void stopPreview(){
+        previewRevision++;
+        if(previewTask!=null){previewTask.cancel(true);previewTask=null;}
         handler.removeCallbacks(previewTick);
         if(preview!=null){
             try{preview.reset();preview.release();}catch(Exception ignored){}
             preview=null;
         }
-        if(previewButton!=null)previewButton.setText("▶ 선택 구간 미리 듣기");
+        previewPrepared=false;
+        if(waveform!=null)waveform.setPlayhead(-1);
+        if(previewButton!=null)previewButton.setText("▶ 재생");
     }
     private void saveTrim(){
         if(busy||source==null||!metadataReady){toast("파일 정보를 확인한 뒤 저장해 주세요");return;}
         if(waveform.endMs()-waveform.startMs()<100){toast("100ms 이상 선택해 주세요");return;}
+        if(sourceInfo!=null&&"audio/mpeg".equals(sourceInfo.mime)&&!preciseCut.isChecked()){
+            editMp3Tags();return;
+        }
+        saveTrimWithTags(null);
+    }
+    private EditText tagField(LinearLayout form,String hint,String value){
+        TextView name=label(hint,12);name.setTextColor(AppleStyle.SECONDARY);
+        name.setPadding(0,dp(8),0,dp(2));form.addView(name);
+        EditText input=new EditText(this);
+        input.setSingleLine(true);input.setText(value==null?"":value);
+        input.setTextSize(15);input.setHint(hint);
+        input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(200)});
+        form.addView(input,new LinearLayout.LayoutParams(-1,dp(48)));
+        return input;
+    }
+    private void editMp3Tags(){
+        final Mp3Tags original=sourceTags==null?new Mp3Tags("","","","","","",null):sourceTags;
+        ScrollView scroll=new ScrollView(this);
+        LinearLayout form=vertical();form.setPadding(dp(22),dp(6),dp(22),dp(12));
+        scroll.addView(form);
+        EditText title=tagField(form,"제목",original.title);
+        EditText artist=tagField(form,"아티스트 / 설교자",original.artist);
+        EditText album=tagField(form,"앨범 / 예배",original.album);
+        EditText year=tagField(form,"연도",original.year);
+        EditText genre=tagField(form,"장르",original.genre);
+        EditText track=tagField(form,"트랙 번호",original.track);
+        new AlertDialog.Builder(this).setTitle("MP3 정보와 저장")
+            .setMessage("제목과 아티스트 등을 편집본에 기록해요. 원본은 그대로 유지됩니다.")
+            .setView(scroll).setNegativeButton("취소",null)
+            .setNeutralButton("기존 정보로 저장",(d,w)->saveTrimWithTags(original))
+            .setPositiveButton("저장",(d,w)->{
+                Mp3Tags updated=new Mp3Tags(title.getText().toString(),artist.getText().toString(),
+                    album.getText().toString(),year.getText().toString(),genre.getText().toString(),
+                    track.getText().toString(),original.artwork);
+                sourceTags=updated;saveTrimWithTags(updated);
+            }).show();
+    }
+    private void saveTrimWithTags(Mp3Tags tags){
         stopPreview();
         busy=true;exportButton.setEnabled(false);shareButton.setEnabled(false);
+        updateHistoryControls();
         final Uri uri=source;
         final long revision=sourceRevision;
         final String name=sourceName;
@@ -393,7 +540,7 @@ public final class AudioEditorActivity extends Activity {
         status.setText("선택한 구간 저장 중...");
         jobs.submit(()->{
             try{
-                AudioClipEngine.Saved saved=AudioClipEngine.trim(this,uri,name,begin,end,precise,
+                AudioClipEngine.Saved saved=AudioClipEngine.trim(this,uri,name,begin,end,precise,tags,
                     p->{if(p%10==0)handler.post(()->{
                         if(isCurrentSource(revision,uri)&&status!=null)
                             status.setText("선택 구간 저장 중 "+p+"%");
@@ -405,7 +552,7 @@ public final class AudioEditorActivity extends Activity {
                     savedStartMs=begin;savedEndMs=end;
                     busy=false;exportButton.setEnabled(true);
                     shareButton.setEnabled(true);
-                    updateSelection();
+                    updateSelection();updateHistoryControls();
                     status.setText(sameSelection?
                         "저장 완료 · 보관함 또는 내 파일 → 음악 → 로고스박스 편집 → "+saved.name:
                         "이전 구간은 저장됐어요. 현재 선택한 구간은 다시 저장해 주세요.");
@@ -415,6 +562,7 @@ public final class AudioEditorActivity extends Activity {
                 handler.post(()->{
                     if(!isCurrentSource(revision,uri))return;
                     busy=false;exportButton.setEnabled(true);shareButton.setEnabled(true);
+                    updateHistoryControls();
                     status.setText("저장 실패: "+error.getMessage());
                 });
             }
@@ -453,7 +601,8 @@ public final class AudioEditorActivity extends Activity {
     @Override protected void onPause(){stopPreview();super.onPause();}
     @Override protected void onDestroy(){
         stopPreview();if(analysis!=null)analysis.cancel(true);
-        waveformJobs.shutdownNow();jobs.shutdownNow();handler.removeCallbacksAndMessages(null);
+        if(previewFile!=null){previewFile.delete();previewFile=null;}
+        waveformJobs.shutdownNow();previewJobs.shutdownNow();jobs.shutdownNow();handler.removeCallbacksAndMessages(null);
         super.onDestroy();
     }
 }

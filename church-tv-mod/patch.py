@@ -101,6 +101,9 @@ body=body.replace(before,after,1)
 entry_match=re.search(r'(?ms)^\.method[^\n]*\bonCreate\(Landroid/os/Bundle;\)V\s*\n.*?^\.end method',body)
 if not entry_match:raise SystemExit('Intro onCreate missing for re-entry guard')
 entry_method=entry_match.group()
+base_hook='    invoke-static {p0}, Lcom/church/recordmod/AppSettings;->base(Landroid/app/Activity;)V'
+if entry_method.count(base_hook)!=1:raise SystemExit('Intro settings hook missing')
+entry_method=entry_method.replace(base_hook,base_hook+'\n    invoke-static {p0}, Lcom/church/recordmod/SplashMotion;->install(Landroid/app/Activity;)V',1)
 super_call='    invoke-super {p0, p1}, Landroid/app/Activity;->onCreate(Landroid/os/Bundle;)V'
 if entry_method.count(super_call)!=1:raise SystemExit('Intro super.onCreate not found exactly once')
 entry_guard='''
@@ -129,6 +132,11 @@ dispatch_guard='''
     invoke-virtual {p0}, Landroid/app/Activity;->finish()V
     return-void
     :logosbox_intro_dispatch
+    invoke-static {p0}, Lcom/church/recordmod/SplashMotion;->deferHome(Landroid/app/Activity;)Z
+    move-result v0
+    if-eqz v0, :logosbox_intro_dispatch_ready
+    return-void
+    :logosbox_intro_dispatch_ready
 '''
 dispatch_method=dispatch_method.replace(locals_decl,locals_decl+'\n'+dispatch_guard,1)
 body=body[:dispatch.start()]+dispatch_method+body[dispatch.end():]
@@ -318,6 +326,9 @@ services+='''
                   android:launchMode="singleTop"
                   android:exported="false"
                   android:screenOrientation="unspecified"
+                  android:supportsPictureInPicture="true"
+                  android:resizeableActivity="true"
+                  android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
                   android:theme="@android:style/Theme.Material.Light.NoActionBar"
                   android:label="로고스박스" />
         <activity android:name="com.church.recordmod.SettingsActivity"
@@ -361,9 +372,9 @@ manifest.write_text(s,encoding='utf8')
 # Bump version metadata saved in apktool.yml.
 meta=root/'apktool.yml'
 y=meta.read_text(encoding='utf8')
-y,n=re.subn(r'(?m)^(\s*versionCode:\s*)[^\n]+$',lambda m:m.group(1)+"10834",y,count=1)
+y,n=re.subn(r'(?m)^(\s*versionCode:\s*)[^\n]+$',lambda m:m.group(1)+"10835",y,count=1)
 if n!=1:raise SystemExit('apktool.yml versionCode not found')
-y,n=re.subn(r'(?m)^(\s*versionName:\s*)[^\n]+$',lambda m:m.group(1)+"5.7.1-Fast-Waveform",y,count=1)
+y,n=re.subn(r'(?m)^(\s*versionName:\s*)[^\n]+$',lambda m:m.group(1)+"5.8.0-MiniPlayer-Editor",y,count=1)
 if n!=1:raise SystemExit('apktool.yml versionName not found')
 meta.write_text(y,encoding='utf8')
 

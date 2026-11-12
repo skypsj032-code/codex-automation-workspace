@@ -39,8 +39,12 @@ public final class AudioClipEngine {
         public final long durationMs;
         public final int rate,channels;
         public final String mime;
+        public final boolean legacyGrouped;
         Info(long d,int s,int c,String m){
-            durationMs=d;rate=s;channels=c;mime=m;
+            this(d,s,c,m,false);
+        }
+        Info(long d,int s,int c,String m,boolean legacy){
+            durationMs=d;rate=s;channels=c;mime=m;legacyGrouped=legacy;
         }
     }
     public static final class Scan {
@@ -114,8 +118,8 @@ public final class AudioClipEngine {
                             sample.clear();size=ex.readSampleData(sample,0);
                             if(size<0)break;
                         }
-                        if(complete&&end>info.durationMs*1000L)
-                            info=new Info((end+999)/1000,info.rate,info.channels,info.mime);
+                        long resolved=complete?Math.max(info.durationMs,(end+999)/1000):info.durationMs;
+                        info=new Info(resolved,info.rate,info.channels,info.mime,true);
                     }
                 }
             }
@@ -128,10 +132,24 @@ public final class AudioClipEngine {
             metadata.setDataSource(context,uri);
             String value=metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
             long duration=value==null?0:Long.parseLong(value);
-            if(duration>1)return new Info(duration,info.rate,info.channels,info.mime);
+            if(duration>1)return new Info(duration,info.rate,info.channels,info.mime,info.legacyGrouped);
         }catch(Exception ignored){}
         finally{try{metadata.release();}catch(Exception ignored){}}
         throw new IllegalArgumentException("파일의 재생 길이를 읽지 못했어요. 기기에 저장된 파일인지 확인해 주세요.");
+    }
+    static Mp3Tags readMp3Tags(Context context,Uri uri){
+        MediaMetadataRetriever metadata=new MediaMetadataRetriever();
+        try{
+            metadata.setDataSource(context,uri);
+            return new Mp3Tags(metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE),
+                metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST),
+                metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM),
+                metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_YEAR),
+                metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE),
+                metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER),
+                metadata.getEmbeddedPicture());
+        }catch(Exception ignored){return new Mp3Tags("","","","","","",null);}
+        finally{try{metadata.release();}catch(Exception ignored){}}
     }
     private static void progress(Progress callback,long positionUs,long totalUs){
         if(callback!=null && totalUs>0)
@@ -425,6 +443,7 @@ public final class AudioClipEngine {
                     if(!ex.advance())break;
                 }
             }
+            if(Thread.currentThread().isInterrupted())throw new InterruptedException("오디오 준비가 중단되었습니다");
             if(!wrote)throw new IllegalArgumentException("선택한 구간에 저장할 오디오가 없습니다");
             if(muxStarted){mux.stop();muxStarted=false;}
             return output;
@@ -438,6 +457,11 @@ public final class AudioClipEngine {
             }
             ex.release();
         }
+    }
+    /** Create a temporary playable copy only for older grouped-ADTS files. */
+    static File makeLegacyPreview(Context context,Uri uri,Info info,Progress callback)throws Exception{
+        if(info==null||!info.legacyGrouped)return null;
+        return frameCopy(context,uri,0,info.durationMs*1000L,false,callback);
     }
     private static void le16(RandomAccessFile out,int v)throws Exception{
         out.write(v&255);out.write((v>>>8)&255);
@@ -488,6 +512,10 @@ public final class AudioClipEngine {
     }
     public static Saved trim(Context context,Uri uri,String original,long startMs,
                              long endMs,boolean exactWav,Progress callback) throws Exception{
+        return trim(context,uri,original,startMs,endMs,exactWav,null,callback);
+    }
+    public static Saved trim(Context context,Uri uri,String original,long startMs,
+                             long endMs,boolean exactWav,Mp3Tags tags,Progress callback) throws Exception{
         Info info=probe(context,uri);
         long s=Math.max(0,startMs)*1000L;
         long e=Math.min(info.durationMs,endMs)*1000L;
@@ -501,8 +529,17 @@ public final class AudioClipEngine {
             if(exactWav)tmp=decodeWave(context,uri,s,e,callback);
             else if(aac||mp3){
                 try{tmp=frameCopy(context,uri,s,e,mp3,callback);}
-                catch(Exception directError){tmp=decodeWave(context,uri,s,e,callback);}
+                catch(Exception directError){
+                    if(mp3&&tags!=null)throw new IllegalStateException("MP3로 저장할 수 없어 태그를 적용하지 못했어요",directError);
+                    tmp=decodeWave(context,uri,s,e,callback);
+                }
             }else tmp=decodeWave(context,uri,s,e,callback);
+            if(mp3&&!exactWav&&tags!=null){
+                File tagged=makeTemp(context,".mp3");
+                try{Mp3Tags.write(tmp,tagged,tags);}
+                catch(Exception error){tagged.delete();throw error;}
+                tmp.delete();tmp=tagged;
+            }
             String path=tmp.getName().toLowerCase(Locale.US);
             extension=path.endsWith(".mp3")?".mp3":path.endsWith(".m4a")?".m4a":".wav";
             type=".mp3".equals(extension)?"audio/mpeg":

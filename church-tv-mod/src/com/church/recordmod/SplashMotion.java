@@ -1,0 +1,142 @@
+package com.church.recordmod;
+
+import android.animation.ValueAnimator;
+import android.app.Activity;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
+import android.graphics.Rect;
+import android.graphics.RectF;
+import android.graphics.Shader;
+import android.os.Build;
+import android.os.SystemClock;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.animation.DecelerateInterpolator;
+import android.widget.FrameLayout;
+import java.lang.ref.WeakReference;
+import java.lang.reflect.Method;
+
+/** Screen-filling launch background with the existing church logo revealed gently. */
+public final class SplashMotion {
+    private static final String TAG="logosbox_splash_reveal";
+    private SplashMotion(){}
+    public static void install(Activity activity){
+        try{
+            int id=activity.getResources().getIdentifier("intro","drawable",activity.getPackageName());
+            if(id==0)return;
+            BitmapFactory.Options options=new BitmapFactory.Options();options.inScaled=false;
+            Bitmap bitmap=BitmapFactory.decodeResource(activity.getResources(),id,options);
+            if(bitmap==null)return;
+            ViewGroup root=activity.findViewById(android.R.id.content);
+            if(root==null)return;
+            activity.getWindow().setStatusBarColor(Color.BLACK);
+            activity.getWindow().setNavigationBarColor(Color.BLACK);
+            View decor=activity.getWindow().getDecorView();
+            int flags=decor.getSystemUiVisibility();
+            if(Build.VERSION.SDK_INT>=23)flags&=~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            if(Build.VERSION.SDK_INT>=26)flags&=~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            decor.setSystemUiVisibility(flags);
+            LogoReveal logo=new LogoReveal(activity,bitmap);
+            logo.setTag(TAG);logo.setContentDescription("연세중앙교회 시작 화면");
+            root.addView(logo,new ViewGroup.LayoutParams(-1,-1));
+        }catch(Exception ignored){/* keep the original launch screen as fallback */}
+    }
+    /** Defer only an already-ready home transition until the short reveal ends. */
+    public static boolean deferHome(Activity activity){
+        ViewGroup root=activity.findViewById(android.R.id.content);
+        View found=root==null?null:root.findViewWithTag(TAG);
+        if(!(found instanceof LogoReveal))return false;
+        return ((LogoReveal)found).deferHome(activity);
+    }
+    private static final class LogoReveal extends View {
+        private final Bitmap bitmap;
+        private final Rect bounds;
+        private final Paint imagePaint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+        private final Paint mask=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final long minEnd;
+        private ValueAnimator animator;
+        private float reveal=1f;
+        private boolean posted;
+        LogoReveal(Activity activity,Bitmap source){
+            super(activity);bitmap=source;setBackgroundColor(Color.BLACK);
+            bounds=findLogo(source);
+            boolean animate=Build.VERSION.SDK_INT<26||ValueAnimator.areAnimatorsEnabled();
+            minEnd=SystemClock.elapsedRealtime()+(animate?850:0);
+            if(animate){
+                reveal=0;
+                animator=ValueAnimator.ofFloat(0f,1f);
+                animator.setDuration(850);
+                animator.setInterpolator(new DecelerateInterpolator(1.6f));
+                animator.addUpdateListener(a->{reveal=(Float)a.getAnimatedValue();invalidate();});
+                animator.start();
+            }
+        }
+        private static Rect findLogo(Bitmap b){
+            int w=b.getWidth(),h=b.getHeight(),left=w,top=h,right=-1,bottom=-1;
+            int[] row=new int[w];
+            for(int y=0;y<h;y++){
+                b.getPixels(row,0,w,0,y,w,1);
+                for(int x=0;x<w;x++){
+                    int p=row[x];
+                    if(Color.alpha(p)>16&&Math.max(Color.red(p),Math.max(Color.green(p),Color.blue(p)))>38){
+                        left=Math.min(left,x);right=Math.max(right,x);
+                        top=Math.min(top,y);bottom=Math.max(bottom,y);
+                    }
+                }
+            }
+            return right<left?new Rect(0,0,w,h):new Rect(left,top,right+1,bottom+1);
+        }
+        @Override protected void onDraw(Canvas canvas){
+            super.onDraw(canvas);
+            float density=getResources().getDisplayMetrics().density;
+            float width=Math.min(getWidth()*.78f,420*density);
+            float height=width*bounds.height()/(float)Math.max(1,bounds.width());
+            if(height>getHeight()*.28f){height=getHeight()*.28f;width=height*bounds.width()/bounds.height();}
+            float x=(getWidth()-width)/2f,y=(getHeight()-height)/2f+(1-reveal)*10*density;
+            RectF target=new RectF(x,y,x+width,y+height);
+            int layer=canvas.saveLayer(target,null);
+            imagePaint.setAlpha((int)(255*Math.min(1,reveal*3)));
+            canvas.drawBitmap(bitmap,bounds,target,imagePaint);
+            float feather=Math.max(1,30*density),edge=x+(width+feather)*reveal;
+            mask.setShader(new LinearGradient(edge-feather,0,edge,0,Color.WHITE,Color.TRANSPARENT,Shader.TileMode.CLAMP));
+            mask.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
+            canvas.drawRect(target,mask);mask.setXfermode(null);mask.setShader(null);
+            canvas.restoreToCount(layer);
+        }
+        boolean deferHome(Activity activity){
+            long wait=Math.max(0,minEnd-SystemClock.elapsedRealtime());
+            if(wait==0)return false;
+            if(!posted){
+                posted=true;WeakReference<Activity> ref=new WeakReference<>(activity);
+                postDelayed(()->{
+                    Activity a=ref.get();
+                    if(a==null||a.isFinishing()||(Build.VERSION.SDK_INT>=17&&a.isDestroyed()))return;
+                    if(MobileHomeActivity.hasActiveHome()){a.finish();return;}
+                    try{
+                        a.startActivity(new Intent(a,MobileHomeActivity.class));
+                        a.overridePendingTransition(android.R.anim.fade_in,android.R.anim.fade_out);
+                        a.finish();
+                    }catch(Exception error){
+                        // Fall back to the existing launcher dispatch instead
+                        // of trapping the user on a failed reveal transition.
+                        try{Method method=a.getClass().getDeclaredMethod("goMainActivity");
+                            method.setAccessible(true);method.invoke(a);}
+                        catch(Exception again){android.util.Log.e("LogosboxSplash","Home launch failed",again);}
+                    }
+                },wait+20);
+            }
+            return true;
+        }
+        @Override protected void onDetachedFromWindow(){
+            if(animator!=null)animator.cancel();
+            super.onDetachedFromWindow();
+        }
+    }
+}

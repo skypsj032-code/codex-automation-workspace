@@ -64,8 +64,8 @@ else: targets=[sys.argv[1]]
 for needle in targets:
  for exact in (True,False):
   for node in nodes:
-   text=node.attrib.get('text','')
-   if (text==needle if exact else needle in text):
+   values=[node.attrib.get('text',''),node.attrib.get('content-desc','')]
+   if any((text==needle if exact else needle in text) for text in values):
     b=[int(v) for v in re.findall(r'\d+',node.attrib.get('bounds',''))]
     if len(b)==4 and b[2]>b[0] and b[3]>b[1]:
      print(('DISMISS' if needle=='Got it' else 'TARGET'),(b[0]+b[2])//2,(b[1]+b[3])//2)
@@ -102,6 +102,23 @@ assert abs(shown-actual)<.4, f'legacy duration loses audio: shown={shown}, actua
 print('QA16_LEGACY_FULL_DURATION_PASS',shown,actual)
 PY2
 echo QA16_LEGACY_ACTUAL_PCM_WAVEFORM_PASS
+# The persistent transport must be visible without scrolling. Older grouped
+# recordings are repaired into a temporary playable file for preview.
+tap_text '▶ 재생'
+for n in $(seq 1 45);do
+  capture || true
+  grep -q 'Ⅱ 일시정지' qa16/ui.xml && break
+  sleep 2
+done
+grep -q 'Ⅱ 일시정지' qa16/ui.xml || { echo QA16_LEGACY_PREVIEW_FAILED;exit 96; }
+adb shell "find /data/user/0/$PKG/cache -name 'logos_trim_*.m4a' -type f" | tr -d '\r' > qa16/preview-path.txt
+test -s qa16/preview-path.txt || { echo QA16_LEGACY_PREVIEW_COPY_MISSING;exit 97; }
+adb pull "$(head -n1 qa16/preview-path.txt)" qa16/preview.m4a >/dev/null
+python3 .github/qa/check-aac-audio.py qa16/preview.m4a standard
+tap_text '일시정지'
+capture
+grep -q '이어 듣기' qa16/ui.xml || { echo QA16_PREVIEW_PAUSE_FAILED;exit 98; }
+echo QA16_LEGACY_PREVIEW_AND_PAUSE_PASS
 # Explicitly relaunch the legacy Intro while the editor is in use. It must not
 # open a fresh Home now or from its old delayed callback.
 adb shell am start -n "$PKG/yonsei_church.yonsei.tv.view.Intro.IntroActivity"
@@ -116,6 +133,13 @@ tap_text '취소'
 tap_text '시작 00:00:00.000'
 adb shell input text '00:00:01.000'
 tap_text '적용'
+tap_text '이전 편집으로 돌아가기'
+capture
+grep -q '시작 00:00:00.000' qa16/ui.xml || { echo QA16_UNDO_FAILED;exit 99; }
+tap_text '다음 편집으로 다시 실행'
+capture
+grep -q '시작 00:00:01.000' qa16/ui.xml || { echo QA16_REDO_FAILED;exit 100; }
+echo QA16_UNDO_REDO_PASS
 tap_text '선택 구간 저장 후 NotebookLM으로 보내기'
 capture
 grep -q '선택 구간을 먼저 저장해 주세요' qa16/ui.xml || { echo QA16_SELECTION_GUARD_FAILED;exit 84; }

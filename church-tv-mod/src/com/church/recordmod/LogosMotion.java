@@ -15,6 +15,9 @@ import android.view.animation.DecelerateInterpolator;
 public final class LogosMotion {
     private LogosMotion(){}
     public static void start(Activity activity,Intent intent){
+        if(activity instanceof MobileHomeActivity && intent.getComponent()!=null&&
+            activity.getPackageName().equals(intent.getComponent().getPackageName()))
+            ((MobileHomeActivity)activity).prepareInternalNavigation();
         android.util.Log.i("LogosboxMotion","ACTIVITY_FADE "+activity.getClass().getSimpleName()+
             " -> "+(intent.getComponent()==null?"external":intent.getComponent().getShortClassName()));
         activity.startActivity(intent);

@@ -14,6 +14,7 @@ import android.view.View;
  */
 public final class AudioWaveformView extends View {
     public interface OnSelectionChanged { void changed(long startMs, long endMs); }
+    public interface OnSelectionCommit { void committed(long startMs,long endMs); }
 
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final ScaleGestureDetector scaler;
@@ -29,7 +30,10 @@ public final class AudioWaveformView extends View {
     private boolean moved;
     private int drag=0; // 1 start, 2 end, 3 pan, 4 pending tap
     private boolean zooming;
+    private boolean multiTouched;
+    private long gestureStart,gestureEnd,playheadMs=-1;
     private OnSelectionChanged listener;
+    private OnSelectionCommit commitListener;
     private final int red=Color.rgb(202,28,50);
     private final int muted=Color.rgb(147,147,152);
 
@@ -59,10 +63,13 @@ public final class AudioWaveformView extends View {
         return Math.max(0,Math.min(Math.max(0,durationMs-view),x));
     }
     public void setOnSelectionChanged(OnSelectionChanged l){listener=l;}
+    public void setOnSelectionCommit(OnSelectionCommit l){commitListener=l;}
+    public void setPlayhead(long ms){playheadMs=ms;invalidate();}
     public void setWaveform(float[] wave,long duration){
         peaks=wave==null?new float[0]:wave;
         totalPeaks=peaks.length;
         durationMs=Math.max(1,duration);
+        playheadMs=-1;
         startMs=0;endMs=durationMs;
         viewportMs=durationMs;offsetMs=0;
         setContentDescription(peaks.length==0?"파형 준비 중":"파형 데이터 분석 완료");
@@ -146,6 +153,10 @@ public final class AudioWaveformView extends View {
         c.drawRect(Math.max(0,a),top,Math.min(w,b),bottom,paint);
         line(c,red,dp(2.5f),a,top,a,bottom);
         line(c,red,dp(2.5f),b,top,b,bottom);
+        if(playheadMs>=0){
+            float play=pixelAt(playheadMs);
+            if(play>=0&&play<=w)line(c,Color.rgb(30,42,59),dp(2f),play,top,play,bottom);
+        }
         paint.setColor(red);
         c.drawCircle(a,top+dp(8),dp(6),paint);
         c.drawCircle(b,bottom-dp(8),dp(6),paint);
@@ -160,10 +171,12 @@ public final class AudioWaveformView extends View {
         return String.format(java.util.Locale.US,"%02d:%02d:%02d",t/3600,(t/60)%60,t%60);
     }
     @Override public boolean onTouchEvent(MotionEvent event){
+        if(!isEnabled())return false;
         scaler.onTouchEvent(event);
         switch(event.getActionMasked()){
             case MotionEvent.ACTION_DOWN:
-                downX=event.getX();lastX=downX;moved=false;zooming=false;
+                downX=event.getX();lastX=downX;moved=false;zooming=false;multiTouched=false;
+                gestureStart=startMs;gestureEnd=endMs;
                 float a=pixelAt(startMs),b=pixelAt(endMs);
                 float near=dp(23);
                 if(Math.abs(downX-a)<near)drag=1;
@@ -173,7 +186,7 @@ public final class AudioWaveformView extends View {
                 getParent().requestDisallowInterceptTouchEvent(true);
                 return true;
             case MotionEvent.ACTION_POINTER_DOWN:
-                drag=0;getParent().requestDisallowInterceptTouchEvent(true);return true;
+                multiTouched=true;drag=0;getParent().requestDisallowInterceptTouchEvent(true);return true;
             case MotionEvent.ACTION_MOVE:
                 if(scaler.isInProgress()||event.getPointerCount()>1){lastX=event.getX();return true;}
                 float x=event.getX();
@@ -187,12 +200,14 @@ public final class AudioWaveformView extends View {
                 lastX=x;return true;
             case MotionEvent.ACTION_CANCEL:
             case MotionEvent.ACTION_UP:
-                if(!zooming&&!moved&&event.getActionMasked()==MotionEvent.ACTION_UP){
+                if(!multiTouched&&!zooming&&!moved&&event.getActionMasked()==MotionEvent.ACTION_UP){
                     long t=timeAt(event.getX());
                     if(Math.abs(t-startMs)<=Math.abs(t-endMs))
                         setSelection(Math.min(t,endMs-1),endMs);
                     else setSelection(startMs,Math.max(t,startMs+1));
                 }
+                if(commitListener!=null&&(gestureStart!=startMs||gestureEnd!=endMs))
+                    commitListener.committed(startMs,endMs);
                 drag=0;
                 getParent().requestDisallowInterceptTouchEvent(false);
                 return true;

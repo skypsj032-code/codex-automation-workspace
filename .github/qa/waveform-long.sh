@@ -57,8 +57,8 @@ else: targets=[sys.argv[1]]
 for needle in targets:
  for exact in (True,False):
   for node in nodes:
-   text=node.attrib.get('text','')
-   if (text==needle if exact else needle in text):
+   values=[node.attrib.get('text',''),node.attrib.get('content-desc','')]
+   if any((text==needle if exact else needle in text) for text in values):
     b=[int(v) for v in re.findall(r'\d+',node.attrib.get('bounds',''))]
     if len(b)==4 and b[2]>b[0] and b[3]>b[1]:
      print(('DISMISS' if needle=='Got it' else 'TARGET'),(b[0]+b[2])//2,(b[1]+b[3])//2)
@@ -93,15 +93,15 @@ assert buttons and buttons[0].get('enabled')=='true', 'editing remained blocked 
 print('LONG_WAVEFORM_PARTIAL_AND_EDITABLE_PASS')
 PY2
 # Preview and save while the long-file waveform is still loading.
-tap_text '선택 구간 미리 듣기'
+tap_text '▶ 재생'
 for n in $(seq 1 15);do
  capture || true
- grep -q '미리 듣기 종료' wave-fixed/ui.xml && break
+ grep -q 'Ⅱ 일시정지' wave-fixed/ui.xml && break
  sleep 2
 done
-grep -q '미리 듣기 종료' wave-fixed/ui.xml || { echo WAVE_PREVIEW_DURING_SCAN_FAILED;exit 56; }
+grep -q 'Ⅱ 일시정지' wave-fixed/ui.xml || { echo WAVE_PREVIEW_DURING_SCAN_FAILED;exit 56; }
 echo LONG_WAVEFORM_PREVIEW_DURING_SCAN_PASS
-tap_text '미리 듣기 종료'
+tap_text '일시정지'
 tap_text '끝 '
 adb shell input text '00:00:10.000'
 tap_text '적용'
