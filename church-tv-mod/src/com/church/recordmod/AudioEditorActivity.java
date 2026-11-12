@@ -89,14 +89,18 @@ public final class AudioEditorActivity extends Activity {
         else pick();
     }
     private void build(){
+        LinearLayout screen=vertical();
+        screen.setBackgroundColor(AppleStyle.CANVAS);
+        setContentView(screen);
         ScrollView scroll=new ScrollView(this);
-        scroll.setFillViewport(true);scroll.setBackgroundColor(AppleStyle.CANVAS);
+        scroll.setFillViewport(true);
+        scroll.setVerticalScrollBarEnabled(false);
         LinearLayout root=vertical();
-        root.setPadding(dp(15),dp(12),dp(15),dp(25));
-        scroll.addView(root);
-        setContentView(scroll);
+        root.setPadding(dp(16),dp(13),dp(16),dp(18));
+        scroll.addView(root,new ScrollView.LayoutParams(-1,-2));
+        screen.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout toolbar=horizontal();
-        Button back=button("‹ 돌아가기",false);
+        Button back=button("‹ 뒤로",false);
         back.setOnClickListener(v->finish());
         toolbar.addView(back,new LinearLayout.LayoutParams(dp(108),dp(47)));
         TextView heading=AppleStyle.label(this,"음악 파형 편집",21,AppleStyle.INK,true);
@@ -104,7 +108,7 @@ public final class AudioEditorActivity extends Activity {
         toolbar.addView(heading,new LinearLayout.LayoutParams(0,dp(47),1));
         root.addView(toolbar,space(0,13));
 
-        Button choose=button("♫ 휴대폰 음악파일 열기",true);
+        Button choose=button("휴대폰 음악파일 열기",false);
         choose.setOnClickListener(v->pick());
         root.addView(choose,new LinearLayout.LayoutParams(-1,dp(50)));
         filename=label("음악 파일을 선택해 주세요",14);
@@ -151,16 +155,30 @@ public final class AudioEditorActivity extends Activity {
         preciseCut.setTextSize(14);
         preciseCut.setChecked(false);
         root.addView(preciseCut,space(9,0));
-        exportButton=button("✂ 선택한 구간 잘라서 저장",true);
-        exportButton.setOnClickListener(v->saveTrim());
-        root.addView(exportButton,space(10,0));
-        shareButton=button("⇧ NotebookLM으로 보내기",false);
-        shareButton.setOnClickListener(v->share());
-        root.addView(shareButton,space(8,0));
-        status=label("파형은 실제 소리를 분석해 그립니다. MP3/M4A는 가능한 경우 재인코딩 없이 저장해요.",12);
+        TextView instructions=label(
+            "두 손가락으로 파형을 확대하고 빨간 선을 움직여 구간을 선택하세요. "+
+            "원본은 수정하지 않고 편집본을 새 파일로 저장합니다.",12);
+        instructions.setTextColor(AppleStyle.SECONDARY);
+        instructions.setPadding(dp(3),dp(15),dp(3),dp(8));
+        root.addView(instructions);
+
+        LinearLayout footer=vertical();
+        footer.setPadding(dp(16),dp(9),dp(16),dp(14));
+        footer.setBackgroundColor(AppleStyle.SURFACE);
+        View divider=new View(this);
+        divider.setBackgroundColor(AppleStyle.SEPARATOR);
+        screen.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
+        status=label("파일을 선택하면 파형을 분석합니다.",12);
         status.setTextColor(AppleStyle.SECONDARY);
-        status.setPadding(dp(5),dp(13),dp(5),dp(4));
-        root.addView(status);
+        status.setMaxLines(2);
+        footer.addView(status,space(0,7));
+        exportButton=button("✂ 선택 구간 저장",true);
+        exportButton.setOnClickListener(v->saveTrim());
+        footer.addView(exportButton,new LinearLayout.LayoutParams(-1,dp(48)));
+        shareButton=button("NotebookLM으로 보내기",false);
+        shareButton.setOnClickListener(v->share());
+        footer.addView(shareButton,space(7,0));
+        screen.addView(footer,new LinearLayout.LayoutParams(-1,-2));
         updateSelection();
     }
     private String time(long ms){
