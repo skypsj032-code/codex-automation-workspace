@@ -223,7 +223,7 @@ public final class MobileHomeActivity extends Activity {
         // Keep a single, predictable settings shortcut here.
         Button settings=button("⚙");
         settings.setContentDescription("설정 열기");
-        settings.setOnClickListener(v->startActivity(new Intent(this,SettingsActivity.class)));
+        settings.setOnClickListener(v->LogosMotion.start(this,new Intent(this,SettingsActivity.class)));
         LinearLayout.LayoutParams settingsP=new LinearLayout.LayoutParams(dp(45),dp(42));
         settingsP.leftMargin=dp(8);
         head.addView(settings,settingsP);
@@ -331,7 +331,7 @@ public final class MobileHomeActivity extends Activity {
         bottomTabs.addView(item,p);
         item.setOnClickListener(v->{
             if("library".equals(code)){
-                startActivity(new Intent(this,RecordingLibraryActivity.class));
+                LogosMotion.start(this,new Intent(this,RecordingLibraryActivity.class));
                 return;
             }
             choose(code);
@@ -443,7 +443,7 @@ public final class MobileHomeActivity extends Activity {
         item.setMinHeight(dp(49));
         page.addView(item,verticalSpace(1,5));
         item.setOnClickListener(v->{
-            if(destination!=null)startActivity(new Intent(this,destination));
+            if(destination!=null)LogosMotion.start(this,new Intent(this,destination));
             else choose(mode);
         });
     }
@@ -532,11 +532,11 @@ public final class MobileHomeActivity extends Activity {
         pageHeading("자주 쓰는 도구",null);
         LinearLayout actions=row();
         quick(actions,"녹화 예약",false,()->
-            startActivity(new Intent(this,RecordingScheduleActivity.class)));
+            LogosMotion.start(this,new Intent(this,RecordingScheduleActivity.class)));
         quick(actions,"음악 편집",false,()->
-            startActivity(new Intent(this,AudioEditorActivity.class)));
+            LogosMotion.start(this,new Intent(this,AudioEditorActivity.class)));
         quick(actions,"NotebookLM",false,()->
-            startActivity(new Intent(this,NotebookShareActivity.class)));
+            LogosMotion.start(this,new Intent(this,NotebookShareActivity.class)));
         page.addView(actions,verticalSpace(3,9));
         TextView help=text("녹화 파일은 하단 보관함에서 재생·이름 변경·편집할 수 있어요",
             12,MUTED,false);
@@ -546,7 +546,7 @@ public final class MobileHomeActivity extends Activity {
             Button rename=AppleStyle.button(this,"최근 저장한 파일 이름 정하기  ›",false);
             rename.setTextColor(ACCENT);
             rename.setOnClickListener(v->
-                startActivity(new Intent(this,RecordingNameActivity.class)));
+                LogosMotion.start(this,new Intent(this,RecordingNameActivity.class)));
             page.addView(rename,verticalSpace(3,12));
         }
     }
@@ -1071,10 +1071,9 @@ public final class MobileHomeActivity extends Activity {
             Intent intent=new Intent(this,Class.forName(playbackActivityName()));
             intent.putExtra("liveUrl",url);
             intent.putExtra("liveTime",time);
-            if("mobile".equals(AppSettings.get(this,AppSettings.PLAYBACK_ENGINE,"mobile")))
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            startActivity(intent);
+            // Mobile player now lives in the same Android task as Home:
+            // no NEW_TASK jump, and system Back can reveal the catalog.
+            LogosMotion.start(this,intent);
             // Changing to the legacy TV player is a user-selected engine
             // switch, not lifecycle navigation. Avoid two audio sources.
             if("tv".equals(AppSettings.get(this,AppSettings.PLAYBACK_ENGINE,"mobile")))
@@ -1085,10 +1084,9 @@ public final class MobileHomeActivity extends Activity {
         try{
             Intent intent=new Intent(this,Class.forName(playbackActivityName()));
             intent.putExtra("bannerUrl",url);
-            if("mobile".equals(AppSettings.get(this,AppSettings.PLAYBACK_ENGINE,"mobile")))
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            startActivity(intent);
+            // Mobile player now lives in the same Android task as Home:
+            // no NEW_TASK jump, and system Back can reveal the catalog.
+            LogosMotion.start(this,intent);
             // Changing to the legacy TV player is a user-selected engine
             // switch, not lifecycle navigation. Avoid two audio sources.
             if("tv".equals(AppSettings.get(this,AppSettings.PLAYBACK_ENGINE,"mobile")))
@@ -1110,10 +1108,9 @@ public final class MobileHomeActivity extends Activity {
             Intent intent=new Intent(this,Class.forName(playbackActivityName()));
             intent.putExtra("Video",(Serializable)obj);
             intent.putExtra("play_key",key);
-            if("mobile".equals(AppSettings.get(this,AppSettings.PLAYBACK_ENGINE,"mobile")))
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            startActivity(intent);
+            // Mobile player now lives in the same Android task as Home:
+            // no NEW_TASK jump, and system Back can reveal the catalog.
+            LogosMotion.start(this,intent);
             // Changing to the legacy TV player is a user-selected engine
             // switch, not lifecycle navigation. Avoid two audio sources.
             if("tv".equals(AppSettings.get(this,AppSettings.PLAYBACK_ENGINE,"mobile")))
