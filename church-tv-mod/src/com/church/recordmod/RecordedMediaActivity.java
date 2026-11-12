@@ -437,7 +437,7 @@ public final class RecordedMediaActivity extends Activity {
                                     status.setText(recoveredVideo==null?
                                         "저장 영상 정상 재생 중":
                                         "복구 영상 정상 재생 중 · 원본 보존");
-                                }else if(!retryingSavedVideo && duration>4000){
+                                }else if(!retryingSavedVideo && (duration<=0||duration>4000)){
                                     android.util.Log.w("LogosboxRecordPlayer",
                                         "Video start stuck; retrying remux position="+position+
                                         " start="+begin+" duration="+duration);
@@ -465,6 +465,22 @@ public final class RecordedMediaActivity extends Activity {
                 });
                 video.setVideoURI(saved);
                 video.requestFocus();
+                // Some Samsung devices never fire onPrepared/onError for a
+                // valid-looking but unsupported MPEG-TS file. Avoid hanging
+                // forever at the first frame without ever attempting repair.
+                final int generation=mediaGeneration;
+                ui.postDelayed(()->{
+                    if(isFinishing()||generation!=mediaGeneration||
+                       video!=currentVideo||userPaused||pip||retryingSavedVideo)return;
+                    try{
+                        int end=currentVideo.getDuration();
+                        int at=currentVideo.getCurrentPosition();
+                        if(currentVideo.isPlaying() || end>0&&at>=end-700)return;
+                        android.util.Log.w("LogosboxRecordPlayer",
+                            "Saved playback start timed out; attempting repair");
+                        retrySavedVideo(-32,-32);
+                    }catch(Exception stall){retrySavedVideo(-33,-33);}
+                },12500);
             }catch(Exception e){
                 android.util.Log.e("LogosboxRecordPlayer","Video URI failed",e);
                 retrySavedVideo(-1,-1);
