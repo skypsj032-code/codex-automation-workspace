@@ -22,13 +22,31 @@ for label in '홈' '라이브' '보관함' '더보기';do
   grep -q "$label" qa10-home.xml || { echo "QA10_NAV_MISSING $label";exit 20; }
 done
 echo "QA10_HOME_FOUR_TAB_NAV_PASS"
-adb shell am start -n "$PKG/com.church.recordmod.MobileHomeActivity" \
- --es open_tab more
-sleep 3
+# Tap the actual nav tab, not an external am-start intent.
+MORE_XY=$(python3 - <<'PY'
+import re
+from xml.etree import ElementTree as ET
+root=ET.parse("qa10-home.xml").getroot()
+for n in root.iter("node"):
+ if n.attrib.get("content-desc")=="더보기 탭":
+  a,b,c,d=map(int,re.findall(r"\d+",n.attrib["bounds"]))
+  print((a+c)//2,(b+d)//2)
+  break
+PY
+)
+test -n "$MORE_XY"
+adb shell input tap $MORE_XY
+sleep 2
 adb shell uiautomator dump /sdcard/qa10-more.xml >/dev/null 2>&1 || true
 adb exec-out cat /sdcard/qa10-more.xml > qa10-more.xml || true
 adb exec-out screencap -p > qa10-more.png
-grep -q '음악 파형 편집' qa10-more.xml || { echo QA10_MORE_TOOLS_MISSING;exit 21; }
+grep -q '둘러보기' qa10-more.xml || { echo QA10_MORE_NAV_DID_NOT_SWITCH;exit 21; }
+adb shell input swipe 570 1800 560 610 450
+sleep 2
+adb shell uiautomator dump /sdcard/qa10-more-tools.xml >/dev/null 2>&1 || true
+adb exec-out cat /sdcard/qa10-more-tools.xml > qa10-more-tools.xml || true
+adb exec-out screencap -p > qa10-more-tools.png
+grep -q '음악 파형 편집' qa10-more-tools.xml || { echo QA10_MORE_TOOLS_MISSING;exit 21; }
 screenshot com.church.recordmod.RecordingLibraryActivity library 4
 grep -q '내 보관함' qa10-library.xml || { echo QA10_LIBRARY_MISSING;exit 22; }
 grep -q '더보기' qa10-library.xml || { echo QA10_SHARED_NAV_MISSING;exit 23; }
