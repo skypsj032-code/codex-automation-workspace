@@ -82,10 +82,10 @@ public final class LogosNavigation {
             new Intent(activity,MobileHomeActivity.class);
         if(!library)i.putExtra("open_tab",
             "live".equals(tab)||"more".equals(tab)?tab:"home");
-        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|
-            Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        activity.startActivity(i);
-        // Do not leave an orphan copy of the library in a playback task.
+        // Single Logosbox task: CLEAR_TOP returns to the existing tab rather
+        // than recreating the launcher/splash or opening a detached screen.
+        i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        LogosMotion.start(activity,i);
         if(activity instanceof RecordingLibraryActivity ||
            activity instanceof RecordedMediaActivity)activity.finish();
     }
@@ -99,7 +99,10 @@ public final class LogosNavigation {
                 go(activity,"home");
                 activity.finish();
             }
-        }else activity.finish();
+        }else{
+            activity.finish();
+            LogosMotion.back(activity);
+        }
     }
     private static final class NavIcon extends View {
         private final int kind;
