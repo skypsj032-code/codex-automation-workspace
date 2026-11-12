@@ -15,7 +15,7 @@ adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
 
 # Capture the real launcher, not a replacement image or a mocked UI.
 adb shell am force-stop "$PKG"
-adb shell screenrecord --time-limit 9 /sdcard/qa18-splash.mp4 >/dev/null 2>&1 &
+adb shell screenrecord --time-limit 25 /sdcard/qa18-splash.mp4 >/dev/null 2>&1 &
 RECORD_PID=$!
 sleep 1
 adb shell am start -n "$PKG/yonsei_church.yonsei.tv.view.Intro.IntroActivity" > qa18/splash-start.txt
@@ -31,13 +31,13 @@ for path in glob('qa18/splash-*.png'):
  w,h=im.size
  pixels=im.load()
  red=[];white=0;black=0;total=0
- for y in range(h//4,3*h//4,3):
+ for y in range(2*h//5,3*h//5,3):
   for x in range(0,w,3):
    r,g,b=pixels[x,y];total+=1
    if r<25 and g<25 and b<25:black+=1
    if r>150 and g<90 and b<100:red.append((x,y))
    if r>205 and g>205 and b>205:white+=1
- if black>total*.75 and len(red)>25 and white>35:
+ if black>total*.85 and len(red)>25 and white>35:
   xs=[x for x,y in red]
   if min(xs)>w*.03 and max(xs)<w*.97:matched.append(path)
 assert matched,'No screen-fitting church logo was captured during startup'
