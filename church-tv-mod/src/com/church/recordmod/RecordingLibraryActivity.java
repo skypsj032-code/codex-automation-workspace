@@ -228,13 +228,13 @@ public final class RecordingLibraryActivity extends Activity {
                     i.putExtra(RecordingNameActivity.EXTRA_DIRECT_URI,entry.uri.toString());
                     i.putExtra(RecordingNameActivity.EXTRA_DIRECT_NAME,entry.name);
                     i.putExtra(RecordingNameActivity.EXTRA_DIRECT_MIME,entry.mime);
-                    startActivity(i);
+                    LogosMotion.start(this,i);
                 }else if("파형 편집".equals(selected)){
                     Intent i=new Intent(this,AudioEditorActivity.class);
                     i.putExtra(AudioEditorActivity.EXTRA_URI,entry.uri.toString());
                     i.putExtra(AudioEditorActivity.EXTRA_NAME,entry.name);
                     i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                    startActivity(i);
+                    LogosMotion.start(this,i);
                 }else if("NotebookLM으로 보내기".equals(selected))
                     NotebookShare.shareAudio(this,entry.uri,entry.mime,entry.name);
                 else if("공유".equals(selected))share(entry);
@@ -247,7 +247,7 @@ public final class RecordingLibraryActivity extends Activity {
         i.putExtra(RecordedMediaActivity.EXTRA_MIME,e.mime);
         i.putExtra(RecordedMediaActivity.EXTRA_FILENAME,e.name);
         i.setData(e.uri);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        startActivity(i);
+        LogosMotion.start(this,i);
     }
     private void share(Entry e){
         Intent i=new Intent(Intent.ACTION_SEND);
