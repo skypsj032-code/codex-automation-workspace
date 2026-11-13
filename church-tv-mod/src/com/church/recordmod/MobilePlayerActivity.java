@@ -85,6 +85,9 @@ public final class MobilePlayerActivity extends Activity {
                     recordAction.setText(connecting?"■ 녹화 연결 중":"■ 녹화 중 · 중지/저장");
                 }else recordAction.setText(live?"● 라이브 녹화":"● 영상 저장");
             }
+            if(recordAudio!=null)recordAudio.setText(
+                RecordingService.activeNow&&RecordingService.recordingAudioNow?
+                    "■ 음성 종료":"♪ 음성 녹음");
             handler.postDelayed(this,1000);
         }
     };
@@ -262,14 +265,24 @@ public final class MobilePlayerActivity extends Activity {
         recordAction=button(live?"● 라이브 녹화":"● 영상 저장");
         recordAction.setOnClickListener(v->showRecordMenu());
         addSpacedButton(tools,recordAction);
+        recordAudio=button("♪ 음성 녹음");
+        recordAudio.setOnClickListener(v->{
+            if(RecordingService.activeNow&&RecordingService.recordingAudioNow)showRecordMenu();
+            else toggleRecord(true);
+        });
+        addSpacedButton(tools,recordAudio);
+        addRow(root,tools,9);
+        LinearLayout extra=row();
+        additionalActions=extra;
         Button more=button("⋯ 재생 옵션");
         more.setOnClickListener(v->showPlayerMenu());
-        addSpacedButton(tools,more);
-        addRow(root,tools,9);
+        addSpacedButton(extra,more);
+        addRow(root,extra,9);
 
-        TextView info=text(live?
+        TextView info=text((live?
             "이 화면의 녹화 메뉴는 지금 진행 중인 라이브 방송을 저장합니다.":
-            "재생 중인 영상의 저장 옵션은 녹화 메뉴에서 선택할 수 있어요.",
+            "재생 중인 영상의 저장 옵션은 녹화 메뉴에서 선택할 수 있어요.")+
+            " 방송 형식에 따라 TS/AAC로 저장될 수 있어요.",
             12,SOFT,false);
         hintView=info;
         info.setPadding(dp(4),dp(13),dp(4),dp(9));
@@ -494,7 +507,6 @@ public final class MobilePlayerActivity extends Activity {
         };
         new android.app.AlertDialog.Builder(this)
             .setTitle(live?"라이브 녹화":"영상 저장")
-            .setMessage("원본 방송이 지원하는 형식에 따라 TS/AAC로 저장될 수 있어요.")
             .setItems(choices,(dialog,which)->{
                 if(which==0&&videoAllowed)toggleRecord(false);
                 else if(which==1&&audioAllowed)toggleRecord(true);

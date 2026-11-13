@@ -68,6 +68,14 @@ adb shell am start -n "$PKG/com.church.recordmod.MobilePlayerActivity" --es live
 sleep 9
 dump_ui player-before
 require_text player-before '♪ 음성 녹음'
+tap_text player-before '● 라이브 녹화'
+sleep 1
+dump_ui record-menu
+require_text record-menu '라이브 영상 녹화 · MP4 우선'
+require_text record-menu '라이브 음성 녹음 · M4A 우선'
+tap_text record-menu '취소'
+sleep 1
+dump_ui player-before
 tap_text player-before '♪ 음성 녹음'
 sleep 18
 dump_ui player-recording

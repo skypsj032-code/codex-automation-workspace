@@ -125,7 +125,7 @@ public final class MobileHomeActivity extends Activity {
                         quickRecordStatus.setTextColor(active?ACCENT:MUTED);
                     }else if(!quickRecordChecking){
                         quickRecordStatus.setText(
-                            "라이브 녹화는 라이브 화면에서 시작할 수 있어요.");
+                            "버튼을 눌러 라이브 녹화·녹음을 시작할 수 있어요.");
                     }
                 }
             }
@@ -636,9 +636,15 @@ public final class MobileHomeActivity extends Activity {
         Button watch=AppleStyle.button(this,"라이브 화면 열기",true);
         watch.setOnClickListener(v->choose("live"));
         card.addView(watch,new LinearLayout.LayoutParams(-1,dp(46)));
+        LinearLayout recordButtons=row();
+        quick(recordButtons,"● 라이브 녹화",false,()->quickRecord(false));
+        quick(recordButtons,"♫ 라이브 녹음",false,()->quickRecord(true));
+        LinearLayout.LayoutParams recordButtonSpace=new LinearLayout.LayoutParams(-1,dp(46));
+        recordButtonSpace.topMargin=dp(8);
+        card.addView(recordButtons,recordButtonSpace);
         TextView recordStatus=text(RecordingService.activeNow?
             "● 녹화 중 · 알림에서 중지하거나 저장할 수 있어요":
-            "라이브 녹화는 라이브 화면에서 시작할 수 있어요",12,MUTED,false);
+            "버튼을 눌러 라이브 녹화·녹음을 시작할 수 있어요",12,MUTED,false);
         recordStatus.setPadding(0,dp(12),0,0);
         quickRecordStatus=recordStatus;
         card.addView(recordStatus);
@@ -736,7 +742,7 @@ public final class MobileHomeActivity extends Activity {
             Toast.makeText(this,"라이브 방송 상태를 확인하는 중입니다",Toast.LENGTH_SHORT).show();return;
         }
         if(RecordingService.activeNow){
-            Toast.makeText(this,"녹화 중입니다. 종료하려면 상단 알림창에서 ■ 중지·저장을 누르세요",Toast.LENGTH_LONG).show();return;
+            Toast.makeText(this,"녹화·녹음 중입니다. 종료하려면 상단 알림창에서 ■ 중지·저장을 누르세요",Toast.LENGTH_LONG).show();return;
         }
         if(!AppSettings.enabled(this,audio?AppSettings.AUDIO_RECORD:AppSettings.VIDEO_RECORD)){
             Toast.makeText(this,"설정에서 "+(audio?"음성 녹음":"영상 녹화")+" 사용을 켜 주세요",Toast.LENGTH_LONG).show();return;
@@ -746,7 +752,7 @@ public final class MobileHomeActivity extends Activity {
         }
         quickRecordChecking=true;
         if(quickRecordStatus!=null){
-            quickRecordStatus.setText("● "+(audio?"라이브 음성":"라이브 영상")+" 녹화 전 · 방송 서버 확인 중…");
+            quickRecordStatus.setText("● "+(audio?"라이브 녹음":"라이브 녹화")+" 전 · 방송 서버 확인 중…");
             quickRecordStatus.setTextColor(ACCENT);
         }
         workers.execute(()->{
