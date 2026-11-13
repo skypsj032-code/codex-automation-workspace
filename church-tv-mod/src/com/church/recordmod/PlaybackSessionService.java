@@ -15,12 +15,14 @@ import android.media.session.PlaybackState;
 import android.media.MediaMetadata;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.util.Log;
 import android.view.SurfaceHolder;
+import android.widget.Toast;
 import java.lang.ref.WeakReference;
 
 /**
@@ -34,6 +36,9 @@ public final class PlaybackSessionService extends Service {
     public static final String ACTION_RESUME="com.church.recordmod.SESSION_RESUME";
     public static final String ACTION_TOGGLE="com.church.recordmod.SESSION_TOGGLE";
     public static final String ACTION_STOP="com.church.recordmod.SESSION_STOP";
+    public static final String ACTION_PIP_LISTEN="com.church.recordmod.PIP_LISTEN";
+    public static final String ACTION_RECORD_VIDEO="com.church.recordmod.SESSION_RECORD_VIDEO";
+    public static final String ACTION_RECORD_AUDIO="com.church.recordmod.SESSION_RECORD_AUDIO";
     public static final String EXTRA_URL="session_url";
     public static final String EXTRA_TITLE="session_title";
     public static final String EXTRA_LIVE="session_live";
@@ -57,6 +62,7 @@ public final class PlaybackSessionService extends Service {
     private String currentTitle="연세중앙교회 영상";
     private boolean live;
     private boolean listeningMode;
+    private boolean pipListeningExitInProgress;
     private boolean manuallyPaused;
     private boolean ready;
     private boolean destroyed;
@@ -124,6 +130,12 @@ public final class PlaybackSessionService extends Service {
     public static String sessionUrl(){
         return active==null?null:active.currentUrl;
     }
+    public static void recordingStateChanged(){
+        PlaybackSessionService session=active;
+        if(session!=null)session.main.post(()->{
+            if(active==session)session.refreshNotification();
+        });
+    }
 
     @Override public void onCreate(){
         super.onCreate();
@@ -136,6 +148,10 @@ public final class PlaybackSessionService extends Service {
             @Override public void onPause(){userPause();}
             @Override public void onStop(){stopByUser();}
             @Override public void onSeekTo(long pos){seek((int)Math.max(0,Math.min(Integer.MAX_VALUE,pos)));}
+            @Override public void onCustomAction(String action,Bundle extras){
+                if(ACTION_RECORD_VIDEO.equals(action))recordFromNotification(false);
+                else if(ACTION_RECORD_AUDIO.equals(action))recordFromNotification(true);
+            }
         });
         mediaSession.setActive(true);
         // A video surface may already exist when Android starts the service.
@@ -154,6 +170,15 @@ public final class PlaybackSessionService extends Service {
         if(ACTION_STOP.equals(action)){
             stopByUser();
             return START_NOT_STICKY;
+        }
+        if(ACTION_PIP_LISTEN.equals(action)){
+            if(currentUrl==null){stopSelf();return START_NOT_STICKY;}
+            listenFromPip();return START_STICKY;
+        }
+        if(ACTION_RECORD_VIDEO.equals(action)||ACTION_RECORD_AUDIO.equals(action)){
+            recordFromNotification(ACTION_RECORD_AUDIO.equals(action));
+            if(currentUrl==null){stopSelf();return START_NOT_STICKY;}
+            return START_STICKY;
         }
         if(ACTION_PAUSE.equals(action)){
             userPause();return START_STICKY;
@@ -388,6 +413,58 @@ public final class PlaybackSessionService extends Service {
         listeningMode=value;
         refreshNotification();
     }
+    private void listenFromPip(){
+        if(currentUrl==null)return;
+        if(!AppSettings.enabled(this,AppSettings.BACKGROUND_AUDIO)){
+            Toast.makeText(this,"설정에서 화면 꺼짐 음성 재생을 켜 주세요",Toast.LENGTH_SHORT).show();
+            return;
+        }
+        // Finishing the PiP activity may remove its task. Do not interpret
+        // that one transition as the user deliberately stopping playback.
+        pipListeningExitInProgress=true;
+        main.postDelayed(()->pipListeningExitInProgress=false,5000);
+        Log.i(TAG,"PIP_LISTEN preserving playback");
+        setListeningMode(true);
+        attach(null);
+        MobilePlayerActivity.listenFromPip();
+        MobileHomeActivity.listenFromPip();
+    }
+    private void recordFromNotification(boolean audio){
+        RecordingShortcutPolicy.Decision decision=RecordingShortcutPolicy.decide(
+            audio,RecordingService.activeNow,RecordingService.recordingAudioNow,
+            RecordingService.finishingNow,currentUrl,
+            AppSettings.enabled(this,audio?AppSettings.AUDIO_RECORD:AppSettings.VIDEO_RECORD),
+            AppSettings.wifiAllowed(this));
+        Log.i(TAG,"NOTIFICATION_RECORD audio="+audio+" decision="+decision);
+        if(decision==RecordingShortcutPolicy.Decision.START_AUDIO ||
+                decision==RecordingShortcutPolicy.Decision.START_VIDEO){
+            Intent start=new Intent(this,RecordingService.class)
+                .setAction(RecordingService.ACTION_START)
+                .putExtra(RecordingService.EXTRA_URL,currentUrl)
+                .putExtra(RecordingService.EXTRA_MODE,audio?RecordingService.MODE_AUDIO:"video");
+            try{
+                if(Build.VERSION.SDK_INT>=26)startForegroundService(start);
+                else startService(start);
+            }catch(Exception error){
+                Log.e(TAG,"Recording start from notification failed",error);
+                Toast.makeText(this,"녹화·녹음을 시작하지 못했어요. 앱에서 다시 시도해 주세요",Toast.LENGTH_LONG).show();
+            }
+        }else if(decision==RecordingShortcutPolicy.Decision.STOP){
+            try{startService(new Intent(this,RecordingService.class).setAction(RecordingService.ACTION_STOP));}
+            catch(Exception error){
+                Log.e(TAG,"Recording stop from notification failed",error);
+                Toast.makeText(this,"녹화·녹음 중지를 요청하지 못했어요",Toast.LENGTH_LONG).show();
+            }
+        }else{
+            String message=decision==RecordingShortcutPolicy.Decision.BUSY?
+                "진행 중인 녹화·녹음을 먼저 중지해 주세요":
+                decision==RecordingShortcutPolicy.Decision.SAVING?"이전 녹화 파일을 저장하고 있어요":
+                decision==RecordingShortcutPolicy.Decision.DISABLED?"설정에서 해당 녹화·녹음 기능을 켜 주세요":
+                decision==RecordingShortcutPolicy.Decision.WIFI_REQUIRED?"Wi-Fi 전용 녹화 설정을 확인해 주세요":
+                "현재 영상은 녹화·녹음을 지원하지 않아요";
+            Toast.makeText(this,message,Toast.LENGTH_SHORT).show();
+        }
+    }
     public MediaPlayer getMedia(){return media;}
     public String getTitle(){return currentTitle;}
 
@@ -435,9 +512,29 @@ public final class PlaybackSessionService extends Service {
         long options=PlaybackState.ACTION_PLAY|PlaybackState.ACTION_PAUSE|
                 PlaybackState.ACTION_PLAY_PAUSE|PlaybackState.ACTION_STOP;
         if(!live)options|=PlaybackState.ACTION_SEEK_TO;
-        mediaSession.setPlaybackState(new PlaybackState.Builder()
+        PlaybackState.Builder stateBuilder=new PlaybackState.Builder()
             .setActions(options)
-            .setState(state,pos,manuallyPaused?0f:1f).build());
+            .setState(state,pos,manuallyPaused?0f:1f);
+        if(showRecordingActions()){
+            stateBuilder.addCustomAction(ACTION_RECORD_VIDEO,recordLabel(false),recordIcon(false));
+            stateBuilder.addCustomAction(ACTION_RECORD_AUDIO,recordLabel(true),recordIcon(true));
+        }
+        mediaSession.setPlaybackState(stateBuilder.build());
+    }
+    private boolean showRecordingActions(){
+        return RecordingShortcutPolicy.supports(currentUrl) || RecordingService.activeNow || RecordingService.finishingNow;
+    }
+    private String recordLabel(boolean audio){
+        if(RecordingService.finishingNow&&RecordingService.recordingAudioNow==audio)
+            return audio?"녹음 저장 중":"녹화 저장 중";
+        if(RecordingService.activeNow && RecordingService.recordingAudioNow==audio)
+            return audio?"녹음 중지":"녹화 중지";
+        return audio?"음성 녹음":"영상 녹화";
+    }
+    private int recordIcon(boolean audio){
+        String name=audio?"logos_record_audio":"logos_record_video";
+        int id=getResources().getIdentifier(name,"drawable",getPackageName());
+        return id!=0?id:(audio?android.R.drawable.ic_btn_speak_now:android.R.drawable.presence_video_online);
     }
     private PendingIntent control(String action,int request){
         Intent command=new Intent(this,PlaybackSessionService.class);
@@ -464,12 +561,16 @@ public final class PlaybackSessionService extends Service {
             mediaSession.setSessionActivity(playerIntent());
             if(Build.VERSION.SDK_INT>=21)
                 b.setStyle(new Notification.MediaStyle().setMediaSession(mediaSession.getSessionToken())
-                    .setShowActionsInCompactView(0,1));
+                    .setShowActionsInCompactView(showRecordingActions()?new int[]{0,1,2}:new int[]{0,1}));
         }
         if(manuallyPaused)
             b.addAction(android.R.drawable.ic_media_play,"계속 재생",control(ACTION_RESUME,953));
         else
             b.addAction(android.R.drawable.ic_media_pause,"일시정지",control(ACTION_PAUSE,953));
+        if(showRecordingActions()){
+            b.addAction(recordIcon(false),recordLabel(false),control(ACTION_RECORD_VIDEO,954));
+            b.addAction(recordIcon(true),recordLabel(true),control(ACTION_RECORD_AUDIO,955));
+        }
         Intent stop=new Intent(this,PlaybackSessionService.class);
         stop.setAction(ACTION_STOP);
         int flags=PendingIntent.FLAG_UPDATE_CURRENT;
@@ -508,6 +609,12 @@ public final class PlaybackSessionService extends Service {
     @Override public void onTaskRemoved(Intent rootIntent){
         // Recents swipe is an explicit exit, unlike Home or screen lock.
         // RecordingService is independent and must keep saving recordings.
+        if(pipListeningExitInProgress && listeningMode){
+            pipListeningExitInProgress=false;
+            Log.i(TAG,"PIP_LISTEN task removed; keeping audio");
+            super.onTaskRemoved(rootIntent);
+            return;
+        }
         stopByUser();
         super.onTaskRemoved(rootIntent);
     }

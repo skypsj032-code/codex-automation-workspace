@@ -51,6 +51,7 @@ public class RecordingService extends Service {
     public static final String MODE_AUDIO="audio";
     public static volatile boolean activeNow=false;
     public static volatile boolean recordingAudioNow=false;
+    public static volatile boolean finishingNow=false;
     private static volatile File activeCaptureFile;
     public static boolean isActiveCapture(File file){
         File active=activeCaptureFile;
@@ -109,8 +110,10 @@ public class RecordingService extends Service {
             if(ACTION_STOP_SCHEDULE.equals(intent.getAction())&&
                  (scheduleId<0||scheduleId!=intent.getIntExtra(EXTRA_SCHEDULE_ID,-1)))
                 return START_NOT_STICKY;
+            if(task!=null)finishingNow=true;
             state="녹화 종료 요청 · 파일 정리 중";
             updateStatus();
+            PlaybackSessionService.recordingStateChanged();
             running=false;
             Thread t=task;if(t!=null)t.interrupt();
             HttpURLConnection c=current;if(c!=null)c.disconnect();
@@ -161,7 +164,7 @@ public class RecordingService extends Service {
             stopSelf();return START_NOT_STICKY;
         }
         startWallClock=System.currentTimeMillis();
-        running=true;activeNow=true;written=0;
+        running=true;activeNow=true;finishingNow=false;written=0;
         state=resolveLive?"라이브 방송 시작 확인 중":
             (recordingAudioNow?"음성 녹음 연결 중":"영상 녹화 연결 중");
         destination=null;savedMediaUri=null;savedMediaMime=null;savedMediaName=null;originalStreamUrl=url;
@@ -170,6 +173,7 @@ public class RecordingService extends Service {
         widgetState=state;
         startForeground(ID,notifyBuild(state,true));
         ChurchQuickWidget.updateAll(this);
+        PlaybackSessionService.recordingStateChanged();
         task=new Thread(new Runnable(){
             @Override public void run(){record(url);}
         },"ChurchRecorder");
@@ -249,6 +253,8 @@ public class RecordingService extends Service {
                 current=null;
             }
             // Capture stop time, not the later conversion/save time.
+            finishingNow=true;
+            PlaybackSessionService.recordingStateChanged();
             long recordingEndedAt=System.currentTimeMillis();
             if(captured==null || captured.length()<512){
                 if(captureError!=null)throw new IOException("저장할 데이터가 없습니다: "+captureError);
@@ -410,6 +416,8 @@ public class RecordingService extends Service {
             }
             ChurchQuickWidget.updateAll(this);
             task=null;
+            finishingNow=false;
+            PlaybackSessionService.recordingStateChanged();
             stopForeground(true);
             stopSelf();
         }

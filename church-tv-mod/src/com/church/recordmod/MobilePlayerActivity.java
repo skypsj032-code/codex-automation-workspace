@@ -73,6 +73,7 @@ public final class MobilePlayerActivity extends Activity {
     private boolean openingSettings=false;
     private boolean inPip=false;
     private boolean pipExitPending=false;
+    private boolean keepAudioFromPip=false;
     private int pausedPosition=0;
     private boolean resumeFromAudio=false;
     private final Runnable recorderUi=new Runnable(){
@@ -433,6 +434,18 @@ public final class MobilePlayerActivity extends Activity {
             try{player.finishAndRemoveTask();}catch(Exception ex){player.finish();}
         });
     }
+    static void listenFromPip(){
+        MobilePlayerActivity player=currentPlayer.get();
+        if(player==null)return;
+        player.runOnUiThread(()->{
+            if(!(player.inPip || (Build.VERSION.SDK_INT>=26&&player.isInPictureInPictureMode())))return;
+            player.keepAudioFromPip=true;
+            player.pipExitPending=false;
+            player.audioOnly=true;
+            player.applyListeningMode();
+            player.finish();
+        });
+    }
     static boolean hasActivePip(){
         MobilePlayerActivity player=currentPlayer.get();
         return player!=null&&!player.isFinishing()&&(player.inPip||player.pipTransition||
@@ -456,7 +469,11 @@ public final class MobilePlayerActivity extends Activity {
             Icon.createWithResource(this,android.R.drawable.ic_menu_close_clear_cancel),
             "재생 종료","재생 종료",
             pipCommand(PlaybackSessionService.ACTION_STOP,9812));
-        b.setActions(Arrays.asList(playPause,stop));
+        RemoteAction listen=new RemoteAction(
+            Icon.createWithResource(this,android.R.drawable.ic_lock_silent_mode_off),
+            "듣기 모드","작은창을 닫고 소리만 듣기",
+            pipCommand(PlaybackSessionService.ACTION_PIP_LISTEN,9814));
+        b.setActions(Arrays.asList(playPause,listen,stop));
         if(video!=null&&!audioOnly&&video.getWidth()>0&&video.getHeight()>0){
             int[] position=new int[2];
             video.getLocationInWindow(position);
@@ -630,7 +647,7 @@ public final class MobilePlayerActivity extends Activity {
     }
     @Override public void onPictureInPictureModeChanged(boolean pip,Configuration conf){
         super.onPictureInPictureModeChanged(pip,conf);
-        if(inPip && !pip)pipExitPending=true;
+        if(inPip && !pip && !keepAudioFromPip)pipExitPending=true;
         inPip=pip;
         pipTransition=false;
         if(nativeController!=null)nativeController.hide();
@@ -713,7 +730,7 @@ public final class MobilePlayerActivity extends Activity {
 
     @Override public void onDestroy(){
         // Closing PiP is explicit exit; expanding PiP clears pipExitPending.
-        if(!userStopped && isFinishing() && !isChangingConfigurations() &&
+        if(!userStopped && !keepAudioFromPip && isFinishing() && !isChangingConfigurations() &&
            (inPip || pipExitPending))
             PlaybackSessionService.command(this,PlaybackSessionService.ACTION_STOP);
         // Detaching the video surface must NOT destroy the foreground player.

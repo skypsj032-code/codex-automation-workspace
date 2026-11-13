@@ -69,7 +69,7 @@ public final class MobileHomeActivity extends Activity {
     private LinearLayout appFrame,appHeader;
     private View navDivider;
     private MiniPlaybackBar miniPlayer;
-    private boolean inMiniPip,miniPipExitPending,internalNavigation;
+    private boolean inMiniPip,miniPipExitPending,internalNavigation,keepAudioFromPip;
     private boolean firstScene=true;
     private static volatile java.lang.ref.WeakReference<MobileHomeActivity> visibleHome=
         new java.lang.ref.WeakReference<MobileHomeActivity>(null);
@@ -255,7 +255,9 @@ public final class MobileHomeActivity extends Activity {
             "재생·일시정지","재생·일시정지",miniCommand(PlaybackSessionService.ACTION_TOGGLE,9841));
         RemoteAction stop=new RemoteAction(Icon.createWithResource(this,android.R.drawable.ic_menu_close_clear_cancel),
             "재생 종료","재생 종료",miniCommand(PlaybackSessionService.ACTION_STOP,9842));
-        params.setActions(java.util.Arrays.asList(toggle,stop));
+        RemoteAction listen=new RemoteAction(Icon.createWithResource(this,android.R.drawable.ic_lock_silent_mode_off),
+            "듣기 모드","작은창을 닫고 소리만 듣기",miniCommand(PlaybackSessionService.ACTION_PIP_LISTEN,9844));
+        params.setActions(java.util.Arrays.asList(toggle,listen,stop));
         if(miniPlayer!=null){
             Rect rect=new Rect();
             if(miniPlayer.videoView().getGlobalVisibleRect(rect)&&rect.width()>0&&rect.height()>0)
@@ -292,7 +294,7 @@ public final class MobileHomeActivity extends Activity {
     }
     @Override public void onPictureInPictureModeChanged(boolean pip,Configuration configuration){
         super.onPictureInPictureModeChanged(pip,configuration);
-        if(inMiniPip&&!pip)miniPipExitPending=true;
+        if(inMiniPip&&!pip&&!keepAudioFromPip)miniPipExitPending=true;
         inMiniPip=pip;
         if(appHeader!=null)appHeader.setVisibility(pip?View.GONE:View.VISIBLE);
         if(contentStage!=null)contentStage.setVisibility(pip?View.GONE:View.VISIBLE);
@@ -306,7 +308,7 @@ public final class MobileHomeActivity extends Activity {
         }
     }
     @Override protected void onStop(){
-        if(miniPipExitPending&&!foreground&&!isChangingConfigurations()){
+        if(miniPipExitPending&&!keepAudioFromPip&&!foreground&&!isChangingConfigurations()){
             miniPipExitPending=false;
             PlaybackSessionService.command(this,PlaybackSessionService.ACTION_STOP);
         }
@@ -316,6 +318,17 @@ public final class MobileHomeActivity extends Activity {
         MobileHomeActivity home=visibleHome.get();
         if(home!=null&&Build.VERSION.SDK_INT>=26&&home.isInPictureInPictureMode())
             home.runOnUiThread(home::finish);
+    }
+    static void listenFromPip(){
+        MobileHomeActivity home=visibleHome.get();
+        if(home==null)return;
+        home.runOnUiThread(()->{
+            if(!(home.inMiniPip || (Build.VERSION.SDK_INT>=26&&home.isInPictureInPictureMode())))return;
+            home.keepAudioFromPip=true;
+            home.miniPipExitPending=false;
+            if(home.miniPlayer!=null)home.miniPlayer.releaseSurface();
+            home.finish();
+        });
     }
     private int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+0.5f);}
     private TextView text(String msg,int sp,int color,boolean strong){
