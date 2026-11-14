@@ -122,6 +122,21 @@ final class YbsCatalog {
         }catch(Exception ignored){}
         return "";
     }
+    static Section worshipSectionForUrl(String value){
+        if(!isOfficialUrl(value))return null;
+        try{
+            String query=URI.create(value).getRawQuery();if(query==null)return null;
+            for(String pair:query.split("&")){
+                int eq=pair.indexOf('=');
+                if(eq>0&&"cd".equals(pair.substring(0,eq))){
+                    String code=URLDecoder.decode(pair.substring(eq+1),"UTF-8");
+                    Group worship=group("B139");
+                    for(Section section:worship.sections)if(section.code.equals(code))return section;
+                }
+            }
+        }catch(Exception ignored){}
+        return null;
+    }
     static List<Video> parseList(String html,String category){
         List<Video> result=new ArrayList<>();
         if(html==null||(category!=null&&section(category)==null))return result;

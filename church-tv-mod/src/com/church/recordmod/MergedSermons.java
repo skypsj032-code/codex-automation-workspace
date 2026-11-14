@@ -46,16 +46,17 @@ final class MergedSermons {
         }
     }
     static final class Batch {
-        final List<Entry> entries;final boolean more,searching,initialPending;final int failures;
-        Batch(List<Entry> entries,boolean more,boolean searching,int failures,boolean initialPending){
+        final List<Entry> entries;final boolean more,searching,initialPending,autoMore;final int failures;
+        Batch(List<Entry> entries,boolean more,boolean searching,int failures,boolean initialPending,boolean autoMore){
             this.entries=entries;this.more=more;this.searching=searching;this.failures=failures;
-            this.initialPending=initialPending;
+            this.initialPending=initialPending;this.autoMore=autoMore;
         }
     }
     private static final class Cursor {
         final Source source;final List<Entry> buffer=new ArrayList<>();
         int page=1,initialEmitted;boolean ended,failed,deferred,pending;String lastPage="";
-        volatile long startedNanos;long scheduledNanos;
+        volatile long startedNanos;volatile int activePage;long scheduledNanos;
+        final Map<Integer,Future<List<Entry>>> pages=new HashMap<>();
         Cursor(Source source){this.source=source;}
     }
     private static final class PageResult {
@@ -75,6 +76,7 @@ final class MergedSermons {
     private final Map<String,Entry> seen=new HashMap<>();
     private final Map<Future<PageResult>,Cursor> pending=new HashMap<>();
     private final ExecutorService pool;
+    private final ExecutorService pagePool;
     private final ExecutorCompletionService<PageResult> completed;
     private final int year;
     private final Filter filter;
@@ -94,10 +96,13 @@ final class MergedSermons {
         this.year=year;this.filter=filter;for(Source s:sources)cursors.add(new Cursor(s));
         this.filteredSearch=filteredSearch;
         this.sourceTimeoutNanos=TimeUnit.MILLISECONDS.toNanos(Math.max(1,timeoutMs));
-        // Keep a spare worker even for a single source: an interrupted network
-        // call may take a little longer to return while the user retries.
-        pool=Executors.newFixedThreadPool(Math.min(8,Math.max(2,cursors.size())),r->{
+        // All categories can start together; one extra worker allows a retry
+        // while a cancelled network request is still winding down.
+        pool=Executors.newFixedThreadPool(Math.min(14,Math.max(2,cursors.size()+1)),r->{
             Thread worker=new Thread(r,"LogosboxSermonSource");worker.setDaemon(true);return worker;
+        });
+        pagePool=Executors.newFixedThreadPool(Math.min(16,Math.max(4,cursors.size()+3)),r->{
+            Thread worker=new Thread(r,"LogosboxSermonPage");worker.setDaemon(true);return worker;
         });
         completed=new ExecutorCompletionService<>(pool);
     }
@@ -122,7 +127,7 @@ final class MergedSermons {
     synchronized Batch next(int maximum,Progress progress,Cancel cancel,boolean retryFailures)throws InterruptedException{
         if(maximum<1)throw new IllegalArgumentException("Invalid page size");
         List<Entry> result=new ArrayList<>();
-        if(closed)return new Batch(result,false,false,0,false);
+        if(closed)return new Batch(result,false,false,0,false,false);
         for(Cursor c:cursors){if(retryFailures)c.failed=false;c.deferred=false;}
         long deadline=System.nanoTime()+TimeUnit.MILLISECONDS.toNanos(500);
         long coalesceUntil=0;
@@ -164,15 +169,16 @@ final class MergedSermons {
             ready=completed.poll(Math.min(wait,TimeUnit.MILLISECONDS.toNanos(100)),TimeUnit.NANOSECONDS);
             if(ready!=null)consume(ready,progress);
         }
-        int failures=0;boolean more=false,searching=false,initialPending=false;
+        int failures=0;boolean more=false,searching=false,initialPending=false,autoMore=false;
         for(Cursor c:cursors){
             if(c.failed)failures++;
             if(c.deferred||c.pending)searching=true;
             if(c.pending&&c.page==1)initialPending=true;
             if(!c.ended||!c.buffer.isEmpty())more=true;
+            if(!c.failed&&(!c.ended||!c.buffer.isEmpty()))autoMore=true;
         }
         if(!more)close();
-        return new Batch(result,more,searching,failures,initialPending);
+        return new Batch(result,more,searching,failures,initialPending,autoMore);
     }
     private Cursor bestHead(boolean initialPending){
         Cursor best=null;
@@ -190,19 +196,19 @@ final class MergedSermons {
             c.pending=true;c.scheduledNanos=System.nanoTime();c.startedNanos=0;
             try{
                 Future<PageResult> future=completed.submit(()->{
-                    c.startedNanos=System.nanoTime();return readPage(c.source,page,previous,cancel);
+                    c.startedNanos=System.nanoTime();return readPage(c,page,previous,cancel);
                 });
                 pending.put(future,c);
             }catch(java.util.concurrent.RejectedExecutionException error){c.pending=false;c.failed=true;}
         }
     }
-    private PageResult readPage(Source source,int page,String previous,Cancel cancel)throws Exception{
+    private PageResult readPage(Cursor cursor,int page,String previous,Cancel cancel)throws Exception{
         int limit=(year!=0||filteredSearch)?3:1;
         int initialPage=page;String signature=previous;long start=System.nanoTime();
         for(int i=0;i<limit;i++){
             if(closed||cancelled(cancel))throw new InterruptedException();
             List<Entry> received;
-            try{received=source.load(page);}
+            try{received=fetchPage(cursor,page);}
             catch(Exception error){
                 if(page>initialPage)return new PageResult(new ArrayList<>(),signature,false,page,true);
                 throw error;
@@ -223,6 +229,28 @@ final class MergedSermons {
             if(System.nanoTime()-start>TimeUnit.MILLISECONDS.toNanos(1500))break;
         }
         return new PageResult(new ArrayList<>(),signature,false,page,false);
+    }
+    private List<Entry> fetchPage(Cursor c,int page)throws Exception{
+        c.activePage=page;
+        Future<List<Entry>> future;
+        synchronized(c){
+            int window=(year!=0||filteredSearch)&&page>1?2:1;
+            for(int number=page;number<page+window;number++)if(!c.pages.containsKey(number)){
+                final int target=number;
+                c.pages.put(number,pagePool.submit(()->c.source.load(target)));
+            }
+            future=c.pages.get(page);
+        }
+        try{
+            List<Entry> result=future.get();
+            synchronized(c){if(c.pages.get(page)==future)c.pages.remove(page);}
+            return result;
+        }catch(java.util.concurrent.ExecutionException error){
+            synchronized(c){if(c.pages.get(page)==future)c.pages.remove(page);}
+            Throwable cause=error.getCause();
+            if(cause instanceof Exception)throw (Exception)cause;
+            throw new IllegalStateException("목록 페이지를 불러오지 못했습니다",cause);
+        }
     }
     private void consume(Future<PageResult> future,Progress progress){
         Cursor c=pending.remove(future);if(c==null)return;
@@ -249,7 +277,12 @@ final class MergedSermons {
             if(entry.getKey().isDone())continue;
             long started=c.startedNanos==0?c.scheduledNanos:c.startedNanos;
             if(now-started>=sourceTimeoutNanos){
-                it.remove();c.pending=false;c.failed=true;entry.getKey().cancel(true);expired=true;
+                it.remove();c.pending=false;c.failed=true;entry.getKey().cancel(true);
+                synchronized(c){
+                    Future<List<Entry>> page=c.pages.remove(c.activePage);
+                    if(page!=null&&!page.isDone())page.cancel(true);
+                }
+                expired=true;
             }
         }
         if(expired&&progress!=null){
@@ -263,7 +296,7 @@ final class MergedSermons {
             a.detailUrl.equals(b.detailUrl)&&a.category.equals(b.category);
     }
     void close(){
-        closed=true;pool.shutdownNow();
+        closed=true;pool.shutdownNow();pagePool.shutdownNow();
     }
     private static boolean cancelled(Cancel cancel){
         return Thread.currentThread().isInterrupted()||(cancel!=null&&cancel.cancelled());
