@@ -213,6 +213,12 @@ def replace_intro_label(m):
     # Logosbox catalog; otherwise Back can unexpectedly reopen Intro.
     if 'android:noHistory=' not in updated:
         updated=updated[:-1]+' android:noHistory="true">'
+    if re.search(r'android:theme="[^"]+"',updated):
+        updated=re.sub(r'android:theme="[^"]+"',
+                       'android:theme="@style/LogosboxSplashAutomatic"',updated,count=1)
+    else:
+        closing='/>' if updated.endswith('/>') else '>'
+        updated=updated[:-len(closing)].rstrip()+' android:theme="@style/LogosboxSplashAutomatic"'+closing
     return updated
 s, changed = re.subn(intro_tag, replace_intro_label, s, count=1)
 if changed != 1: raise SystemExit('Intro launcher activity not found')
@@ -372,9 +378,9 @@ manifest.write_text(s,encoding='utf8')
 # Bump version metadata saved in apktool.yml.
 meta=root/'apktool.yml'
 y=meta.read_text(encoding='utf8')
-y,n=re.subn(r'(?m)^(\s*versionCode:\s*)[^\n]+$',lambda m:m.group(1)+"10838",y,count=1)
+y,n=re.subn(r'(?m)^(\s*versionCode:\s*)[^\n]+$',lambda m:m.group(1)+"10839",y,count=1)
 if n!=1:raise SystemExit('apktool.yml versionCode not found')
-y,n=re.subn(r'(?m)^(\s*versionName:\s*)[^\n]+$',lambda m:m.group(1)+"5.10.0-Auto-Theme",y,count=1)
+y,n=re.subn(r'(?m)^(\s*versionName:\s*)[^\n]+$',lambda m:m.group(1)+"5.11.0-Colors-Splash",y,count=1)
 if n!=1:raise SystemExit('apktool.yml versionName not found')
 meta.write_text(y,encoding='utf8')
 

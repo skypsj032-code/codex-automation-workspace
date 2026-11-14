@@ -21,6 +21,7 @@ import android.widget.TextView;
 public final class AppleStyle {
     public static final String THEME_MODE="appearance_theme";
     public static int CANVAS,SURFACE,INK,SECONDARY,TERTIARY,SEPARATOR,ACCENT,SOFT_RED,GREEN;
+    public static int CONTROL,CONTROL_BORDER,VIDEO_BACKGROUND,VIDEO_TEXT,AUDIO_BACKGROUND,AUDIO_TEXT;
     private static boolean darkMode;
     static { usePalette(false); }
     private AppleStyle(){}
@@ -28,7 +29,9 @@ public final class AppleStyle {
         ThemePalette p=ThemePalette.forDark(dark);
         CANVAS=p.canvas;SURFACE=p.surface;INK=p.ink;SECONDARY=p.secondary;
         TERTIARY=p.tertiary;SEPARATOR=p.separator;ACCENT=p.accent;
-        SOFT_RED=p.softRed;GREEN=p.green;darkMode=dark;
+        SOFT_RED=p.softRed;GREEN=p.green;CONTROL=p.control;CONTROL_BORDER=p.controlBorder;
+        VIDEO_BACKGROUND=p.videoBackground;VIDEO_TEXT=p.videoText;
+        AUDIO_BACKGROUND=p.audioBackground;AUDIO_TEXT=p.audioText;darkMode=dark;
     }
     public static boolean usesDarkMode(Context c){
         boolean systemNight=(c.getResources().getConfiguration().uiMode &
@@ -63,6 +66,7 @@ public final class AppleStyle {
         return bg;
     }
     public static void window(Activity activity){
+        syncSystemSplash(activity);
         activity.getWindow().setStatusBarColor(Build.VERSION.SDK_INT<23?0xff20232b:CANVAS);
         activity.getWindow().setNavigationBarColor(Build.VERSION.SDK_INT<26?0xff20232b:SURFACE);
         if(Build.VERSION.SDK_INT>=23){
@@ -77,6 +81,16 @@ public final class AppleStyle {
             decor.setSystemUiVisibility(flags);
         }
     }
+    /** Keep the next Android 12+ starting window aligned with the saved choice. */
+    private static void syncSystemSplash(Activity activity){
+        if(Build.VERSION.SDK_INT<31)return;
+        String mode=AppSettings.get(activity,THEME_MODE,"system");
+        String style=SplashAppearance.systemTheme(mode);
+        int id=activity.getResources().getIdentifier(style,"style",activity.getPackageName());
+        if(id==0)return;
+        try{activity.getSplashScreen().setSplashScreenTheme(id);}
+        catch(RuntimeException error){android.util.Log.w("LogosboxSplash","Could not update starting theme",error);}
+    }
     public static TextView label(Context c,String title,int sp,int color,boolean bold){
         TextView text=new TextView(c);
         text.setText(title);
@@ -88,10 +102,10 @@ public final class AppleStyle {
         return text;
     }
     private static android.graphics.drawable.Drawable buttonBackground(Context c,boolean primary){
-        GradientDrawable shape=rounded(c,primary?ThemePalette.BRAND:SURFACE,12);
-        if(!primary)shape.setStroke(dp(c,1),SEPARATOR);
+        GradientDrawable shape=rounded(c,primary?ThemePalette.BRAND:CONTROL,12);
+        if(!primary)shape.setStroke(dp(c,1),CONTROL_BORDER);
         return new RippleDrawable(ColorStateList.valueOf(
-            primary?Color.argb(46,255,255,255):Color.argb(18,20,30,46)),
+            primary||darkMode?Color.argb(46,255,255,255):Color.argb(24,20,45,75)),
             shape,null);
     }
     private static ColorStateList buttonText(boolean primary){
@@ -110,6 +124,7 @@ public final class AppleStyle {
         button.setMinimumHeight(dp(c,46));
         button.setPadding(dp(c,11),0,dp(c,11),0);
         button.setBackground(buttonBackground(c,primary));
+        button.setStateListAnimator(null);
         button.setElevation(0);
         return button;
     }
@@ -117,7 +132,22 @@ public final class AppleStyle {
         Context c=b.getContext();
         b.setTextColor(buttonText(primary));
         b.setBackground(buttonBackground(c,primary));
+        b.setStateListAnimator(null);
         b.setElevation(0);
+    }
+    /** Colored controls make sound and video recording easy to tell apart. */
+    public static void recordingAction(Button button,boolean audio){
+        Context c=button.getContext();
+        int background=audio?AUDIO_BACKGROUND:VIDEO_BACKGROUND;
+        int text=audio?AUDIO_TEXT:VIDEO_TEXT;
+        GradientDrawable shape=rounded(c,background,12);
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf(
+            darkMode?Color.argb(45,255,255,255):Color.argb(28,20,45,75)),shape,null));
+        button.setTextColor(new ColorStateList(
+            new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},
+            new int[]{TERTIARY,text}));
+        button.setStateListAnimator(null);
+        button.setElevation(0);
     }
     public static ColorStateList switchThumb(){
         return new ColorStateList(

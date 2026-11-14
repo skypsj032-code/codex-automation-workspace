@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="logos_splash_automatic">#e3eaf2</color>
+    <style name="LogosboxSplashAutomatic" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/logos_splash_automatic</item>
+    </style>
+    <style name="LogosboxSplashLight" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#e3eaf2</item>
+    </style>
+    <style name="LogosboxSplashDark" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#000000</item>
+    </style>
+</resources>

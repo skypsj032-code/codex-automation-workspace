@@ -13,6 +13,11 @@ public final class ThemePaletteTest {
         double ratio=(Math.max(a,b)+.05)/(Math.min(a,b)+.05);
         if(ratio<4.5)throw new AssertionError(what+" contrast "+ratio);
     }
+    private static void distinct(int first,int second,String what){
+        double a=luminance(first),b=luminance(second);
+        double ratio=(Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+        if(ratio<1.15)throw new AssertionError(what+" separation "+ratio);
+    }
     public static void main(String[] args){
         for(boolean dark:new boolean[]{false,true}){
             ThemePalette p=ThemePalette.forDark(dark);
@@ -21,6 +26,13 @@ public final class ThemePaletteTest {
             readable(p.secondary,p.surface,"secondary text on card");
             readable(p.accent,p.softRed,"accent on highlight");
             readable(0xffffffff,ThemePalette.BRAND,"primary action");
+            readable(p.ink,p.control,"secondary control text");
+            readable(p.videoText,p.videoBackground,"video record control text");
+            readable(p.audioText,p.audioBackground,"audio record control text");
+            distinct(p.surface,p.canvas,"card and page");
+            distinct(p.control,p.surface,"control and card");
+            if(p.audioText==p.videoText || p.audioBackground==p.videoBackground)
+                throw new AssertionError("Audio and video controls should be visually distinguishable");
         }
         System.out.println("THEME_PALETTE_CONTRAST_PASS");
     }

@@ -36,17 +36,38 @@ public final class SplashMotion {
             if(bitmap==null)return;
             ViewGroup root=activity.findViewById(android.R.id.content);
             if(root==null)return;
-            activity.getWindow().setStatusBarColor(Color.BLACK);
-            activity.getWindow().setNavigationBarColor(Color.BLACK);
+            boolean dark=AppleStyle.usesDarkMode(activity);
+            int background=SplashAppearance.background(dark);
+            Rect logoBounds=LogoReveal.findLogo(bitmap);
+            if(!dark)bitmap=lightLogo(bitmap);
+            activity.getWindow().setStatusBarColor(!dark&&Build.VERSION.SDK_INT>=23?background:Color.BLACK);
+            activity.getWindow().setNavigationBarColor(!dark&&Build.VERSION.SDK_INT>=26?background:Color.BLACK);
             View decor=activity.getWindow().getDecorView();
             int flags=decor.getSystemUiVisibility();
-            if(Build.VERSION.SDK_INT>=23)flags&=~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-            if(Build.VERSION.SDK_INT>=26)flags&=~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            if(Build.VERSION.SDK_INT>=23){
+                if(dark)flags&=~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                else flags|=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            }
+            if(Build.VERSION.SDK_INT>=26){
+                if(dark)flags&=~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                else flags|=View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            }
             decor.setSystemUiVisibility(flags);
-            LogoReveal logo=new LogoReveal(activity,bitmap);
+            LogoReveal logo=new LogoReveal(activity,bitmap,logoBounds,background);
             logo.setTag(TAG);logo.setContentDescription("연세중앙교회 시작 화면");
             root.addView(logo,new ViewGroup.LayoutParams(-1,-1));
         }catch(Exception ignored){/* keep the original launch screen as fallback */}
+    }
+    private static Bitmap lightLogo(Bitmap original){
+        int width=original.getWidth(),height=original.getHeight();
+        Bitmap output=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
+        int[] row=new int[width];
+        for(int y=0;y<height;y++){
+            original.getPixels(row,0,width,0,y,width,1);
+            for(int x=0;x<width;x++)row[x]=SplashAppearance.lightPixel(row[x]);
+            output.setPixels(row,0,width,0,y,width,1);
+        }
+        return output;
     }
     /** Defer only an already-ready home transition until the short reveal ends. */
     public static boolean deferHome(Activity activity){
@@ -66,9 +87,9 @@ public final class SplashMotion {
         private ValueAnimator animator;
         private float reveal=1f;
         private boolean posted,animationStarted,animationScheduled,progressLogged;
-        LogoReveal(Activity activity,Bitmap source){
-            super(activity);bitmap=source;setBackgroundColor(Color.BLACK);
-            bounds=findLogo(source);
+        LogoReveal(Activity activity,Bitmap source,Rect logoBounds,int background){
+            super(activity);bitmap=source;setBackgroundColor(background);
+            bounds=logoBounds;
             boolean animate=Build.VERSION.SDK_INT<26||ValueAnimator.areAnimatorsEnabled();
             minEnd=SystemClock.elapsedRealtime()+(animate?REVEAL_MS:0);
             firstFrameDeadline=SystemClock.elapsedRealtime()+5000;

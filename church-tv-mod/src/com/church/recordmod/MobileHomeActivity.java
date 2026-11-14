@@ -678,8 +678,10 @@ public final class MobileHomeActivity extends Activity {
         watch.setOnClickListener(v->choose("live"));
         card.addView(watch,new LinearLayout.LayoutParams(-1,dp(46)));
         LinearLayout recordButtons=row();
-        quick(recordButtons,"● 라이브 녹화",false,()->quickRecord(false));
-        quick(recordButtons,"♫ 라이브 녹음",false,()->quickRecord(true));
+        Button videoRecord=quick(recordButtons,"● 라이브 녹화",false,()->quickRecord(false));
+        Button audioRecord=quick(recordButtons,"♫ 라이브 녹음",false,()->quickRecord(true));
+        AppleStyle.recordingAction(videoRecord,false);
+        AppleStyle.recordingAction(audioRecord,true);
         LinearLayout.LayoutParams recordButtonSpace=new LinearLayout.LayoutParams(-1,dp(46));
         recordButtonSpace.topMargin=dp(8);
         card.addView(recordButtons,recordButtonSpace);
@@ -772,13 +774,14 @@ public final class MobileHomeActivity extends Activity {
             page.addView(rename,verticalSpace(3,12));
         }
     }
-    private void quick(LinearLayout parent,String label,boolean primary,Runnable action){
+    private Button quick(LinearLayout parent,String label,boolean primary,Runnable action){
         Button b=AppleStyle.button(this,label,primary);
         b.setTextSize(13);
         b.setOnClickListener(v->action.run());
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(46),1);
         p.leftMargin=dp(3);p.rightMargin=dp(3);
         parent.addView(b,p);
+        return b;
     }
     private void quickRecord(boolean audio){
         if(quickRecordChecking){

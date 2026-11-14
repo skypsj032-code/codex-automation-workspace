@@ -1,0 +1,23 @@
+package com.church.recordmod;
+
+public final class SplashAppearanceTest {
+    private static void same(int expected,int value,String description){
+        if(expected!=value)throw new AssertionError(description+": expected "+
+            Integer.toHexString(expected)+" got "+Integer.toHexString(value));
+    }
+    public static void main(String[] args){
+        if(!"LogosboxSplashAutomatic".equals(SplashAppearance.systemTheme("system")) ||
+           !"LogosboxSplashAutomatic".equals(SplashAppearance.systemTheme(null)) ||
+           !"LogosboxSplashLight".equals(SplashAppearance.systemTheme("light")) ||
+           !"LogosboxSplashDark".equals(SplashAppearance.systemTheme("dark")))
+            throw new AssertionError("Saved theme must choose the matching Android splash theme");
+        same(ThemePalette.forDark(false).canvas,SplashAppearance.background(false),"light background");
+        same(0xff000000,SplashAppearance.background(true),"dark background");
+        same(0,SplashAppearance.lightPixel(0xff000000),"black background is transparent");
+        same(0xff172233,SplashAppearance.lightPixel(0xffffffff),"white lettering becomes dark");
+        same(0xffb51e3b,SplashAppearance.lightPixel(0xffff0020),"red mark keeps the brand color");
+        same(0x80172233,SplashAppearance.lightPixel(0xff808080),"antialiasing is retained");
+        same(0,SplashAppearance.lightPixel(0x00ffffff),"transparent pixel remains transparent");
+        System.out.println("SPLASH_APPEARANCE_PASS");
+    }
+}

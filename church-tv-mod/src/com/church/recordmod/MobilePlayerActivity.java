@@ -263,9 +263,11 @@ public final class MobilePlayerActivity extends Activity {
         LinearLayout tools=row();
         recorderActions=tools;
         recordAction=button(live?"● 라이브 녹화":"● 영상 저장");
+        AppleStyle.recordingAction(recordAction,false);
         recordAction.setOnClickListener(v->showRecordMenu());
         addSpacedButton(tools,recordAction);
         recordAudio=button("♪ 음성 녹음");
+        AppleStyle.recordingAction(recordAudio,true);
         recordAudio.setOnClickListener(v->{
             if(RecordingService.activeNow&&RecordingService.recordingAudioNow)showRecordMenu();
             else toggleRecord(true);

@@ -62,19 +62,19 @@ PY
   echo "THEME_BACKGROUND_MISMATCH: $name expected=$color" >&2;exit 4
 }
 wait_text '자동 테마 선택됨'
-assert_canvas auto-light f5f6f9
+assert_canvas auto-light e3eaf2
 adb shell cmd uimode night yes >/dev/null
 wait_text '자동 테마 선택됨'
-assert_canvas auto-dark 101319
+assert_canvas auto-dark 101722
 tap_choice '라이트'
-assert_canvas forced-light f5f6f9
+assert_canvas forced-light e3eaf2
 adb shell cmd uimode night no >/dev/null
 tap_choice '다크'
-assert_canvas forced-dark 101319
+assert_canvas forced-dark 101722
 tap_choice '자동'
-assert_canvas returned-auto-light f5f6f9
+assert_canvas returned-auto-light e3eaf2
 adb shell input keyevent KEYCODE_BACK
 wait_text '로고스박스'
-assert_canvas home-light f5f6f9
+assert_canvas home-light e3eaf2
 adb logcat -d -v threadtime > "$OUT/logcat.txt"
 echo THEME_AUTOMATIC_AND_MANUAL_UI_PASS
