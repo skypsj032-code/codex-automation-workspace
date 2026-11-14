@@ -11,6 +11,9 @@ if command -v javac >/dev/null; then compiler=(javac); else compiler=(java com.s
   "$root/src/com/church/recordmod/ArchivePageOrder.java" \
   "$root/src/com/church/recordmod/SermonResults.java" \
   "$root/src/com/church/recordmod/SermonTopics.java" \
+  "$root/src/com/church/recordmod/SermonPublisher.java" \
+  "$root/src/com/church/recordmod/PublisherCatalog.java" \
+  "$root/src/com/church/recordmod/OfflineIdentity.java" \
   "$root/src/com/church/recordmod/SermonCatalog.java" \
   "$root/src/com/church/recordmod/SermonCatalogSync.java" \
   "$root/src/com/church/recordmod/SermonPageCache.java" \
@@ -21,7 +24,8 @@ if command -v javac >/dev/null; then compiler=(javac); else compiler=(java com.s
   "$root/tests/MergedSermonsParallelTest.java" "$root/tests/SermonPageCacheTest.java" "$root/tests/YbsCatalogTest.java" \
   "$root/tests/SermonResultsScaleTest.java" "$root/tests/ArchivePageOrderTest.java" \
   "$root/tests/SermonCatalogTest.java" "$root/tests/SermonCatalogSyncTest.java" "$root/tests/SermonTopicsTest.java" \
-  "$root/tests/OfflineQueueTest.java"
+  "$root/tests/OfflineQueueTest.java" "$root/tests/SermonPublisherTest.java" \
+  "$root/tests/PublisherCatalogTest.java" "$root/tests/OfflineIdentityTest.java"
 java --add-modules jdk.httpserver -cp "$tmp/classes" com.church.recordmod.OfflineTransferTest
 java -cp "$tmp/classes" com.church.recordmod.MergedSermonsTest
 java -cp "$tmp/classes" com.church.recordmod.MergedSermonsLatencyTest
@@ -32,6 +36,9 @@ java -cp "$tmp/classes" com.church.recordmod.SermonResultsScaleTest
 java -cp "$tmp/classes" com.church.recordmod.SermonCatalogTest
 java -cp "$tmp/classes" com.church.recordmod.SermonCatalogSyncTest
 java -cp "$tmp/classes" com.church.recordmod.SermonTopicsTest
+java -cp "$tmp/classes" com.church.recordmod.SermonPublisherTest
+java -cp "$tmp/classes" com.church.recordmod.PublisherCatalogTest
+java -cp "$tmp/classes" com.church.recordmod.OfflineIdentityTest
 java -cp "$tmp/classes" com.church.recordmod.SermonPageCacheTest
 java -cp "$tmp/classes" com.church.recordmod.YbsCatalogTest
 java -cp "$tmp/classes" com.church.recordmod.OfflineQueueTest

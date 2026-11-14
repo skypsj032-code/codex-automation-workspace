@@ -24,26 +24,33 @@ final class MergedSermons {
     interface Cancel {boolean cancelled();}
     interface Filter {boolean accepts(Entry entry);}
     static final class Entry {
-        final String id,title,date,thumbnail,streamUrl,detailUrl,category;
+        final String id,title,date,thumbnail,streamUrl,detailUrl,category,alternateTitle;
         final int source;
         Entry(String id,String title,String date,String thumbnail,String streamUrl,String detailUrl,int source){
             this(id,title,date,thumbnail,streamUrl,detailUrl,source,"");
         }
         Entry(String id,String title,String date,String thumbnail,String streamUrl,String detailUrl,int source,String category){
+            this(id,title,date,thumbnail,streamUrl,detailUrl,source,category,"");
+        }
+        Entry(String id,String title,String date,String thumbnail,String streamUrl,String detailUrl,int source,String category,String alternateTitle){
             this.id=id==null?"":id;this.title=title==null?"":title;this.date=date==null?"":date;
             this.thumbnail=thumbnail==null?"":thumbnail;this.streamUrl=streamUrl==null?"":streamUrl;
             this.detailUrl=detailUrl==null?"":detailUrl;this.source=source;this.category=category==null?"":category;
+            this.alternateTitle=alternateTitle==null?"":alternateTitle;
         }
         String identity(){
             return id.matches("[0-9]+")?"seq:"+id:
                 "title:"+title.toLowerCase(Locale.ROOT).trim().replaceAll("\\s+"," ")+"|"+date;
         }
         Entry merge(Entry other){
+            String chosen=title.isEmpty()?other.title:title;
+            String alternate=!alternateTitle.isEmpty()&&!alternateTitle.equals(chosen)?alternateTitle:
+                !other.title.isEmpty()&&!other.title.equals(chosen)?other.title:other.alternateTitle;
             return new Entry(id.isEmpty()?other.id:id,title.isEmpty()?other.title:title,
                 date.isEmpty()?other.date:date,thumbnail.isEmpty()?other.thumbnail:thumbnail,
                 streamUrl.isEmpty()?other.streamUrl:streamUrl,
                 detailUrl.isEmpty()?other.detailUrl:detailUrl,source|other.source,
-                category.isEmpty()?other.category:category);
+                category.isEmpty()?other.category:category,alternate);
         }
     }
     static final class Batch {
@@ -313,7 +320,7 @@ final class MergedSermons {
     static boolean sameEntry(Entry a,Entry b){
         return a.source==b.source&&a.id.equals(b.id)&&a.title.equals(b.title)&&a.date.equals(b.date)&&
             a.thumbnail.equals(b.thumbnail)&&a.streamUrl.equals(b.streamUrl)&&
-            a.detailUrl.equals(b.detailUrl)&&a.category.equals(b.category);
+            a.detailUrl.equals(b.detailUrl)&&a.category.equals(b.category)&&a.alternateTitle.equals(b.alternateTitle);
     }
     void close(){
         closed=true;pool.shutdownNow();pagePool.shutdownNow();

@@ -36,9 +36,9 @@ public final class SermonTopicsTest {
         SermonCatalog.Snapshot joined=catalog.snapshot("","금요철야예배",2010,"기도");
         check(joined.entries.size()==1,
             "topic, worship type and year can be combined even when titles differ across sources");
-        check(joined.entries.get(0).title.contains("기도")&&!joined.entries.get(0).streamUrl.isEmpty()&&
+        check(joined.entries.get(0).title.equals("함께하시는 주님")&&joined.entries.get(0).alternateTitle.contains("기도")&&!joined.entries.get(0).streamUrl.isEmpty()&&
             joined.entries.get(0).source==(MergedSermons.LOGOS|MergedSermons.YBS),
-            "the matching title is displayed while retaining the merged playback sources");
+            "the canonical title stays stable and the matching alternate title is preserved");
         check(catalog.snapshot("회개","금요철야예배",1998,"기도").entries.size()==1,
             "keyword search works together with a topic, worship type and year");
         check(catalog.snapshot("","",2023,"기도").entries.isEmpty(),"a different topic is not added to the selected year");

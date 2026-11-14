@@ -14,6 +14,18 @@ public final class SermonCatalogTest {
     }
     public static void main(String[] args)throws Exception{
         File dir=Files.createTempDirectory("sermon-catalog").toFile();File file=new File(dir,"index.bin");
+        File old=new File(dir,"v1.bin");
+        try(java.io.DataOutputStream out=new java.io.DataOutputStream(new java.io.FileOutputStream(old))){
+            out.writeInt(0x53434154);out.writeInt(1);out.writeBoolean(true);out.writeLong(100);out.writeLong(200);
+            out.writeInt(1);out.writeUTF("logos");out.writeUTF("");out.writeInt(1);
+            out.writeUTF("33");out.writeUTF("예전 목록");out.writeUTF("2015-01-01");out.writeUTF("");
+            out.writeUTF("https://example.test/video");out.writeUTF("");out.writeInt(MergedSermons.LOGOS);out.writeUTF("");
+        }
+        SermonCatalog migrated=new SermonCatalog(old);
+        check(migrated.isComplete()&&migrated.snapshot("","",2015).entries.size()==1,
+            "v1 catalog is still readable after adding alternate titles");
+        check(migrated.save()&&new SermonCatalog(old).snapshot("","",2015).entries.size()==1,
+            "v1 catalog migrates safely to v2");
         SermonCatalog catalog=new SermonCatalog(file);
         check(catalog.snapshot("","",0).years.isEmpty(),"an empty catalog must not invent selectable years");
         MergedSermons.Entry a=entry("10","말씀 A","2010-01-01",MergedSermons.LOGOS,"");

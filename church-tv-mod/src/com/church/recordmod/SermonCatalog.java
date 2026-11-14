@@ -21,11 +21,15 @@ import java.util.TreeSet;
 
 /** Persistent, source-aware index of worship metadata; media files are stored elsewhere. */
 final class SermonCatalog {
-    private static final int MAGIC=0x53434154,VERSION=1,MAX_SOURCES=256,MAX_ENTRIES=100000;
+    private static final int MAGIC=0x53434154,VERSION=2,MAX_SOURCES=256,MAX_ENTRIES=100000;
     static final class Snapshot {
         final List<MergedSermons.Entry> entries;final List<Integer> years;final long revision;
+        final Map<String,Integer> topicKinds;
         Snapshot(List<MergedSermons.Entry> entries,List<Integer> years,long revision){
-            this.entries=entries;this.years=years;this.revision=revision;
+            this(entries,years,revision,new HashMap<>());
+        }
+        Snapshot(List<MergedSermons.Entry> entries,List<Integer> years,long revision,Map<String,Integer> topicKinds){
+            this.entries=entries;this.years=years;this.revision=revision;this.topicKinds=topicKinds;
         }
     }
     private static final class SourceData {
@@ -58,12 +62,14 @@ final class SermonCatalog {
         if(source==null||source.isEmpty()||entries==null)return;
         sourceData(source).head=signature(entries);
     }
-    Snapshot snapshot(String query,String category,int year){return snapshot(query,category,year,"");}
-    Snapshot snapshot(String query,String category,int year,String topic){
+    Snapshot snapshot(String query,String category,int year){return snapshot(query,category,year,"",Collections.emptySet());}
+    Snapshot snapshot(String query,String category,int year,String topic){return snapshot(query,category,year,topic,Collections.emptySet());}
+    Snapshot snapshot(String query,String category,int year,String topic,Set<String> publisherTitles){
         List<MergedSermons.Entry> copy=new ArrayList<>();long captured;
         synchronized(this){for(SourceData source:sources.values())copy.addAll(source.entries.values());captured=revision;}
         Map<String,MergedSermons.Entry> merged=new HashMap<>();
-        Map<String,MergedSermons.Entry> topicTitles=new HashMap<>();
+        Map<String,Integer> topicKinds=new HashMap<>();Set<String> publisherKeys=new HashSet<>();
+        if(publisherTitles!=null)for(String title:publisherTitles){String key=SermonPublisher.titleKey(title);if(!key.isEmpty())publisherKeys.add(key);}
         Set<String> queryMatches=new HashSet<>(),categoryMatches=new HashSet<>();
         boolean hasQuery=query!=null&&!query.isEmpty(),hasCategory=category!=null&&!category.isEmpty(),
             hasTopic=topic!=null&&!topic.isEmpty();
@@ -71,7 +77,13 @@ final class SermonCatalog {
             String id=entry.identity();MergedSermons.Entry previous=merged.get(id);
             if(hasQuery&&SermonResults.matches(entry,query,""))queryMatches.add(id);
             if(hasCategory&&SermonResults.matches(entry,"",category))categoryMatches.add(id);
-            if(hasTopic&&SermonTopics.matches(topic,entry.title)&&!topicTitles.containsKey(id))topicTitles.put(id,entry);
+            if(hasTopic){
+                boolean official=SermonTopics.labels().contains(topic)&&(publisherKeys.contains(SermonPublisher.titleKey(entry.title))||
+                    publisherKeys.contains(SermonPublisher.titleKey(entry.alternateTitle)));
+                boolean related=SermonTopics.matches(topic,entry.title)||SermonTopics.matches(topic,entry.alternateTitle);
+                if(official)topicKinds.put(id,SermonPublisher.PUBLISHER_TITLE);
+                else if(related&&!topicKinds.containsKey(id))topicKinds.put(id,SermonPublisher.RELATED_TITLE);
+            }
             if(previous==null)merged.put(id,entry);
             else if((entry.source&MergedSermons.LOGOS)!=0&&(previous.source&MergedSermons.LOGOS)==0)
                 merged.put(id,entry.merge(previous));
@@ -82,18 +94,13 @@ final class SermonCatalog {
             String id=entry.identity();
             if(hasQuery&&!queryMatches.contains(id)&&!SermonResults.matches(entry,query,""))continue;
             if(hasCategory&&!categoryMatches.contains(id)&&!SermonResults.matches(entry,"",category))continue;
-            if(hasTopic){
-                MergedSermons.Entry titled=topicTitles.get(id);
-                if(titled==null)continue;
-                if(!SermonTopics.matches(topic,entry.title))entry=new MergedSermons.Entry(entry.id,titled.title,entry.date,
-                    entry.thumbnail,entry.streamUrl,entry.detailUrl,entry.source,entry.category);
-            }
+            if(hasTopic&&!topicKinds.containsKey(id))continue;
             int found=MergedSermons.yearOf(entry.date);
             if(found>0)years.add(found);
             if(year==0||year==found)matches.add(entry);
         }
         Collections.sort(matches,MergedSermons::compareNewest);
-        return new Snapshot(matches,new ArrayList<>(years),captured);
+        return new Snapshot(matches,new ArrayList<>(years),captured,topicKinds);
     }
     private synchronized Map<String,SourceData> copySources(Set<String> keys){
         Map<String,SourceData> copy=new HashMap<>();
@@ -146,7 +153,7 @@ final class SermonCatalog {
                     out.writeUTF(item.getKey());out.writeUTF(item.getValue().head);out.writeInt(item.getValue().entries.size());
                     for(MergedSermons.Entry e:item.getValue().entries.values()){
                         out.writeUTF(e.id);out.writeUTF(e.title);out.writeUTF(e.date);out.writeUTF(e.thumbnail);
-                        out.writeUTF(e.streamUrl);out.writeUTF(e.detailUrl);out.writeInt(e.source);out.writeUTF(e.category);
+                        out.writeUTF(e.streamUrl);out.writeUTF(e.detailUrl);out.writeInt(e.source);out.writeUTF(e.category);out.writeUTF(e.alternateTitle);
                     }
                 }
                 out.flush();stream.getFD().sync();
@@ -159,7 +166,7 @@ final class SermonCatalog {
     private void read(){
         if(file==null||!file.isFile()||file.length()>64L*1024*1024)return;
         try(DataInputStream in=new DataInputStream(new BufferedInputStream(new FileInputStream(file)))){
-            if(in.readInt()!=MAGIC||in.readInt()!=VERSION)return;
+            if(in.readInt()!=MAGIC)return;int version=in.readInt();if(version<1||version>VERSION)return;
             boolean savedComplete=in.readBoolean();long savedFull=in.readLong(),savedHead=in.readLong();
             int count=in.readInt(),total=0;if(count<0||count>MAX_SOURCES)return;
             Map<String,SourceData> loaded=new HashMap<>();
@@ -168,8 +175,10 @@ final class SermonCatalog {
                 if(key.isEmpty()||size<0||(total+=size)>MAX_ENTRIES)throw new IllegalStateException("Invalid index");
                 SourceData data=new SourceData();data.head=head;
                 for(int j=0;j<size;j++){
-                    MergedSermons.Entry entry=new MergedSermons.Entry(in.readUTF(),in.readUTF(),in.readUTF(),in.readUTF(),
-                        in.readUTF(),in.readUTF(),in.readInt(),in.readUTF());
+                    String id=in.readUTF(),title=in.readUTF(),date=in.readUTF(),thumbnail=in.readUTF(),
+                        stream=in.readUTF(),detail=in.readUTF();int source=in.readInt();String category=in.readUTF();
+                    MergedSermons.Entry entry=new MergedSermons.Entry(id,title,date,thumbnail,stream,detail,source,category,
+                        version>=2?in.readUTF():"");
                     data.entries.put(entry.identity(),entry);
                 }
                 loaded.put(key,data);

@@ -91,6 +91,15 @@ public final class MobileHomeActivity extends Activity {
     private volatile int generation=0;
     private int sermonYear=0,sermonVisibleLimit=20;
     private String sermonQuery="",sermonCategory="",sermonTopic="";
+    private String publisherTopic="",publisherState="";
+    private java.util.Set<String> publisherTitles=java.util.Collections.emptySet();
+    private java.util.Map<String,Integer> sermonTopicKinds=java.util.Collections.emptyMap();
+    private long publisherVersion=0;
+    private long publisherRequest=0;
+    private final java.util.concurrent.ExecutorService publisherWorker=java.util.concurrent.Executors.newFixedThreadPool(2);
+    private java.util.concurrent.Future<?> publisherTask;
+    private TextView publisherHint;
+    private Button publisherRetry;
     private boolean sermonLoading;
     private java.util.List<MergedSermons.Entry> sermonResults=java.util.Collections.emptyList();
     private java.util.List<Integer> sermonYears=java.util.Collections.emptyList();
@@ -120,11 +129,21 @@ public final class MobileHomeActivity extends Activity {
         }
     };
     private static final class DownloadBinding {
-        final Button button;final String title,date,url;
-        DownloadBinding(Button button,String title,String date,String url){this.button=button;this.title=title;this.date=date;this.url=url;}
+        final Button button;final String title,date,url,content,alternate;
+        DownloadBinding(Button button,String title,String date,String url,String content,String alternate){
+            this.button=button;this.title=title;this.date=date;this.url=url;this.content=content;this.alternate=alternate;
+        }
     }
     private final java.util.List<DownloadBinding> downloadButtons=new java.util.ArrayList<>();
     private boolean downloadRefreshPending;
+    private final Runnable refreshDownloadLabels=()->refreshDownloadButtons();
+    private MergedSermons globalFeed;
+    private String globalQuery="";
+    private boolean globalLoading,globalMore;
+    private final java.util.Set<String> globalSeen=new java.util.HashSet<>();
+    private LinearLayout globalItems;
+    private TextView globalStatus;
+    private Button globalNext;
     private String browseBack="more";
     private long lastHomeBackAt=0L;
     private boolean foreground=false;
@@ -332,6 +351,9 @@ public final class MobileHomeActivity extends Activity {
         if(visibleHome.get()==this)visibleHome.clear();
         generation++;
         workers.shutdownNow();
+        if(publisherTask!=null)publisherTask.cancel(true);
+        publisherWorker.shutdownNow();
+        if(globalFeed!=null)globalFeed.close();
         handler.removeCallbacks(liveTimer);
         handler.removeCallbacks(recordingStatusPoll);
         handler.removeCallbacks(miniPlayerPoll);
@@ -559,7 +581,7 @@ public final class MobileHomeActivity extends Activity {
         addTab("search","⌕ 검색");
 
         LogosNavigation.fill(this,bottomTabs,
-            "home".equals(current)?"home":"live".equals(current)?"live":"more",
+            "home".equals(current)||(isBrowseMode(current)&&"home".equals(browseBack))?"home":"live".equals(current)?"live":"more",
             tab->{
                 if("library".equals(tab)) {
                     LogosNavigation.go(this,"library");
@@ -690,6 +712,7 @@ public final class MobileHomeActivity extends Activity {
         lastHomeBackAt=0L;
         boolean forward=tabOrder(mode)>=tabOrder(current);
         generation++;
+        if(globalFeed!=null){globalFeed.close();globalFeed=null;}
         current=mode;
         currentPage=1;
         liveOpened=false;
@@ -752,30 +775,46 @@ public final class MobileHomeActivity extends Activity {
         Runnable doSearch=()->{
             String value=search.getText().toString().trim();
             ((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(search.getWindowToken(),0);
-            if(!value.equals(sermonQuery)){sermonQuery=value;sermonYear=0;generation++;renderSermons();}
+            if(!value.equals(sermonQuery)){sermonQuery=value;generation++;renderSermons();}
         };
         submit.setOnClickListener(v->doSearch.run());
         search.setOnEditorActionListener((v,action,event)->{doSearch.run();return true;});
         page.addView(searchRow,verticalSpace(0,13));
-        Button topicButton=AppleStyle.button(this,
-            sermonTopic.isEmpty()?"말씀 주제 · 전체 ▾":"말씀 주제 · "+sermonTopic+" ▾",false);
+        boolean largerText=getResources().getConfiguration().fontScale>=1.35f;
+        LinearLayout filters=largerText?column():row();
+        Button topicButton=AppleStyle.button(this,"주제 ▾",false);
         topicButton.setContentDescription("말씀 주제 선택, 현재 "+(sermonTopic.isEmpty()?"전체":sermonTopic));
         topicButton.setOnClickListener(v->pickSermonTopic());
-        page.addView(topicButton,verticalSpace(0,sermonTopic.isEmpty()?10:3));
-        if(!sermonTopic.isEmpty()){
-            TextView topicHint=text("제목의 주제어를 기준으로 찾은 말씀이에요.",12,AppleStyle.SECONDARY,false);
-            topicHint.setPadding(dp(3),0,dp(3),dp(7));page.addView(topicHint);
-        }
-        TextView yearLabel=text("연도",14,AppleStyle.INK,true);
-        page.addView(yearLabel,verticalSpace(0,6));
-        HorizontalScrollView years=new HorizontalScrollView(this);
-        years.setHorizontalScrollBarEnabled(false);
-        sermonYearRow=row();years.addView(sermonYearRow);page.addView(years,verticalSpace(0,9));
-        updateSermonYearRow(java.util.Collections.emptyList());
-        Button categoryButton=AppleStyle.button(this,
-            sermonCategory.isEmpty()?"예배 종류 · 전체 ▾":"예배 종류 · "+sermonCategory+" ▾",false);
+        Button yearButton=AppleStyle.button(this,"연도 ▾",false);
+        yearButton.setContentDescription("예배 연도 선택, 현재 "+(sermonYear==0?"전체":sermonYear+"년"));
+        yearButton.setOnClickListener(v->pickSermonYear());
+        Button categoryButton=AppleStyle.button(this,"예배 ▾",false);
+        categoryButton.setContentDescription("예배 종류 선택, 현재 "+(sermonCategory.isEmpty()?"전체":sermonCategory));
         categoryButton.setOnClickListener(v->pickSermonCategory());
-        page.addView(categoryButton,verticalSpace(0,8));
+        for(Button filter:new Button[]{topicButton,yearButton,categoryButton}){
+            filter.setMinHeight(dp(48));filter.setTextSize(14);
+            LinearLayout.LayoutParams size=largerText?new LinearLayout.LayoutParams(-1,-2):new LinearLayout.LayoutParams(0,-2,1);
+            if(largerText)size.bottomMargin=dp(4);else size.rightMargin=dp(4);filters.addView(filter,size);
+        }
+        page.addView(filters,verticalSpace(0,5));
+        String selection=(sermonTopic.isEmpty()?"전체 주제":sermonTopic)+" · "+
+            (sermonYear==0?"전체 연도":sermonYear+"년")+" · "+(sermonCategory.isEmpty()?"전체 예배":sermonCategory);
+        TextView selected=text(selection,13,AppleStyle.SECONDARY,false);selected.setPadding(dp(3),dp(4),dp(3),dp(4));page.addView(selected);
+        if(!sermonQuery.isEmpty()||!sermonTopic.isEmpty()||!sermonCategory.isEmpty()||sermonYear!=0){
+            Button reset=button("조건 초기화");reset.setMinHeight(dp(48));
+            reset.setOnClickListener(v->{sermonQuery="";sermonTopic="";sermonCategory="";sermonYear=0;generation++;renderSermons();});
+            page.addView(reset,verticalSpace(0,6));
+        }
+        publisherHint=null;publisherRetry=null;
+        if(!sermonTopic.isEmpty()){
+            publisherHint=text("말씀사 주제를 확인하고 있어요…",12,AppleStyle.SECONDARY,false);
+            publisherHint.setPadding(dp(3),dp(2),dp(3),dp(6));page.addView(publisherHint);
+            publisherRetry=button("말씀사 주제 다시 확인");publisherRetry.setVisibility(View.GONE);
+            publisherRetry.setOnClickListener(v->startPublisherLookup(true));page.addView(publisherRetry,verticalSpace(0,6));
+            startPublisherLookup(false);updatePublisherHint();
+        }else if(!publisherTopic.isEmpty()){
+            if(publisherTask!=null)publisherTask.cancel(true);publisherTopic="";publisherTitles=java.util.Collections.emptySet();publisherVersion++;
+        }
         sermonStatus=text("예배 목록을 준비하고 있어요…",13,AppleStyle.SECONDARY,false);
         sermonStatus.setPadding(dp(3),dp(2),dp(3),dp(9));
         page.addView(sermonStatus);
@@ -787,6 +826,9 @@ public final class MobileHomeActivity extends Activity {
             updateSermonStatus();
         });
         page.addView(sermonRetry,verticalSpace(0,8));
+        sermonRefresh=button("새 말씀 확인 · 최신순 보기 ↑");sermonRefresh.setVisibility(View.GONE);
+        sermonRefresh.setOnClickListener(v->{if(sermonPendingSnapshot!=null){sermonVisibleLimit=20;applySermonSnapshot(sermonPendingSnapshot,true);}});
+        page.addView(sermonRefresh,verticalSpace(0,8));
         sermonItems=column();page.addView(sermonItems,verticalSpace(0,4));
         sermonTailStatus=text("",13,AppleStyle.SECONDARY,false);
         sermonTailStatus.setPadding(dp(3),dp(8),dp(3),dp(8));
@@ -802,29 +844,36 @@ public final class MobileHomeActivity extends Activity {
         sermonMore=button("말씀 더 보기");sermonMore.setVisibility(View.GONE);
         sermonMore.setOnClickListener(v->showMoreSermons());
         page.addView(sermonMore,verticalSpace(5,8));
-        sermonRefresh=button("최신순으로 다시 보기 ↑");sermonRefresh.setVisibility(View.GONE);
-        sermonRefresh.setOnClickListener(v->{
-            if(sermonPendingSnapshot!=null)applySermonSnapshot(sermonPendingSnapshot,true);
-        });
-        page.addView(sermonRefresh,verticalSpace(0,14));
         updateSermonStatus();refreshSermonCatalog(true);
     }
     private void updateSermonYearRow(java.util.List<Integer> years){
-        if(sermonYearRow==null)return;
         sermonYears=new java.util.ArrayList<>(years);
-        sermonYearRow.removeAllViews();addSermonYearChip(sermonYearRow,0,"전체");
-        int shown=Math.min(2,sermonYears.size());
-        for(int i=0;i<shown;i++)addSermonYearChip(sermonYearRow,sermonYears.get(i),sermonYears.get(i)+"년");
-        if(sermonYear!=0&&sermonYears.contains(sermonYear)&&!sermonYears.subList(0,shown).contains(sermonYear)){
-            addSermonYearChip(sermonYearRow,sermonYear,sermonYear+"년");shown++;
-        }
-        if(sermonYears.size()>shown){
-            Button moreYears=AppleStyle.button(this,"연도 선택 ▾",false);
-            moreYears.setContentDescription("영상이 있는 연도 선택, 현재 "+(sermonYear==0?"전체":sermonYear+"년"));
-            moreYears.setOnClickListener(v->pickSermonYear());
-            LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-2,dp(48));
-            size.leftMargin=dp(4);sermonYearRow.addView(moreYears,size);
-        }
+    }
+    private void startPublisherLookup(boolean retry){
+        if(sermonTopic.isEmpty()||(!retry&&sermonTopic.equals(publisherTopic)))return;
+        if(publisherTask!=null)publisherTask.cancel(true);
+        final String topic=sermonTopic;final long request=++publisherRequest;
+        publisherTopic=topic;publisherState="loading";
+        publisherTitles=java.util.Collections.emptySet();publisherVersion++;
+        updatePublisherHint();
+        publisherTask=publisherWorker.submit(()->{
+            PublisherCatalog catalog=new PublisherCatalog(new java.io.File(getFilesDir(),"publisher_topics"));
+            catalog.update(topic,PublisherCatalog::request,(titles,state)->handler.post(()->{
+                if(request!=publisherRequest||isFinishing()||!topic.equals(sermonTopic))return;
+                publisherTitles=titles;publisherState=state;publisherVersion++;updatePublisherHint();
+                if("sermons".equals(current)&&!sermonLoading)refreshSermonCatalog(false);
+            }));
+        });
+    }
+    private void updatePublisherHint(){
+        if(publisherHint==null)return;
+        String prefix="말씀사 제목 일치는 같은 제목을 뜻해요. 제목 관련은 검색어 기준이에요.";
+        if("loading".equals(publisherState)||"cached".equals(publisherState))prefix+="\n말씀사 분류를 확인 중이에요.";
+        else if("partial".equals(publisherState))prefix+="\n분류가 많아 일부 페이지만 확인했어요.";
+        else if("failed".equals(publisherState))prefix+=publisherTitles.isEmpty()?
+            "\n말씀사 분류를 확인하지 못해 제목 관련 결과를 보여드려요.":"\n연결하지 못해 확인된 분류를 사용하고 있어요.";
+        publisherHint.setText(prefix);
+        if(publisherRetry!=null)publisherRetry.setVisibility("failed".equals(publisherState)?View.VISIBLE:View.GONE);
     }
     private void addSermonYearChip(LinearLayout row,int year,String label){
         Button chip=AppleStyle.button(this,label,year==sermonYear);
@@ -864,11 +913,11 @@ public final class MobileHomeActivity extends Activity {
         new android.app.AlertDialog.Builder(this).setTitle("예배 종류 선택")
             .setSingleChoiceItems(labels,selected,(dialog,which)->{
                 String chosen=which==0?"":labels[which];dialog.dismiss();
-                if(!chosen.equals(sermonCategory)){sermonCategory=chosen;sermonYear=0;generation++;renderSermons();}
+                if(!chosen.equals(sermonCategory)){sermonCategory=chosen;generation++;renderSermons();}
             }).setNegativeButton("닫기",null).show();
     }
     private void pickSermonYear(){
-        if(sermonYears.isEmpty())return;
+        if(sermonYears.isEmpty()){Toast.makeText(this,"확인된 연도가 아직 없어요. 목록을 확인하고 있어요.",Toast.LENGTH_SHORT).show();return;}
         final java.util.List<Integer> available=new java.util.ArrayList<>(sermonYears);
         String[] labels=new String[available.size()+1];labels[0]="전체 연도";
         for(int i=0;i<available.size();i++)labels[i+1]=available.get(i)+"년";
@@ -887,12 +936,14 @@ public final class MobileHomeActivity extends Activity {
         sermonLoading=true;
         final int job=generation,year=sermonYear;
         final String query=sermonQuery,category=sermonCategory,topic=sermonTopic;
+        final java.util.Set<String> titles=new java.util.HashSet<>(publisherTitles);
+        final long topicVersion=publisherVersion;
         final java.util.List<MergedSermons.Entry> previous=sermonResults;
         final int previousVisible=sermonItems==null?0:sermonItems.getChildCount();
         final boolean keepPosition=!force&&previousVisible>0&&scroll.getScrollY()>dp(250);
         workers.execute(()->{
             SermonCatalog.Snapshot result=null;
-            try{result=sync.catalog().snapshot(query,category,year,topic);}
+            try{result=sync.catalog().snapshot(query,category,year,topic,titles);}
             catch(Exception error){android.util.Log.w("LogosboxSermons","Cannot read catalog",error);}
             final SermonCatalog.Snapshot snapshot=result;
             final java.util.List<MergedSermons.Entry> stable=keepPosition&&snapshot!=null?
@@ -901,14 +952,11 @@ public final class MobileHomeActivity extends Activity {
                 if(job!=generation||isFinishing()||!"sermons".equals(current))return;
                 sermonLoading=false;
                 if(snapshot==null){catalogInitFailed=true;updateSermonStatus();return;}
-                if(year!=0&&!snapshot.years.contains(year)&&sync.catalog().isComplete()&&!sync.isRunning()){
-                    sermonYear=0;generation++;renderSermons();
-                    Toast.makeText(this,"해당 연도의 예배가 없어 전체 연도를 보여드려요.",Toast.LENGTH_SHORT).show();
-                    return;
-                }
+                if(topicVersion!=publisherVersion){refreshSermonCatalog(force);return;}
                 updateSermonYearRow(snapshot.years);
                 if(!force&&scroll.getScrollY()>dp(250)&&sermonItems.getChildCount()>0&&sermonVisibleChanged(snapshot)){
                     int visible=sermonItems.getChildCount();
+                    sermonTopicKinds=snapshot.topicKinds;
                     sermonResults=stable!=null&&sermonResults==previous&&visible==previousVisible?stable:
                         SermonResults.keepVisiblePrefix(sermonResults,visible,snapshot.entries);
                     sermonPendingSnapshot=snapshot;sermonShownRevision=snapshot.revision;
@@ -932,7 +980,7 @@ public final class MobileHomeActivity extends Activity {
             for(int i=0;i<sermonItems.getChildCount();i++)removeDownloadBindings(sermonItems.getChildAt(i));
             sermonItems.removeAllViews();
         }
-        sermonResults=snapshot.entries;sermonShownRevision=snapshot.revision;sermonPendingSnapshot=null;
+        sermonResults=snapshot.entries;sermonShownRevision=snapshot.revision;sermonPendingSnapshot=null;sermonTopicKinds=snapshot.topicKinds;
         if(changed){
             contentTarget=sermonItems;
             try{for(int i=0;i<Math.min(sermonVisibleLimit,sermonResults.size());i++)addMergedSermon(sermonResults.get(i));}
@@ -966,7 +1014,9 @@ public final class MobileHomeActivity extends Activity {
         updateSermonMore();
     }
     private void attachSermonScroll(ScrollView target){
-        target.getViewTreeObserver().addOnScrollChangedListener(()->maybeExpandSermons(target));
+        target.getViewTreeObserver().addOnScrollChangedListener(()->{
+            maybeExpandSermons(target);maybeExpandGlobalSearch(target);
+        });
     }
     private void maybeExpandSermons(ScrollView target){
         if(target!=scroll||!"sermons".equals(current)||sermonItems==null||sermonResults==null)return;
@@ -1029,12 +1079,16 @@ public final class MobileHomeActivity extends Activity {
             JSONObject item=new JSONObject();
             item.put("title",entry.title);item.put("date",entry.date+(entry.category.isEmpty()?"":" · "+entry.category)+" · "+source);
             item.put("offline_date",entry.date);
+            item.put("offline_id",entry.identity());item.put("offline_alt",entry.alternateTitle);
+            Integer topicKind=sermonTopicKinds.get(entry.identity());
+            if("sermons".equals(current)&&!sermonTopic.isEmpty()&&topicKind!=null)item.put("topic_label",
+                topicKind==SermonPublisher.PUBLISHER_TITLE?"말씀사 제목 일치":"제목 관련");
             item.put("thumbnail",entry.thumbnail);item.put("url",url);
             YbsCatalog.Video website=new YbsCatalog.Video(entry.title,entry.detailUrl,entry.thumbnail,entry.date);
             Runnable play=()->{if(!entry.streamUrl.isEmpty())openStream(entry.streamUrl,entry.title,entry.date);
                 else openYbsVideo(website,false);};
-            Runnable save=()->{if(!entry.streamUrl.isEmpty())startOfflineDownload(entry.streamUrl,entry.title,entry.date,entry.thumbnail);
-                else openYbsVideo(website,true);};
+            Runnable save=()->{if(!entry.streamUrl.isEmpty())startOfflineDownload(entry.streamUrl,entry.title,entry.date,entry.thumbnail,entry.identity(),entry.alternateTitle);
+                else openYbsVideo(website,true,entry.identity(),entry.alternateTitle);};
             addVideo(item,"B139",play,save);
         }catch(Exception error){android.util.Log.w("LogosboxSermons","Cannot render sermon",error);}
     }
@@ -1223,6 +1277,9 @@ public final class MobileHomeActivity extends Activity {
     }
     private void openYbsVideo(YbsCatalog.Video video){openYbsVideo(video,false);}
     private void openYbsVideo(YbsCatalog.Video video,boolean download){
+        openYbsVideo(video,download,"","");
+    }
+    private void openYbsVideo(YbsCatalog.Video video,boolean download,String content,String alternate){
         if(ybsOpening)return;
         ybsOpening=true;
         final int job=generation;
@@ -1234,7 +1291,7 @@ public final class MobileHomeActivity extends Activity {
             handler.post(()->{
                 ybsOpening=false;
                 if(job!=generation||isFinishing())return;
-                if(result!=null){if(download)startOfflineDownload(result,video.title,video.date,video.thumbnail);
+                if(result!=null){if(download)startOfflineDownload(result,video.title,video.date,video.thumbnail,content,alternate);
                     else openStream(result,video.title,video.date);}
                 else new android.app.AlertDialog.Builder(this).setTitle(download?"다운로드할 수 없어요":"영상 열기")
                     .setMessage(download?"이 영상의 다운로드 주소를 확인하지 못했어요. YBSTV에서 시청할 수 있어요.":
@@ -1635,6 +1692,7 @@ public final class MobileHomeActivity extends Activity {
                     feed.removeAllViews();
                     contentTarget=feed;
                     try{
+                        boolean foundWorship=false;
                         if(sections.length()==0){
                             TextView empty=text("아직 표시할 최신 영상이 없어요.",14,AppleStyle.SECONDARY,false);
                             empty.setPadding(dp(7),dp(20),dp(7),dp(20));
@@ -1654,6 +1712,7 @@ public final class MobileHomeActivity extends Activity {
                             if(groups==null)continue;
                             JSONArray videos=flatten(groups);
                             if(videos.length()==0)continue;
+                            if("B139".equals(key)||title.contains("예배"))foundWorship=true;
                             sectionHeader(title,()->{
                                 String go=key.isEmpty()?keyForTitle(title):key;
                                 if("B139".equals(go))choose("sermons");
@@ -1666,6 +1725,7 @@ public final class MobileHomeActivity extends Activity {
                                     key.isEmpty()?keyForTitle(title):key);
                             }
                         }
+                        if(!foundWorship)addOfflineWorshipEntry();
                     }catch(Exception renderError){
                         android.util.Log.e("LogosboxMotion","Home feed render failed",renderError);
                         TextView note=text("영상 목록을 표시하지 못했어요.",13,AppleStyle.SECONDARY,false);
@@ -1693,9 +1753,17 @@ public final class MobileHomeActivity extends Activity {
                     Button retry=button("영상 목록 다시 불러오기");
                     retry.setOnClickListener(v->choose("home"));
                     feed.addView(retry,verticalSpace(3,14));
+                    contentTarget=feed;
+                    try{addOfflineWorshipEntry();}finally{contentTarget=null;}
                 });
             }
         });
+    }
+
+    private void addOfflineWorshipEntry(){
+        sectionHeader("예배",()->choose("sermons"));
+        TextView note=text("저장된 목록에서도 예배를 찾을 수 있어요.",13,AppleStyle.SECONDARY,false);
+        note.setPadding(dp(4),dp(4),dp(4),dp(8));resultsParent().addView(note);
     }
 
     private String keyForTitle(String category){
@@ -1753,19 +1821,24 @@ public final class MobileHomeActivity extends Activity {
     private void addVideo(final JSONObject item,String key,Runnable customAction,Runnable customDownload){
         final String url=item.optString("url","");
         final String name=item.optString("title","영상");
+        final String offlineDate=item.optString("offline_date",item.optString("date",""));
+        final String content=item.optString("offline_id",""),alternate=item.optString("offline_alt","");
         if(url.isEmpty())return;
         LinearLayout card=row();
+        boolean largerText=getResources().getConfiguration().fontScale>=1.35f;
+        if(largerText)card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(9),dp(10),dp(9),dp(10));
         card.setBackground(bg(AppleStyle.SURFACE,16));
+        card.setFocusable(true);card.setContentDescription(name+" "+item.optString("date","")+" 재생");
         ImageView photo=new ImageView(this);
         photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
         photo.setBackground(bg(AppleStyle.CANVAS,10));
         photo.setContentDescription(name+" 썸네일");
-        LinearLayout.LayoutParams imageSize=new LinearLayout.LayoutParams(dp(122),dp(78));
+        LinearLayout.LayoutParams imageSize=new LinearLayout.LayoutParams(dp(largerText?160:122),dp(largerText?90:78));
         card.addView(photo,imageSize);
         loadImage(photo,item.optString("thumbnail",""));
         LinearLayout info=column();
-        info.setPadding(dp(12),0,0,0);
+        info.setPadding(largerText?0:dp(12),largerText?dp(8):0,0,0);
         TextView title=text(name,14,AppleStyle.INK,true);
         title.setMaxLines(3);
         title.setEllipsize(TextUtils.TruncateAt.END);
@@ -1773,32 +1846,53 @@ public final class MobileHomeActivity extends Activity {
         TextView date=text(item.optString("date","")+"   ▶ 재생",12,AppleStyle.SECONDARY,false);
         date.setPadding(0,dp(8),0,0);
         info.addView(date,new LinearLayout.LayoutParams(-1,-2));
+        String topicLabel=item.optString("topic_label","");
+        if(!topicLabel.isEmpty()){
+            TextView match=text(topicLabel,12,AppleStyle.SECONDARY,false);match.setPadding(0,dp(4),0,0);info.addView(match);
+        }
         if(customDownload!=null||url.startsWith("https://")||url.startsWith("http://")){
             Button download=button("↓ 다운로드");download.setTextSize(12);
             download.setContentDescription(name+" 오프라인 다운로드");
             LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-2,dp(48));
             size.topMargin=dp(5);info.addView(download,size);
-            String offlineDate=item.optString("offline_date",item.optString("date",""));
-            DownloadBinding binding=new DownloadBinding(download,name,offlineDate,url);
+            DownloadBinding binding=new DownloadBinding(download,name,offlineDate,url,content,alternate);
             downloadButtons.add(binding);
-            download.setOnClickListener(v->{
-                String id=OfflineJobs.key(name,offlineDate,url);
-                if(OfflineStore.findSaved(this,id,name,offlineDate)!=null){
-                    LogosNavigation.go(this,"library");return;
-                }
+            handler.removeCallbacks(refreshDownloadLabels);handler.postDelayed(refreshDownloadLabels,150);
+            download.setOnClickListener(v->playSavedOr(content,name,alternate,offlineDate,url,()->{
                 if(customDownload!=null)customDownload.run();
-                else startOfflineDownload(url,name,offlineDate,item.optString("thumbnail",""));
-            });
+                else startOfflineDownload(url,name,offlineDate,item.optString("thumbnail",""),content,alternate);
+            }));
         }
-        card.addView(info,new LinearLayout.LayoutParams(0,-2,1));
+        card.addView(info,largerText?new LinearLayout.LayoutParams(-1,-2):new LinearLayout.LayoutParams(0,-2,1));
         resultsParent().addView(card,verticalSpace(2,8));
-        card.setOnClickListener(v->{if(customAction!=null)customAction.run();else openVideo(item,key);});
+        card.setOnClickListener(v->playSavedOr(content,name,alternate,offlineDate,url,()->{
+            if(customAction!=null)customAction.run();else openVideo(item,key);
+        }));
+    }
+    private void playSavedOr(String content,String title,String alternate,String date,String url,Runnable fallback){
+        final int job=generation;
+        workers.execute(()->{
+            OfflineStore.Item saved=OfflineStore.findSermon(this,content,title,alternate,date,url);
+            handler.post(()->{
+                if(job!=generation||isFinishing())return;
+                if(saved==null){fallback.run();return;}
+                Intent intent=new Intent(this,RecordedMediaActivity.class);
+                intent.putExtra(RecordedMediaActivity.EXTRA_MEDIA_URI,saved.uri().toString());
+                intent.putExtra(RecordedMediaActivity.EXTRA_MIME,saved.mime);
+                intent.putExtra(RecordedMediaActivity.EXTRA_FILENAME,saved.title);
+                intent.setData(saved.uri());intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                prepareInternalNavigation();startActivity(intent);
+            });
+        });
     }
     private void startOfflineDownload(String url,String title,String date){
         startOfflineDownload(url,title,date,"");
     }
     private void startOfflineDownload(String url,String title,String date,String thumbnail){
-        Toast.makeText(this,OfflineDownloadService.request(this,url,title,date,thumbnail),Toast.LENGTH_LONG).show();
+        startOfflineDownload(url,title,date,thumbnail,"","");
+    }
+    private void startOfflineDownload(String url,String title,String date,String thumbnail,String content,String alternate){
+        Toast.makeText(this,OfflineDownloadService.request(this,url,title,date,thumbnail,content,alternate),Toast.LENGTH_LONG).show();
         refreshDownloadButtons();
     }
     private void refreshDownloadButtons(){
@@ -1812,15 +1906,15 @@ public final class MobileHomeActivity extends Activity {
                 java.util.List<OfflineQueue.Job> jobs=OfflineJobs.list(this);
                 java.util.List<OfflineStore.Item> saved=OfflineStore.list(this);
                 for(DownloadBinding binding:bindings){
-                    String key=OfflineJobs.key(binding.title,binding.date,binding.url);
                     String label="↓ 다운로드";
                     for(OfflineStore.Item item:saved){
-                        if((!item.identity.isEmpty()&&item.identity.equals(key))||
-                           (item.identity.isEmpty()&&!binding.date.isEmpty()&&item.title.equals(binding.title)&&item.date.equals(binding.date))){
-                            label="✓ 저장됨";break;
+                        if(OfflineIdentity.matches(item.identity,item.title,item.date,binding.content,binding.title,
+                            binding.alternate,binding.date,binding.url)){
+                            label="▶ 저장본 재생";break;
                         }
                     }
-                    if(!label.equals("✓ 저장됨"))for(OfflineQueue.Job job:jobs)if(job.id.equals(key)){
+                    if(!label.equals("▶ 저장본 재생"))for(OfflineQueue.Job job:jobs)if(
+                        OfflineIdentity.matches(job.id,job.title,job.date,binding.content,binding.title,binding.alternate,binding.date,binding.url)){
                         label="downloading".equals(job.state)?"↓ 저장 중":
                             "waiting".equals(job.state)?"◷ 대기 중":"↻ 다시 시도";break;
                     }
@@ -1834,6 +1928,7 @@ public final class MobileHomeActivity extends Activity {
                     DownloadBinding binding=bindings.get(i);String label=labels.get(i);
                     binding.button.setText(label);binding.button.setContentDescription(binding.title+" "+label);
                 }
+                if(downloadButtons.size()!=bindings.size())handler.post(refreshDownloadLabels);
             });
         });
     }
@@ -1914,14 +2009,14 @@ public final class MobileHomeActivity extends Activity {
     }
 
     private void renderSearch(){
-        pageHeading("영상 검색","설교 제목이나 키워드로 찾아보세요");
+        pageHeading("영상 검색","로고스박스와 YBSTV 영상을 함께 찾아요");
         LinearLayout box=row();
         EditText field=new EditText(this);
         field.setSingleLine(true);
         field.setTextColor(AppleStyle.INK);
         field.setHintTextColor(AppleStyle.SECONDARY);
         field.setTextSize(16);
-        field.setHint("검색어 입력");
+        field.setHint("검색어 입력");field.setText(globalQuery);
         field.setPadding(dp(10),0,dp(10),0);
         field.setBackground(bg(AppleStyle.SURFACE,10));
         field.setImeOptions(3);
@@ -1942,19 +2037,79 @@ public final class MobileHomeActivity extends Activity {
         field.setOnEditorActionListener((v,action,event)->{search.run();return true;});
     }
     private void searchResults(String q){
-        async("tv_list.php?mt="+encoded(userId)+"&pg=1&key=S000&sw="+encoded(q)+"&list_qty=50",q,
-          value->{
-              pageHeading("'"+q+"' 검색 결과","검색 결과에서 영상을 선택하세요");
-              JSONArray items=new JSONArray(value);
-              if(items.length()==0)error("검색 결과가 없습니다.",this::renderSearch);
-              for(int i=0;i<items.length();i++){
-                  JSONObject video=items.optJSONObject(i);
-                  if(video!=null)addVideo(video,"S000");
-              }
-              Button again=button("다른 검색어로 검색");
-              page.addView(again,verticalSpace(15,6));
-              again.setOnClickListener(v->{page.removeAllViews();renderSearch();});
-          },()->searchResults(q));
+        generation++;
+        if(globalFeed!=null)globalFeed.close();
+        globalQuery=q;globalSeen.clear();globalLoading=false;globalMore=true;
+        downloadButtons.clear();page.removeAllViews();renderSearch();
+        globalStatus=text("로고스박스와 YBSTV에서 검색하고 있어요…",13,AppleStyle.SECONDARY,false);
+        globalStatus.setPadding(dp(3),dp(5),dp(3),dp(8));page.addView(globalStatus);
+        globalItems=column();page.addView(globalItems,verticalSpace(0,4));
+        globalNext=button("결과 더 보기");globalNext.setVisibility(View.GONE);
+        globalNext.setOnClickListener(v->loadMoreGlobalSearch(true));page.addView(globalNext,verticalSpace(6,14));
+        final String query=q;
+        MergedSermons.Source logos=number->{
+            JSONArray data=new JSONArray(request("tv_list.php?mt="+encoded(userId)+"&pg="+number+
+                "&key=S000&sw="+encoded(query)+"&list_qty=50"));
+            java.util.List<MergedSermons.Entry> result=new java.util.ArrayList<>();
+            for(int i=0;i<data.length();i++){
+                JSONObject item=data.optJSONObject(i);if(item==null)continue;
+                String url=item.optString("url",""),title=item.optString("title","");
+                if(!url.isEmpty()&&!title.isEmpty())result.add(new MergedSermons.Entry(item.optString("seq",""),title,
+                    item.optString("date",""),item.optString("thumbnail",""),url,"",MergedSermons.LOGOS));
+            }
+            return result;
+        };
+        MergedSermons.Source ybs=number->{
+            String html=requestYbs(YbsCatalog.searchUrl(query,number),5000,8000);
+            java.util.List<MergedSermons.Entry> result=new java.util.ArrayList<>();
+            for(YbsCatalog.Video item:YbsCatalog.parseList(html,null)){
+                YbsCatalog.Section section=YbsCatalog.worshipSectionForUrl(item.pageUrl);
+                result.add(new MergedSermons.Entry(YbsCatalog.sequence(item.pageUrl),item.title,item.date,item.thumbnail,
+                    "",item.pageUrl,MergedSermons.YBS,section==null?"":section.title));
+            }
+            return result;
+        };
+        globalFeed=new MergedSermons(java.util.Arrays.asList(logos,ybs),0);
+        loadMoreGlobalSearch(false);
+    }
+    private void maybeExpandGlobalSearch(ScrollView target){
+        if(target!=scroll||!"search".equals(current)||globalLoading||!globalMore||globalItems==null)return;
+        View content=target.getChildAt(0);
+        if(content!=null&&target.getHeight()>0&&target.getScrollY()+target.getHeight()>=content.getBottom()-dp(180))
+            loadMoreGlobalSearch(false);
+    }
+    private void loadMoreGlobalSearch(boolean retry){
+        if(globalLoading||!globalMore||globalFeed==null||!"search".equals(current))return;
+        globalLoading=true;globalNext.setEnabled(false);
+        final int job=generation;final MergedSermons feed=globalFeed;
+        workers.execute(()->{
+            MergedSermons.Batch found=null;
+            try{found=feed.next(20,null,()->job!=generation||isFinishing(),retry);}
+            catch(Exception error){android.util.Log.w("LogosboxSearch","Cannot search videos",error);}
+            final MergedSermons.Batch batch=found;
+            handler.post(()->{
+                if(job!=generation||feed!=globalFeed||isFinishing()||!"search".equals(current))return;
+                globalLoading=false;globalNext.setEnabled(true);
+                if(batch==null){globalStatus.setText("검색하지 못했어요. 다시 시도해 주세요.");
+                    globalNext.setText("다시 시도");globalNext.setVisibility(View.VISIBLE);return;}
+                contentTarget=globalItems;
+                try{for(MergedSermons.Entry entry:batch.entries)if(globalSeen.add(entry.identity()))addMergedSermon(entry);}
+                finally{contentTarget=null;}
+                globalMore=batch.more;
+                String status=globalSeen.isEmpty()?(batch.more?"검색 결과를 확인하고 있어요…":"검색 결과가 없어요."):
+                    "검색 결과 "+globalSeen.size()+"개 · 로고스박스와 YBSTV";
+                if(batch.failures>0)status+="\n일부 검색을 불러오지 못했어요. 다시 시도할 수 있어요.";
+                else if(batch.initialPending)status+="\n다른 검색 결과도 확인하고 있어요.";
+                globalStatus.setText(status);
+                globalNext.setVisibility(batch.more?View.VISIBLE:View.GONE);
+                globalNext.setText(batch.failures>0?"검색 계속하기 · 다시 시도":"결과 더 보기");
+                if(batch.more&&batch.autoMore&&(batch.initialPending||globalSeen.isEmpty()))
+                    handler.postDelayed(()->{if(job==generation)loadMoreGlobalSearch(false);},250);
+                else if(batch.more&&batch.autoMore){
+                    final ScrollView target=scroll;target.post(()->maybeExpandGlobalSearch(target));
+                }
+            });
+        });
     }
 
     private void renderLiveWelcome(){

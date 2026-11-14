@@ -101,6 +101,11 @@ final class OfflineStore {
         }
         return null;
     }
+    static synchronized Item findSermon(Context context,String content,String title,String alternate,String date,String url){
+        for(Item item:list(context))if(OfflineIdentity.matches(item.identity,item.title,item.date,
+            content,title,alternate,date,url))return item;
+        return null;
+    }
     static File thumbnail(Context context,Item item)throws IOException{
         if(item==null||!safeName(item.filename))throw new IOException("다운로드 파일을 찾지 못했습니다");
         return new File(directory(context),item.filename+".thumb");

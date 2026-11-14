@@ -35,16 +35,21 @@ public final class OfflineDownloadService extends Service {
     static boolean isActive(){return active;}
     static String status(){return publicStatus;}
     static synchronized String request(Context context,String url,String title,String date,String thumbnail){
+        return request(context,url,title,date,thumbnail,"","");
+    }
+    static synchronized String request(Context context,String url,String title,String date,String thumbnail,String content,String alternate){
         if(url==null||!(url.startsWith("https://")||url.startsWith("http://")))return "다운로드 주소를 확인하지 못했어요";
         if(!AppSettings.downloadWifiAllowed(context))return "Wi-Fi에 연결한 뒤 다운로드해 주세요";
-        String id=OfflineJobs.key(title,date,url);
-        if(OfflineStore.findSaved(context,id,title,date)!=null)return "이미 보관함에 저장된 영상이에요";
-        OfflineQueue.Job existing=OfflineJobs.find(context,id);
+        String id=OfflineIdentity.key(content,title,date,url);
+        if(OfflineStore.findSermon(context,content,title,alternate,date,url)!=null)return "이미 보관함에 저장된 영상이에요";
+        OfflineQueue.Job existing=null;
+        for(OfflineQueue.Job job:OfflineJobs.list(context))
+            if(OfflineIdentity.matches(job.id,job.title,job.date,content,title,alternate,date,url)){existing=job;break;}
         if(existing!=null){
             if(!"failed".equals(existing.state))
                 return "downloading".equals(existing.state)?"이미 다운로드 중인 영상이에요":"이미 다운로드 대기 중인 영상이에요";
             // A newly resolved website stream can have fresher access details.
-            OfflineJobs.remove(context,id);
+            OfflineJobs.remove(context,existing.id);
         }
         OfflineJobs.add(context,new OfflineQueue.Job(id,url,title==null?"영상":title,
             date==null?"":date,thumbnail==null?"":thumbnail));

@@ -14,7 +14,7 @@ final class MiniPlaybackBar extends LinearLayout {
     private final MobileHomeActivity home;
     private final FrameLayout videoHost;
     private final LinearLayout info;
-    private final TextView title,subtitle;
+    private final TextView title,subtitle,audioSymbol;
     private final Button toggle,close;
     private PersistentVideoSurface surface;
     private boolean pip;
@@ -24,6 +24,10 @@ final class MiniPlaybackBar extends LinearLayout {
         setPadding(dp(12),dp(7),dp(12),dp(7));setBackgroundColor(AppleStyle.SURFACE);
         setElevation(dp(7));setContentDescription("재생 중인 영상 미니 플레이어");
         videoHost=new FrameLayout(activity);videoHost.setBackgroundColor(Color.BLACK);
+        audioSymbol=AppleStyle.label(activity,"♫",26,AppleStyle.INK,true);
+        audioSymbol.setGravity(Gravity.CENTER);audioSymbol.setBackgroundColor(AppleStyle.CANVAS);
+        audioSymbol.setContentDescription("듣기 모드 재생 화면 열기");audioSymbol.setVisibility(GONE);
+        videoHost.addView(audioSymbol,new FrameLayout.LayoutParams(-1,-1));
         addView(videoHost,new LayoutParams(dp(96),dp(54)));
         info=new LinearLayout(activity);info.setOrientation(VERTICAL);
         info.setPadding(dp(10),0,dp(5),0);info.setGravity(Gravity.CENTER_VERTICAL);
@@ -65,7 +69,9 @@ final class MiniPlaybackBar extends LinearLayout {
         toggle.setContentDescription(session.isPlaying()?"일시정지":"재생");
         if(session.isListeningMode()){
             releaseSurface();
+            audioSymbol.setVisibility(VISIBLE);
         }else if(surface==null){
+            audioSymbol.setVisibility(GONE);
             surface=new PersistentVideoSurface(home);
             surface.setContentDescription("재생 중인 영상 화면");
             surface.setOnClickListener(v->home.openCurrentPlayback());

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 /** Publisher-inspired subject names; matches are suggestions based on video titles. */
 final class SermonTopics {
@@ -33,6 +34,7 @@ final class SermonTopics {
         new Topic("강해설교","3010","강해")
     };
     private static final String PUBLISHER="https://www.yonseibooks.com/shop/list.php?ca_id=";
+    private static final Pattern PRAYER=Pattern.compile("(?<![가-힣A-Za-z0-9])기도|(?:금요|새벽|철야|중보|통성|합심|주일)기도");
     static List<String> labels(){
         List<String> labels=new ArrayList<>();for(Topic topic:TOPICS)labels.add(topic.label);
         return Collections.unmodifiableList(labels);
@@ -42,7 +44,11 @@ final class SermonTopics {
         if(title==null||title.isEmpty())return false;
         String text=title.toLowerCase(Locale.ROOT);
         for(Topic item:TOPICS)if(item.label.equals(topic)){
-            for(String word:item.words)if(text.contains(word))return true;
+            for(String word:item.words){
+                if("기도".equals(item.label)&&"기도".equals(word)){
+                    if(PRAYER.matcher(text).find())return true;
+                }else if(text.contains(word))return true;
+            }
             return false;
         }
         return false;
