@@ -35,7 +35,7 @@ final class MiniPlaybackBar extends LinearLayout {
         title.setSingleLine(true);title.setEllipsize(TextUtils.TruncateAt.END);
         subtitle=AppleStyle.label(activity,"재생 화면 열기",11,AppleStyle.SECONDARY,false);
         info.addView(title);info.addView(subtitle);
-        addView(info,new LayoutParams(0,dp(54),1));
+        addView(info,new LayoutParams(0,LayoutParams.WRAP_CONTENT,1));
         info.setContentDescription("재생 화면 열기");
         info.setOnClickListener(v->home.openCurrentPlayback());
         videoHost.setOnClickListener(v->home.openCurrentPlayback());
@@ -45,14 +45,14 @@ final class MiniPlaybackBar extends LinearLayout {
             if(s!=null){if(s.isPlaying())s.userPause();else s.userResume();}
             refresh();home.refreshMiniPipParams();
         });
-        addView(toggle,new LayoutParams(dp(43),dp(43)));
+        addView(toggle,new LayoutParams(dp(48),dp(48)));
         close=AppleStyle.button(activity,"×",false);close.setTextSize(20);
         close.setContentDescription("미니 플레이어 닫고 재생 종료");
         close.setOnClickListener(v->{
             PlaybackSessionService.command(home,PlaybackSessionService.ACTION_STOP);
             releaseSurface();setVisibility(GONE);home.refreshMiniPipParams();
         });
-        LayoutParams x=new LayoutParams(dp(39),dp(43));x.leftMargin=dp(4);addView(close,x);
+        LayoutParams x=new LayoutParams(dp(48),dp(48));x.leftMargin=dp(4);addView(close,x);
         setVisibility(GONE);
     }
     private int dp(float n){return AppleStyle.dp(home,n);}

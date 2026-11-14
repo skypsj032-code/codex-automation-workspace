@@ -1813,7 +1813,7 @@ public final class MobileHomeActivity extends Activity {
         if(more!=null){
             Button b=button("더보기 ›");
             b.setOnClickListener(v->more.run());
-            bar.addView(b,new LinearLayout.LayoutParams(dp(84),dp(42)));
+            bar.addView(b,new LinearLayout.LayoutParams(dp(84),dp(48)));
         }
         resultsParent().addView(bar,verticalSpace(13,7));
     }
