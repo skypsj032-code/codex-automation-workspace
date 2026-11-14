@@ -83,6 +83,9 @@ public final class MobileHomeActivity extends Activity {
     private ScrollView scroll;
     private String current="home";
     private String currentKey="";
+    private String ybsSection="";
+    private String ybsSearchQuery="";
+    private boolean ybsOpening;
     private int currentPage=1;
     private int generation=0;
     private String browseBack="more";
@@ -148,7 +151,16 @@ public final class MobileHomeActivity extends Activity {
         buildFrame();
         String initial=state==null?getIntent().getStringExtra("open_tab"):
             state.getString("theme_home_tab",getIntent().getStringExtra("open_tab"));
-        if(state!=null&&"category".equals(initial)){
+        if(state!=null&&"ybs_search".equals(initial)){
+            browseBack=state.getString("theme_home_parent","more");
+            showYbsSearch(state.getString("ybs_search_query",""));
+        }else if(state!=null&&"ybs_group".equals(initial)){
+            browseBack=state.getString("theme_home_parent","more");
+            showYbsGroup(state.getString("theme_home_key",""));
+        }else if(state!=null&&"ybs_list".equals(initial)){
+            browseBack=state.getString("theme_home_parent","more");
+            showYbsSection(state.getString("theme_home_key",""),state.getString("ybs_section",""));
+        }else if(state!=null&&"category".equals(initial)){
             String key=state.getString("theme_home_key","");
             String name=categoryTitle(key);
             if(name!=null)loadCategory(name,key,"home".equals(state.getString("theme_home_parent")));
@@ -161,6 +173,8 @@ public final class MobileHomeActivity extends Activity {
         out.putString("theme_home_tab",current);
         out.putString("theme_home_key",currentKey);
         out.putString("theme_home_parent",browseBack);
+        out.putString("ybs_section",ybsSection);
+        out.putString("ybs_search_query",ybsSearchQuery);
         super.onSaveInstanceState(out);
     }
     private static String categoryTitle(String key){
@@ -178,6 +192,9 @@ public final class MobileHomeActivity extends Activity {
      *  A second, deliberate Back within 2.2 seconds from Home backgrounds it.
      */
     @Override public void onBackPressed(){
+        if("ybs_list".equals(current)){showYbsGroup(currentKey);return;}
+        if("ybs_group".equals(current)){choose("ybstv");return;}
+        if("ybs_search".equals(current)){choose("ybstv");return;}
         if(!"home".equals(current)){
             choose(isBrowseMode(current)?browseBack:"home");
             return;
@@ -209,7 +226,9 @@ public final class MobileHomeActivity extends Activity {
             "praise".equals(mode)||"prayer".equals(mode)||
             "replay".equals(mode)||"news".equals(mode)||
             "culture".equals(mode)||"special".equals(mode)||
-            "kids".equals(mode)||"search".equals(mode);
+            "kids".equals(mode)||"search".equals(mode)||
+            "ybstv".equals(mode)||"ybs_group".equals(mode)||"ybs_list".equals(mode)||
+            "ybs_search".equals(mode);
     }
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);
@@ -473,7 +492,8 @@ public final class MobileHomeActivity extends Activity {
             });
     }
     private boolean categorySelected(String code){
-        return code.equals(current)||("category".equals(current)&&
+        return code.equals(current)||(("category".equals(current)||
+            "ybs_group".equals(current)||"ybs_list".equals(current))&&
             (("B139".equals(currentKey)&&"worship".equals(code))||
             ("B140".equals(currentKey)&&"praise".equals(code))||
             ("B141".equals(currentKey)&&"news".equals(code))||
@@ -610,11 +630,13 @@ public final class MobileHomeActivity extends Activity {
         else if("prayer".equals(mode))loadCategory("기도음악","P000",false);
         else if("live".equals(mode))renderLiveWelcome();
         else if("search".equals(mode))renderSearch();
+        else if("ybstv".equals(mode))renderYbsIndex();
         else if("more".equals(mode))renderMore();
     }
     private void renderMore(){
         pageHeading("둘러보기","예배, 찬양, 기도음악과 지난 방송");
         LinearLayout browse=menuGroup();
+        addMenuAction(browse,"YBSTV 전체 영상 분류","ybstv",null);
         addMenuAction(browse,"영상 검색","search",null);
         addMenuAction(browse,"예배","worship",null);
         addMenuAction(browse,"찬양","praise",null);
@@ -631,6 +653,210 @@ public final class MobileHomeActivity extends Activity {
         addMenuAction(tools,"NotebookLM으로 음악 보내기",null,NotebookShareActivity.class);
         pageHeading("앱 관리",null);
         addMenuAction(menuGroup(),"설정",null,SettingsActivity.class);
+    }
+    private void renderYbsIndex(){
+        pageHeading("YBSTV 영상","원하는 분야를 선택해 방송 사이트의 세부 영상을 찾아보세요");
+        Button search=AppleStyle.button(this,"⌕  YBSTV 영상 검색",true);
+        page.addView(search,verticalSpace(1,13));
+        search.setOnClickListener(v->showYbsSearch(""));
+        for(YbsCatalog.Group group:YbsCatalog.groups()){
+            LinearLayout card=column();
+            card.setPadding(dp(16),dp(13),dp(16),dp(13));
+            card.setBackground(AppleStyle.bordered(this,AppleStyle.SURFACE,15));
+            card.setClickable(true);card.setFocusable(true);
+            card.setContentDescription(group.title+" 영상 분류 열기");
+            LinearLayout line=row();
+            TextView title=text(group.title,16,AppleStyle.INK,true);
+            line.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+            TextView arrow=text("›",22,AppleStyle.ACCENT,true);
+            line.addView(arrow);
+            card.addView(line);
+            TextView detail=text(group.description+" · "+group.sections.size()+"개 분류",12,AppleStyle.SECONDARY,false);
+            detail.setPadding(0,dp(5),0,0);
+            card.addView(detail);
+            page.addView(card,verticalSpace(1,8));
+            card.setOnClickListener(v->showYbsGroup(group.key));
+        }
+        Button site=button("YBSTV 홈페이지 열기");
+        page.addView(site,verticalSpace(10,7));
+        site.setOnClickListener(v->openWebsite("https://www.ybstv.com/main/main.html"));
+        Button schedule=button("YBSTV 생방송 일정 보기");
+        page.addView(schedule,verticalSpace(1,8));
+        schedule.setOnClickListener(v->openWebsite("https://www.ybstv.com/page/live_web.html"));
+    }
+    private void showYbsSearch(String query){
+        generation++;current="ybs_search";currentKey="";ybsSection="";
+        ybsSearchQuery=query==null?"":query.trim();
+        transitionContent(true);rebuildTabs();
+        if(ybsSearchQuery.isEmpty())renderYbsSearchForm("");
+        else fetchYbsSearch(ybsSearchQuery,1,null);
+    }
+    private void renderYbsSearchForm(String query){
+        page.removeAllViews();
+        pageHeading("YBSTV 영상 검색","예배·찬양·행사 등 전체 영상에서 검색해요");
+        LinearLayout box=row();
+        EditText field=new EditText(this);
+        field.setSingleLine(true);field.setTextSize(16);
+        field.setTextColor(AppleStyle.INK);field.setHintTextColor(AppleStyle.SECONDARY);
+        field.setHint("제목이나 검색어 입력");field.setText(query);
+        field.setPadding(dp(10),0,dp(10),0);field.setBackground(bg(AppleStyle.SURFACE,10));
+        field.setImeOptions(3);
+        box.addView(field,new LinearLayout.LayoutParams(0,dp(50),1));
+        Button go=button("검색");
+        LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(dp(78),dp(50));
+        size.leftMargin=dp(7);box.addView(go,size);page.addView(box,verticalSpace(3,12));
+        Runnable submit=()->{
+            String value=field.getText().toString().trim();
+            if(value.isEmpty()){Toast.makeText(this,"검색어를 입력해 주세요",Toast.LENGTH_SHORT).show();return;}
+            InputMethodManager keyboard=(InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
+            if(keyboard!=null)keyboard.hideSoftInputFromWindow(field.getWindowToken(),0);
+            generation++;ybsSearchQuery=value;
+            fetchYbsSearch(value,1,null);
+        };
+        go.setOnClickListener(v->submit.run());
+        field.setOnEditorActionListener((v,action,event)->{submit.run();return true;});
+    }
+    private void fetchYbsSearch(String query,int number,Button more){
+        final int job=generation;
+        final boolean append=number>1;
+        if(!append){renderYbsSearchForm(query);loading("검색 결과");}
+        else if(more!=null)more.setEnabled(false);
+        workers.execute(()->{
+            try{
+                String html=requestYbs(YbsCatalog.searchUrl(query,number));
+                final java.util.List<YbsCatalog.Video> videos=YbsCatalog.parseList(html,null);
+                handler.post(()->{
+                    if(job!=generation||isFinishing())return;
+                    if(!append)renderYbsSearchForm(query);else if(more!=null)page.removeView(more);
+                    if(videos.isEmpty()){
+                        if(!append)error("검색 결과가 없거나 불러오지 못했어요.",null);
+                        else Toast.makeText(this,"마지막 검색 결과까지 불러왔어요",Toast.LENGTH_SHORT).show();
+                        if(!append)addYbsWebsiteButton(YbsCatalog.searchUrl(query,1));
+                        return;
+                    }
+                    for(YbsCatalog.Video video:videos)addYbsVideo(video);
+                    Button next=button("검색 결과 더 불러오기");
+                    page.addView(next,verticalSpace(9,14));
+                    next.setOnClickListener(v->fetchYbsSearch(query,number+1,next));
+                });
+            }catch(Exception failure){
+                handler.post(()->{
+                    if(job!=generation||isFinishing())return;
+                    if(append){
+                        if(more!=null)more.setEnabled(true);
+                        Toast.makeText(this,"검색 결과를 더 불러오지 못했어요.",Toast.LENGTH_LONG).show();
+                    }else{
+                        renderYbsSearchForm(query);
+                        error("YBSTV에 연결하지 못했어요.",()->fetchYbsSearch(query,1,null));
+                        addYbsWebsiteButton(YbsCatalog.searchUrl(query,1));
+                    }
+                });
+            }
+        });
+    }
+    private void showYbsGroup(String key){
+        YbsCatalog.Group group=YbsCatalog.group(key);
+        if(group==null){choose("ybstv");return;}
+        generation++;current="ybs_group";currentKey=group.key;ybsSection="";
+        transitionContent(true);rebuildTabs();
+        pageHeading(group.title+" 분류","YBSTV에서 보고 싶은 세부 항목을 선택하세요");
+        for(YbsCatalog.Section section:group.sections){
+            Button item=button(section.title+"   ›");
+            item.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
+            item.setContentDescription(section.title+" 영상 목록");
+            page.addView(item,verticalSpace(1,7));
+            item.setOnClickListener(v->showYbsSection(group.key,section.code));
+        }
+    }
+    private void showYbsSection(String groupKey,String code){
+        YbsCatalog.Group group=YbsCatalog.group(groupKey);
+        YbsCatalog.Section section=YbsCatalog.section(code);
+        if(group==null||section==null||!group.sections.contains(section)){choose("ybstv");return;}
+        generation++;current="ybs_list";currentKey=group.key;ybsSection=section.code;
+        transitionContent(true);rebuildTabs();
+        fetchYbsPage(group,section,1,null);
+    }
+    private void fetchYbsPage(YbsCatalog.Group group,YbsCatalog.Section section,int number,Button more){
+        final int job=generation;
+        final boolean append=number>1;
+        if(!append){
+            page.removeAllViews();
+            pageHeading(section.title,"YBSTV 영상 목록");
+            loading("영상");
+        }else if(more!=null)more.setEnabled(false);
+        workers.execute(()->{
+            try{
+                String html=requestYbs(YbsCatalog.listUrl(section,number));
+                final java.util.List<YbsCatalog.Video> videos=YbsCatalog.parseList(html,section.code);
+                handler.post(()->{
+                    if(job!=generation||isFinishing())return;
+                    if(!append){page.removeAllViews();pageHeading(section.title,"YBSTV 영상 목록");}
+                    else if(more!=null)page.removeView(more);
+                    if(videos.isEmpty()){
+                        if(!append)error("목록을 불러오지 못했거나 등록된 영상이 없어요.",()->fetchYbsPage(group,section,1,null));
+                        else Toast.makeText(this,"마지막 영상까지 불러왔어요",Toast.LENGTH_SHORT).show();
+                        if(!append)addYbsWebsiteButton(YbsCatalog.listUrl(section,1));
+                        return;
+                    }
+                    for(YbsCatalog.Video video:videos)addYbsVideo(video);
+                    Button next=button("영상 더 불러오기");
+                    page.addView(next,verticalSpace(9,14));
+                    next.setOnClickListener(v->fetchYbsPage(group,section,number+1,next));
+                    if(!append)LogosMotion.reveal(page);
+                });
+            }catch(Exception failure){
+                handler.post(()->{
+                    if(job!=generation||isFinishing())return;
+                    if(append){
+                        if(more!=null)more.setEnabled(true);
+                        Toast.makeText(this,"영상을 더 불러오지 못했어요. 다시 눌러 주세요.",Toast.LENGTH_LONG).show();
+                    }else{
+                        page.removeAllViews();pageHeading(section.title,"YBSTV 영상 목록");
+                        error("YBSTV에 연결하지 못했어요.",()->fetchYbsPage(group,section,1,null));
+                        addYbsWebsiteButton(YbsCatalog.listUrl(section,1));
+                    }
+                });
+            }
+        });
+    }
+    private void addYbsWebsiteButton(String url){
+        Button site=button("YBSTV에서 열기");
+        page.addView(site,verticalSpace(4,8));
+        site.setOnClickListener(v->openWebsite(url));
+    }
+    private void openWebsite(String url){
+        if(!YbsCatalog.isOfficialUrl(url))return;
+        try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(url)));}
+        catch(Exception ignored){Toast.makeText(this,"웹사이트를 열 수 없습니다.",Toast.LENGTH_SHORT).show();}
+    }
+    private void addYbsVideo(YbsCatalog.Video video){
+        try{
+            JSONObject item=new JSONObject();
+            item.put("title",video.title);item.put("url",video.pageUrl);
+            item.put("date",video.date);item.put("thumbnail",video.thumbnail);
+            addVideo(item,"",()->openYbsVideo(video));
+        }catch(Exception ignored){}
+    }
+    private void openYbsVideo(YbsCatalog.Video video){
+        if(ybsOpening)return;
+        ybsOpening=true;
+        final int job=generation;
+        Toast.makeText(this,"영상을 연결하고 있어요",Toast.LENGTH_SHORT).show();
+        workers.execute(()->{
+            String stream=null;
+            try{stream=YbsCatalog.streamUrl(requestYbs(video.pageUrl));}catch(Exception ignored){}
+            final String result=stream;
+            handler.post(()->{
+                ybsOpening=false;
+                if(job!=generation||isFinishing())return;
+                if(result!=null)openStream(result,video.title);
+                else new android.app.AlertDialog.Builder(this).setTitle("영상 열기")
+                    .setMessage("이 영상은 YBSTV 화면에서 확인할 수 있어요.")
+                    .setNegativeButton("취소",null)
+                    .setPositiveButton("YBSTV 열기",(dialog,which)->openWebsite(video.pageUrl))
+                    .show();
+            });
+        });
     }
     private LinearLayout menuGroup(){
         LinearLayout group=column();group.setBackground(bg(AppleStyle.SURFACE,15));
@@ -907,6 +1133,36 @@ public final class MobileHomeActivity extends Activity {
             return new String(out.toByteArray(),StandardCharsets.UTF_8);
         }finally{conn.disconnect();}
     }
+    private String requestYbs(String address)throws Exception {
+        String currentUrl=address;
+        for(int redirects=0;redirects<4;redirects++){
+            if(!YbsCatalog.isOfficialUrl(currentUrl))throw new Exception("허용되지 않은 주소");
+            HttpURLConnection conn=(HttpURLConnection)new URL(currentUrl).openConnection();
+            conn.setInstanceFollowRedirects(false);
+            conn.setConnectTimeout(10000);conn.setReadTimeout(15000);
+            conn.setRequestProperty("User-Agent","Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36");
+            conn.setRequestProperty("Accept","text/html,application/xhtml+xml");
+            try{
+                int status=conn.getResponseCode();
+                if(status>=300&&status<400){
+                    String location=conn.getHeaderField("Location");
+                    if(location==null)throw new Exception("페이지 주소가 없습니다");
+                    currentUrl=new URL(new URL(currentUrl),location).toExternalForm();
+                    continue;
+                }
+                if(status<200||status>=300)throw new Exception("서버 HTTP "+status);
+                try(InputStream in=conn.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
+                    byte[] buffer=new byte[8192];int n;
+                    while((n=in.read(buffer))!=-1){
+                        if(out.size()+n>4*1024*1024)throw new Exception("응답이 너무 큽니다");
+                        out.write(buffer,0,n);
+                    }
+                    return new String(out.toByteArray(),StandardCharsets.UTF_8);
+                }
+            }finally{conn.disconnect();}
+        }
+        throw new Exception("페이지 이동이 너무 많습니다");
+    }
     private void async(String endpoint,String label,Consumer onData,Runnable onRetry){
         final int job=generation;
         loading(label);
@@ -1072,7 +1328,8 @@ public final class MobileHomeActivity extends Activity {
         }
         resultsParent().addView(bar,verticalSpace(13,7));
     }
-    private void addVideo(final JSONObject item,String key){
+    private void addVideo(final JSONObject item,String key){addVideo(item,key,null);}
+    private void addVideo(final JSONObject item,String key,Runnable customAction){
         final String url=item.optString("url","");
         final String name=item.optString("title","영상");
         if(url.isEmpty())return;
@@ -1097,7 +1354,7 @@ public final class MobileHomeActivity extends Activity {
         info.addView(date,new LinearLayout.LayoutParams(-1,-2));
         card.addView(info,new LinearLayout.LayoutParams(0,-2,1));
         resultsParent().addView(card,verticalSpace(2,8));
-        card.setOnClickListener(v->openVideo(item,key));
+        card.setOnClickListener(v->{if(customAction!=null)customAction.run();else openVideo(item,key);});
     }
     private void loadCategory(String title,String key,boolean fromHome){
         // choose("worship"/"praise"/etc.) has already created the new page.
@@ -1124,7 +1381,7 @@ public final class MobileHomeActivity extends Activity {
                 final JSONArray items=new JSONArray(request(endpoint));
                 handler.post(()->{
                     if(requestId!=generation||isFinishing())return;
-                    if(!append){page.removeAllViews();pageHeading(title,"설교·찬양 영상 목록");}
+                    if(!append){page.removeAllViews();pageHeading(title,"설교·찬양 영상 목록");addYbsSubcategoryButton(key);}
                     if(items.length()==0 && number==1){error("이 분류에는 영상이 없어요.",()->loadCategory(title,key,false));return;}
                     for(int i=0;i<items.length();i++){
                         JSONObject v=items.optJSONObject(i);if(v!=null)addVideo(v,key);
@@ -1142,11 +1399,18 @@ public final class MobileHomeActivity extends Activity {
             }catch(Exception error){
                 handler.post(()->{
                     if(requestId!=generation||isFinishing())return;
-                    if(!append)page.removeAllViews();
+                    if(!append){page.removeAllViews();pageHeading(title,"영상 목록");addYbsSubcategoryButton(key);}
                     error("영상 목록을 불러오지 못했어요.\n"+error.getMessage(),()->fetchCategory(title,key,number,append));
                 });
             }
         });
+    }
+    private void addYbsSubcategoryButton(String key){
+        YbsCatalog.Group group=YbsCatalog.group(key);
+        if(group==null)return;
+        Button details=button("YBSTV 세부 분류 보기   ›");
+        page.addView(details,verticalSpace(0,12));
+        details.setOnClickListener(v->showYbsGroup(group.key));
     }
     private void loadReplay(){
         async("tv_review.php?mt="+encoded(userId)+"&pg=1&list_qty=50","다시보기",
@@ -1325,10 +1589,12 @@ public final class MobileHomeActivity extends Activity {
                 PlaybackSessionService.command(this,PlaybackSessionService.ACTION_STOP);
         }catch(Exception e){Toast.makeText(this,"라이브 재생 오류: "+e.getMessage(),Toast.LENGTH_LONG).show();}
     }
-    private void openStream(String url){
+    private void openStream(String url){openStream(url,null);}
+    private void openStream(String url,String title){
         try{
             Intent intent=new Intent(this,Class.forName(playbackActivityName()));
             intent.putExtra("bannerUrl",url);
+            if(title!=null&&!title.isEmpty())intent.putExtra("session_title",title);
             // Mobile player now lives in the same Android task as Home:
             // no NEW_TASK jump, and system Back can reveal the catalog.
             LogosMotion.start(this,intent);
