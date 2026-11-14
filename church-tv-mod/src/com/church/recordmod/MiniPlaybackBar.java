@@ -21,7 +21,7 @@ final class MiniPlaybackBar extends LinearLayout {
     MiniPlaybackBar(MobileHomeActivity activity){
         super(activity);home=activity;
         setOrientation(HORIZONTAL);setGravity(Gravity.CENTER_VERTICAL);
-        setPadding(dp(12),dp(7),dp(12),dp(7));setBackgroundColor(Color.WHITE);
+        setPadding(dp(12),dp(7),dp(12),dp(7));setBackgroundColor(AppleStyle.SURFACE);
         setElevation(dp(7));setContentDescription("재생 중인 영상 미니 플레이어");
         videoHost=new FrameLayout(activity);videoHost.setBackgroundColor(Color.BLACK);
         addView(videoHost,new LayoutParams(dp(96),dp(54)));
@@ -87,7 +87,7 @@ final class MiniPlaybackBar extends LinearLayout {
         info.setVisibility(enabled?GONE:VISIBLE);toggle.setVisibility(enabled?GONE:VISIBLE);
         close.setVisibility(enabled?GONE:VISIBLE);
         setPadding(enabled?0:dp(12),enabled?0:dp(7),enabled?0:dp(12),enabled?0:dp(7));
-        setBackgroundColor(enabled?Color.BLACK:Color.WHITE);
+        setBackgroundColor(enabled?Color.BLACK:AppleStyle.SURFACE);
         videoHost.setLayoutParams(new LayoutParams(enabled?-1:dp(96),enabled?-1:dp(54)));
     }
 }

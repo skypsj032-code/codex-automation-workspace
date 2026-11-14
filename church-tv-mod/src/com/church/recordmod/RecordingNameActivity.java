@@ -29,6 +29,7 @@ import org.json.JSONObject;
 
 /** File naming is a dedicated user-requested step, not a global blocking dialog. */
 public final class RecordingNameActivity extends Activity {
+    private boolean renderedDark;
     public static final String EXTRA_DIRECT_URI="rename_uri";
     public static final String EXTRA_DIRECT_NAME="rename_name";
     public static final String EXTRA_DIRECT_MIME="rename_mime";
@@ -44,6 +45,7 @@ public final class RecordingNameActivity extends Activity {
         LogosNavigation.backOrHome(this);
     }
     @Override public void onCreate(Bundle state){
+        renderedDark=AppleStyle.prepare(this);
         super.onCreate(state);
         AppSettings.base(this);
         AppleStyle.window(this);
@@ -63,6 +65,14 @@ public final class RecordingNameActivity extends Activity {
         }
         if(item==null){LogosNavigation.go(this,"library");finish();return;}
         draw();
+        if(state!=null&&state.containsKey("theme_name_input")){
+            input.setText(state.getString("theme_name_input",""));
+            input.setSelection(input.length());
+        }
+    }
+    @Override protected void onSaveInstanceState(Bundle out){
+        if(input!=null)out.putString("theme_name_input",input.getText().toString());
+        super.onSaveInstanceState(out);
     }
     private int dp(int n){return AppleStyle.dp(this,n);}
     private void draw(){

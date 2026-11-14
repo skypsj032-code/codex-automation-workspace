@@ -34,8 +34,8 @@ public final class AudioWaveformView extends View {
     private long gestureStart,gestureEnd,playheadMs=-1;
     private OnSelectionChanged listener;
     private OnSelectionCommit commitListener;
-    private final int red=Color.rgb(202,28,50);
-    private final int muted=Color.rgb(147,147,152);
+    private final int red=AppleStyle.ACCENT;
+    private final int muted=AppleStyle.SECONDARY;
 
     public AudioWaveformView(Context context){
         super(context);
@@ -56,7 +56,7 @@ public final class AudioWaveformView extends View {
             }
             @Override public void onScaleEnd(ScaleGestureDetector d){zooming=false;}
         });
-        setBackgroundColor(Color.WHITE);
+        setBackgroundColor(AppleStyle.SURFACE);
     }
     private float dp(float n){return n*getResources().getDisplayMetrics().density;}
     private double clampOffset(double x,double view){
@@ -129,9 +129,9 @@ public final class AudioWaveformView extends View {
         if(w<=0||h<=0)return;
         float top=dp(31),bottom=h-dp(35),center=(top+bottom)/2;
         float half=Math.max(dp(10),(bottom-top)/2-dp(8));
-        paint.setColor(Color.rgb(245,245,247));
+        paint.setColor(AppleStyle.CANVAS);
         c.drawRect(0,top,w,bottom,paint);
-        line(c,Color.rgb(221,221,226),dp(1),0,center,w,center);
+        line(c,AppleStyle.SEPARATOR,dp(1),0,center,w,center);
         if(peaks.length>0 && totalPeaks>0){
             for(int x=0;x<w;x+=2){
                 double left=(offsetMs+(double)x/w*viewportMs)/durationMs*totalPeaks;
@@ -142,7 +142,7 @@ public final class AudioWaveformView extends View {
                 float peak=0;
                 for(int i=a;i<b;i++)peak=Math.max(peak,peaks[i]);
                 float amp=Math.max(dp(.8f),Math.min(half,peak*half));
-                line(c,Color.rgb(101,108,122),dp(1.5f),x+1,center-amp,x+1,center+amp);
+                line(c,AppleStyle.SECONDARY,dp(1.5f),x+1,center-amp,x+1,center+amp);
             }
         }else{
             paint.setColor(muted);paint.setTextSize(dp(14));paint.setTextAlign(Paint.Align.CENTER);
@@ -155,13 +155,13 @@ public final class AudioWaveformView extends View {
         line(c,red,dp(2.5f),b,top,b,bottom);
         if(playheadMs>=0){
             float play=pixelAt(playheadMs);
-            if(play>=0&&play<=w)line(c,Color.rgb(30,42,59),dp(2f),play,top,play,bottom);
+            if(play>=0&&play<=w)line(c,AppleStyle.INK,dp(2f),play,top,play,bottom);
         }
         paint.setColor(red);
         c.drawCircle(a,top+dp(8),dp(6),paint);
         c.drawCircle(b,bottom-dp(8),dp(6),paint);
         paint.setTextAlign(Paint.Align.LEFT);
-        paint.setColor(Color.DKGRAY);paint.setTextSize(dp(11));
+        paint.setColor(AppleStyle.SECONDARY);paint.setTextSize(dp(11));
         c.drawText("화면 범위 "+format((long)offsetMs)+" — "+format(
             Math.min(durationMs,(long)(offsetMs+viewportMs))),dp(10),dp(18),paint);
         c.drawText("양쪽 빨간 선을 끌어 구간을 정하세요 · 손가락 2개로 확대",dp(10),h-dp(9),paint);

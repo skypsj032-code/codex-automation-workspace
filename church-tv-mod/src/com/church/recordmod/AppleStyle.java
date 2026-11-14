@@ -3,6 +3,7 @@ package com.church.recordmod;
 import android.app.Activity;
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -18,16 +19,35 @@ import android.widget.TextView;
  * Native Android widgets, notification controls, and accessibility remain.
  */
 public final class AppleStyle {
-    public static final int CANVAS=Color.rgb(247,248,250); // grouped background
-    public static final int SURFACE=Color.WHITE;
-    public static final int INK=Color.rgb(29,29,31);
-    public static final int SECONDARY=Color.rgb(99,105,115);
-    public static final int TERTIARY=Color.rgb(140,148,159);
-    public static final int SEPARATOR=Color.rgb(226,230,236);
-    public static final int ACCENT=Color.rgb(202,28,50); // church emblem red
-    public static final int SOFT_RED=Color.rgb(255,238,241);
-    public static final int GREEN=Color.rgb(36,149,97);
+    public static final String THEME_MODE="appearance_theme";
+    public static int CANVAS,SURFACE,INK,SECONDARY,TERTIARY,SEPARATOR,ACCENT,SOFT_RED,GREEN;
+    private static boolean darkMode;
+    static { usePalette(false); }
     private AppleStyle(){}
+    private static void usePalette(boolean dark){
+        ThemePalette p=ThemePalette.forDark(dark);
+        CANVAS=p.canvas;SURFACE=p.surface;INK=p.ink;SECONDARY=p.secondary;
+        TERTIARY=p.tertiary;SEPARATOR=p.separator;ACCENT=p.accent;
+        SOFT_RED=p.softRed;GREEN=p.green;darkMode=dark;
+    }
+    public static boolean usesDarkMode(Context c){
+        boolean systemNight=(c.getResources().getConfiguration().uiMode &
+            Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES;
+        return ThemePolicy.resolveDark(AppSettings.get(c,THEME_MODE,"system"),systemNight);
+    }
+    /** Call before super.onCreate so dialogs use the same light/dark theme. */
+    public static boolean prepare(Activity activity){
+        boolean dark=usesDarkMode(activity);
+        activity.setTheme(dark?android.R.style.Theme_Material_NoActionBar:
+            android.R.style.Theme_Material_Light_NoActionBar);
+        usePalette(dark);
+        return dark;
+    }
+    /** Refresh a previously visible screen after a theme choice elsewhere. */
+    public static boolean refreshIfChanged(Activity activity,boolean renderedDark){
+        if(usesDarkMode(activity)==renderedDark)return false;
+        activity.recreate();return true;
+    }
     public static int dp(Context c,float value){
         return (int)(value*c.getResources().getDisplayMetrics().density+0.5f);
     }
@@ -43,12 +63,17 @@ public final class AppleStyle {
         return bg;
     }
     public static void window(Activity activity){
-        activity.getWindow().setStatusBarColor(CANVAS);
-        activity.getWindow().setNavigationBarColor(SURFACE);
+        activity.getWindow().setStatusBarColor(Build.VERSION.SDK_INT<23?0xff20232b:CANVAS);
+        activity.getWindow().setNavigationBarColor(Build.VERSION.SDK_INT<26?0xff20232b:SURFACE);
         if(Build.VERSION.SDK_INT>=23){
             View decor=activity.getWindow().getDecorView();
-            int flags=decor.getSystemUiVisibility()|View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-            if(Build.VERSION.SDK_INT>=26)flags|=View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            int flags=decor.getSystemUiVisibility();
+            if(darkMode)flags&=~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            else flags|=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            if(Build.VERSION.SDK_INT>=26){
+                if(darkMode)flags&=~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                else flags|=View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            }
             decor.setSystemUiVisibility(flags);
         }
     }
@@ -63,7 +88,7 @@ public final class AppleStyle {
         return text;
     }
     private static android.graphics.drawable.Drawable buttonBackground(Context c,boolean primary){
-        GradientDrawable shape=rounded(c,primary?ACCENT:SURFACE,12);
+        GradientDrawable shape=rounded(c,primary?ThemePalette.BRAND:SURFACE,12);
         if(!primary)shape.setStroke(dp(c,1),SEPARATOR);
         return new RippleDrawable(ColorStateList.valueOf(
             primary?Color.argb(46,255,255,255):Color.argb(18,20,30,46)),
@@ -97,12 +122,12 @@ public final class AppleStyle {
     public static ColorStateList switchThumb(){
         return new ColorStateList(
             new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},
-            new int[]{SURFACE,SURFACE});
+            new int[]{Color.WHITE,Color.WHITE});
     }
     public static ColorStateList switchTrack(){
         return new ColorStateList(
             new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},
-            new int[]{ACCENT,Color.rgb(198,198,203)});
+            new int[]{ThemePalette.BRAND,darkMode?Color.rgb(92,101,115):Color.rgb(198,198,203)});
     }
 }
 

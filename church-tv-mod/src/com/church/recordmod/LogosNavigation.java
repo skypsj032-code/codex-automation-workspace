@@ -28,7 +28,7 @@ public final class LogosNavigation {
         bar.removeAllViews();
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setBackgroundColor(Color.WHITE);
+        bar.setBackgroundColor(AppleStyle.SURFACE);
         int dp=AppleStyle.dp(activity,1);
         for(int i=0;i<IDS.length;i++){
             final String route=IDS[i],text=TITLES[i];
@@ -39,7 +39,8 @@ public final class LogosNavigation {
             item.setClickable(true);
             item.setFocusable(true);
             item.setContentDescription(text+" 탭");
-            GradientDrawable background=AppleStyle.rounded(activity,Color.WHITE,10);
+            GradientDrawable background=AppleStyle.rounded(activity,
+                selected?AppleStyle.SOFT_RED:AppleStyle.SURFACE,14);
             item.setBackground(background);
             NavIcon icon=new NavIcon(activity,i,selected);
             item.addView(icon,new LinearLayout.LayoutParams(27*dp,27*dp));

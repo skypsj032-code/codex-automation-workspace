@@ -53,12 +53,9 @@ import java.util.concurrent.Executors;
  * The original TV screen and original PlaybackActivity remain available.
  */
 public final class MobileHomeActivity extends Activity {
+    private boolean renderedDark;
     private static final String API="http://app.yonsei.or.kr/pro/";
-    private static final int BACK=AppleStyle.CANVAS;
-    private static final int PANEL=AppleStyle.SURFACE;
-    private static final int ACCENT=AppleStyle.ACCENT;
-    private static final int WHITE=AppleStyle.INK;
-    private static final int MUTED=AppleStyle.SECONDARY;
+
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final ExecutorService workers=Executors.newFixedThreadPool(3);
     private final LruCache<String,Bitmap> imageCache=new LruCache<String,Bitmap>(16);
@@ -111,7 +108,7 @@ public final class MobileHomeActivity extends Activity {
                 boolean active=RecordingService.activeNow;
                 if(!active&&RecordingNames.hasPending(MobileHomeActivity.this)){
                     quickRecordStatus.setText("✓ 녹화 저장 완료 · 눌러서 파일 이름 정하기  ›");
-                    quickRecordStatus.setTextColor(ACCENT);
+                    quickRecordStatus.setTextColor(AppleStyle.ACCENT);
                     quickRecordStatus.setClickable(true);
                     quickRecordStatus.setOnClickListener(v->{
                         prepareInternalNavigation();startActivity(
@@ -122,7 +119,7 @@ public final class MobileHomeActivity extends Activity {
                     quickRecordStatus.setOnClickListener(null);
                     if(state!=null && !state.isEmpty()){
                         quickRecordStatus.setText((active?"● 라이브 녹화 · ":"최근 녹화 상태 · ")+state);
-                        quickRecordStatus.setTextColor(active?ACCENT:MUTED);
+                        quickRecordStatus.setTextColor(active?AppleStyle.ACCENT:AppleStyle.SECONDARY);
                     }else if(!quickRecordChecking){
                         quickRecordStatus.setText(
                             "버튼을 눌러 라이브 녹화·녹음을 시작할 수 있어요.");
@@ -142,15 +139,39 @@ public final class MobileHomeActivity extends Activity {
     };
 
     @Override public void onCreate(Bundle state){
+        renderedDark=AppleStyle.prepare(this);
         super.onCreate(state);
         visibleHome=new java.lang.ref.WeakReference<MobileHomeActivity>(this);
         AppleStyle.window(this);
-        getWindow().setNavigationBarColor(BACK);
         AppSettings.base(this);
         userId=getSavedUserId();
         buildFrame();
-        String initial=getIntent().getStringExtra("open_tab");
-        choose("live".equals(initial)||"more".equals(initial)?initial:"home");
+        String initial=state==null?getIntent().getStringExtra("open_tab"):
+            state.getString("theme_home_tab",getIntent().getStringExtra("open_tab"));
+        if(state!=null&&"category".equals(initial)){
+            String key=state.getString("theme_home_key","");
+            String name=categoryTitle(key);
+            if(name!=null)loadCategory(name,key,"home".equals(state.getString("theme_home_parent")));
+            else choose("home");
+        }else if("live".equals(initial)||"more".equals(initial)||isBrowseMode(initial))choose(initial);
+        else choose("home");
+    }
+
+    @Override protected void onSaveInstanceState(Bundle out){
+        out.putString("theme_home_tab",current);
+        out.putString("theme_home_key",currentKey);
+        out.putString("theme_home_parent",browseBack);
+        super.onSaveInstanceState(out);
+    }
+    private static String categoryTitle(String key){
+        if("B139".equals(key))return "예배";
+        if("B140".equals(key))return "찬양";
+        if("B141".equals(key))return "뉴스";
+        if("B142".equals(key))return "문화·행사";
+        if("B143".equals(key))return "기획·특집";
+        if("B144".equals(key))return "어린이";
+        if("P000".equals(key))return "기도음악";
+        return null;
     }
 
     /** One Back returns to the parent tab, never exits the app.
@@ -201,6 +222,7 @@ public final class MobileHomeActivity extends Activity {
     }
     @Override public void onResume(){
         super.onResume();
+        if(AppleStyle.refreshIfChanged(this,renderedDark))return;
         foreground=true;internalNavigation=false;miniPipExitPending=false;
         AppSettings.applyOrientation(this);
         if("live".equals(current) && !liveOpened && !liveFetching)fetchLive();
@@ -363,15 +385,19 @@ public final class MobileHomeActivity extends Activity {
         AppleStyle.window(this);
         LinearLayout all=column();
         appFrame=all;
-        all.setBackgroundColor(BACK);
+        all.setBackgroundColor(AppleStyle.CANVAS);
         setContentView(all);
         LinearLayout head=row();
         appHeader=head;
         head.setPadding(dp(19),dp(6),dp(16),dp(5));
         LinearLayout branding=column();
-        TextView small=text("연세중앙교회",12,MUTED,false);
+        TextView small=text("연세중앙교회",12,AppleStyle.SECONDARY,false);
+        android.text.SpannableString brandLine=new android.text.SpannableString("●  연세중앙교회");
+        brandLine.setSpan(new android.text.style.ForegroundColorSpan(AppleStyle.ACCENT),
+            0,1,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        small.setText(brandLine);
         branding.addView(small);
-        TextView big=text("로고스박스",25,WHITE,true);
+        TextView big=text("로고스박스",25,AppleStyle.INK,true);
         big.setPadding(0,dp(2),0,0);
         branding.addView(big);
         head.addView(branding,new LinearLayout.LayoutParams(0,-2,1));
@@ -402,7 +428,7 @@ public final class MobileHomeActivity extends Activity {
         // Both old and new pages remain in this stage during 240ms navigation
         // transitions. The persistent app header and tabs never flash.
         contentStage=new FrameLayout(this);
-        contentStage.setBackgroundColor(BACK);
+        contentStage.setBackgroundColor(AppleStyle.CANVAS);
         contentStage.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
         all.addView(contentStage,new LinearLayout.LayoutParams(-1,0,1));
 
@@ -480,10 +506,10 @@ public final class MobileHomeActivity extends Activity {
         item.setClickable(true);
         item.setFocusable(true);
         item.setBackground(bg(selected?AppleStyle.SOFT_RED:AppleStyle.SURFACE,14));
-        TextView icon=text(symbol,20,selected?ACCENT:AppleStyle.TERTIARY,true);
+        TextView icon=text(symbol,20,selected?AppleStyle.ACCENT:AppleStyle.TERTIARY,true);
         icon.setGravity(Gravity.CENTER);
         item.addView(icon);
-        TextView caption=text(label,11,selected?ACCENT:AppleStyle.SECONDARY,selected);
+        TextView caption=text(label,11,selected?AppleStyle.ACCENT:AppleStyle.SECONDARY,selected);
         caption.setGravity(Gravity.CENTER);
         item.addView(caption);
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(50),1);
@@ -622,7 +648,7 @@ public final class MobileHomeActivity extends Activity {
         android.util.TypedValue value=new android.util.TypedValue();
         if(getTheme().resolveAttribute(android.R.attr.selectableItemBackground,value,true))
             item.setBackgroundResource(value.resourceId);
-        TextView title=text(label,15,WHITE,false);title.setSingleLine(true);
+        TextView title=text(label,15,AppleStyle.INK,false);title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
         item.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         TextView arrow=text("›",23,AppleStyle.TERTIARY,false);
@@ -636,14 +662,16 @@ public final class MobileHomeActivity extends Activity {
     private void renderHomeLiveCard(){
         LinearLayout card=column();
         card.setPadding(dp(18),dp(17),dp(18),dp(17));
-        card.setBackground(bg(AppleStyle.SURFACE,17));
+        card.setBackground(AppleStyle.bordered(this,AppleStyle.SURFACE,20));
         LinearLayout heading=row();
-        TextView title=text("지금 방송",18,WHITE,true);
+        TextView title=text("지금 방송",18,AppleStyle.INK,true);
         heading.addView(title,new LinearLayout.LayoutParams(0,-2,1));
-        TextView signal=text("상태 확인 중",12,MUTED,true);
+        TextView signal=text("상태 확인 중",12,AppleStyle.SECONDARY,true);
+        signal.setPadding(dp(9),dp(5),dp(9),dp(5));
+        signal.setBackground(bg(AppleStyle.CANVAS,20));
         heading.addView(signal);
         card.addView(heading);
-        TextView description=text("방송 서버 상태를 확인하고 있어요.",14,MUTED,false);
+        TextView description=text("방송 서버 상태를 확인하고 있어요.",14,AppleStyle.SECONDARY,false);
         description.setPadding(0,dp(8),0,dp(12));
         card.addView(description);
         Button watch=AppleStyle.button(this,"라이브 화면 열기",true);
@@ -657,7 +685,7 @@ public final class MobileHomeActivity extends Activity {
         card.addView(recordButtons,recordButtonSpace);
         TextView recordStatus=text(RecordingService.activeNow?
             "● 녹화 중 · 알림에서 중지하거나 저장할 수 있어요":
-            "버튼을 눌러 라이브 녹화·녹음을 시작할 수 있어요",12,MUTED,false);
+            "버튼을 눌러 라이브 녹화·녹음을 시작할 수 있어요",12,AppleStyle.SECONDARY,false);
         recordStatus.setPadding(0,dp(12),0,0);
         quickRecordStatus=recordStatus;
         card.addView(recordStatus);
@@ -670,13 +698,15 @@ public final class MobileHomeActivity extends Activity {
             handler.post(()->{
                 if(isFinishing()||job!=generation||!"home".equals(current))return;
                 if(live!=null&&live.open){
-                    signal.setText("● 방송 중");signal.setTextColor(ACCENT);
+                    signal.setText("● 방송 중");signal.setTextColor(AppleStyle.ACCENT);
+                    signal.setBackground(bg(AppleStyle.SOFT_RED,20));
                     description.setText("지금 예배 방송을 시청하거나 녹화할 수 있어요");
                     watch.setText("▶ 지금 라이브 시청");
                     AppleStyle.accent(watch,true);
                 }else{
                     signal.setText(live==null?"상태 미확인":"방송 대기");
-                    signal.setTextColor(MUTED);
+                    signal.setTextColor(AppleStyle.SECONDARY);
+                    signal.setBackground(bg(AppleStyle.CANVAS,20));
                     description.setText(live==null?
                         "방송 상태를 확인하지 못했어요. 라이브 화면에서 다시 확인할 수 있어요.":
                         "현재 진행 중인 방송이 없습니다. 방송이 시작되면 시청할 수 있어요.");
@@ -693,9 +723,9 @@ public final class MobileHomeActivity extends Activity {
         playing.setPadding(dp(13),dp(9),dp(11),dp(9));
         playing.setBackground(bg(AppleStyle.SOFT_RED,12));
         LinearLayout info=column();
-        TextView label=text("현재 재생 중",12,ACCENT,true);
+        TextView label=text("현재 재생 중",12,AppleStyle.ACCENT,true);
         info.addView(label);
-        TextView title=text(playback.getTitle(),14,WHITE,true);
+        TextView title=text(playback.getTitle(),14,AppleStyle.INK,true);
         title.setMaxLines(1);title.setEllipsize(TextUtils.TruncateAt.END);
         info.addView(title);
         playing.addView(info,new LinearLayout.LayoutParams(0,-2,1));
@@ -731,12 +761,12 @@ public final class MobileHomeActivity extends Activity {
             LogosMotion.start(this,new Intent(this,NotebookShareActivity.class)));
         page.addView(actions,verticalSpace(3,9));
         TextView help=text("녹화 파일은 하단 보관함에서 재생·이름 변경·편집할 수 있어요",
-            12,MUTED,false);
+            12,AppleStyle.SECONDARY,false);
         help.setPadding(dp(4),dp(3),dp(4),dp(13));
         page.addView(help);
         if(RecordingNames.hasPending(this)){
             Button rename=AppleStyle.button(this,"최근 저장한 파일 이름 정하기  ›",false);
-            rename.setTextColor(ACCENT);
+            rename.setTextColor(AppleStyle.ACCENT);
             rename.setOnClickListener(v->
                 LogosMotion.start(this,new Intent(this,RecordingNameActivity.class)));
             page.addView(rename,verticalSpace(3,12));
@@ -766,7 +796,7 @@ public final class MobileHomeActivity extends Activity {
         quickRecordChecking=true;
         if(quickRecordStatus!=null){
             quickRecordStatus.setText("● "+(audio?"라이브 녹음":"라이브 녹화")+" 전 · 방송 서버 확인 중…");
-            quickRecordStatus.setTextColor(ACCENT);
+            quickRecordStatus.setTextColor(AppleStyle.ACCENT);
         }
         workers.execute(()->{
             LiveBroadcastApi.LiveInfo live=null;
@@ -783,7 +813,7 @@ public final class MobileHomeActivity extends Activity {
                         (found==null?"라이브 상태를 확인하지 못했습니다":found.message);
                     if(quickRecordStatus!=null){
                         quickRecordStatus.setText("녹화 시작 안 됨 · "+reason);
-                        quickRecordStatus.setTextColor(ACCENT);
+                        quickRecordStatus.setTextColor(AppleStyle.ACCENT);
                     }
                     new android.app.AlertDialog.Builder(this)
                         .setTitle("지금은 라이브 녹화를 시작할 수 없어요")
@@ -814,17 +844,17 @@ public final class MobileHomeActivity extends Activity {
         });
     }
     private void pageHeading(String main,String desc){
-        TextView header=text(main,21,WHITE,true);
+        TextView header=text(main,21,AppleStyle.INK,true);
         header.setPadding(0,dp(7),0,dp(7));
         page.addView(header,verticalSpace(0,0));
         if(desc!=null&&!desc.isEmpty()){
-            TextView note=text(desc,13,MUTED,false);
+            TextView note=text(desc,13,AppleStyle.SECONDARY,false);
             note.setPadding(0,0,0,dp(11));
             page.addView(note,verticalSpace(0,3));
         }
     }
     private void error(String msg,Runnable retry){
-        TextView details=text(msg,14,MUTED,false);
+        TextView details=text(msg,14,AppleStyle.SECONDARY,false);
         details.setGravity(Gravity.CENTER);
         details.setPadding(dp(12),dp(30),dp(12),dp(16));
         page.addView(details,verticalSpace(8,6));
@@ -835,7 +865,7 @@ public final class MobileHomeActivity extends Activity {
         }
     }
     private void loading(String name){
-        TextView p=text(name+" 불러오는 중…",14,MUTED,false);
+        TextView p=text(name+" 불러오는 중…",14,AppleStyle.SECONDARY,false);
         p.setGravity(Gravity.CENTER);
         p.setPadding(0,dp(26),0,dp(24));
         page.addView(p,verticalSpace(4,8));
@@ -913,7 +943,7 @@ public final class MobileHomeActivity extends Activity {
         renderHomeLiveCard();
         pageHeading("최근 예배 · 찬양","최근 영상부터 편하게 이어서 볼 수 있어요");
         final LinearLayout feed=column();
-        TextView loading=text("최근 영상 불러오는 중…",13,MUTED,false);
+        TextView loading=text("최근 영상 불러오는 중…",13,AppleStyle.SECONDARY,false);
         loading.setGravity(Gravity.CENTER);
         loading.setPadding(dp(5),dp(26),dp(5),dp(27));
         feed.addView(loading);
@@ -930,7 +960,7 @@ public final class MobileHomeActivity extends Activity {
                     contentTarget=feed;
                     try{
                         if(sections.length()==0){
-                            TextView empty=text("아직 표시할 최신 영상이 없어요.",14,MUTED,false);
+                            TextView empty=text("아직 표시할 최신 영상이 없어요.",14,AppleStyle.SECONDARY,false);
                             empty.setPadding(dp(7),dp(20),dp(7),dp(20));
                             feed.addView(empty);
                         }
@@ -961,7 +991,7 @@ public final class MobileHomeActivity extends Activity {
                         }
                     }catch(Exception renderError){
                         android.util.Log.e("LogosboxMotion","Home feed render failed",renderError);
-                        TextView note=text("영상 목록을 표시하지 못했어요.",13,MUTED,false);
+                        TextView note=text("영상 목록을 표시하지 못했어요.",13,AppleStyle.SECONDARY,false);
                         feed.addView(note);
                     }finally{
                         contentTarget=null;
@@ -980,7 +1010,7 @@ public final class MobileHomeActivity extends Activity {
                     if(isFinishing()||job!=generation||!"home".equals(current))return;
                     feed.removeAllViews();
                     TextView note=text("영상 목록을 불러오지 못했어요. 연결을 확인해 주세요.",
-                        13,MUTED,false);
+                        13,AppleStyle.SECONDARY,false);
                     note.setPadding(dp(5),dp(14),dp(5),dp(6));
                     feed.addView(note);
                     Button retry=button("영상 목록 다시 불러오기");
@@ -1015,14 +1045,14 @@ public final class MobileHomeActivity extends Activity {
         String url=banner.optString("url","");
         if(image.isEmpty()||url.isEmpty())return;
         LinearLayout panel=column();
-        panel.setBackground(bg(PANEL,19));
+        panel.setBackground(bg(AppleStyle.SURFACE,19));
         panel.setPadding(dp(10),dp(10),dp(10),dp(11));
         ImageView cover=new ImageView(this);
         cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
         cover.setBackground(bg(AppleStyle.CANVAS,13));
         panel.addView(cover,new LinearLayout.LayoutParams(-1,dp(170)));
         loadImage(cover,image);
-        TextView desc=text("추천 영상 바로보기  ▶",14,WHITE,true);
+        TextView desc=text("추천 영상 바로보기  ▶",14,AppleStyle.INK,true);
         desc.setPadding(dp(5),dp(10),0,0);
         panel.addView(desc);
         resultsParent().addView(panel,verticalSpace(5,15));
@@ -1030,7 +1060,7 @@ public final class MobileHomeActivity extends Activity {
     }
     private void sectionHeader(String title,Runnable more){
         LinearLayout bar=row();
-        TextView t=text(title,18,WHITE,true);
+        TextView t=text(title,18,AppleStyle.INK,true);
         bar.addView(t,new LinearLayout.LayoutParams(0,-2,1));
         if(more!=null){
             Button b=button("더보기 ›");
@@ -1045,7 +1075,7 @@ public final class MobileHomeActivity extends Activity {
         if(url.isEmpty())return;
         LinearLayout card=row();
         card.setPadding(dp(9),dp(10),dp(9),dp(10));
-        card.setBackground(bg(PANEL,16));
+        card.setBackground(bg(AppleStyle.SURFACE,16));
         ImageView photo=new ImageView(this);
         photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
         photo.setBackground(bg(AppleStyle.CANVAS,10));
@@ -1055,11 +1085,11 @@ public final class MobileHomeActivity extends Activity {
         loadImage(photo,item.optString("thumbnail",""));
         LinearLayout info=column();
         info.setPadding(dp(12),0,0,0);
-        TextView title=text(name,14,WHITE,true);
+        TextView title=text(name,14,AppleStyle.INK,true);
         title.setMaxLines(3);
         title.setEllipsize(TextUtils.TruncateAt.END);
         info.addView(title,new LinearLayout.LayoutParams(-1,-2));
-        TextView date=text(item.optString("date","")+"   ▶ 재생",12,MUTED,false);
+        TextView date=text(item.optString("date","")+"   ▶ 재생",12,AppleStyle.SECONDARY,false);
         date.setPadding(0,dp(8),0,0);
         info.addView(date,new LinearLayout.LayoutParams(-1,-2));
         card.addView(info,new LinearLayout.LayoutParams(0,-2,1));
@@ -1140,12 +1170,12 @@ public final class MobileHomeActivity extends Activity {
         LinearLayout box=row();
         EditText field=new EditText(this);
         field.setSingleLine(true);
-        field.setTextColor(WHITE);
-        field.setHintTextColor(MUTED);
+        field.setTextColor(AppleStyle.INK);
+        field.setHintTextColor(AppleStyle.SECONDARY);
         field.setTextSize(16);
         field.setHint("검색어 입력");
         field.setPadding(dp(10),0,dp(10),0);
-        field.setBackground(bg(PANEL,10));
+        field.setBackground(bg(AppleStyle.SURFACE,10));
         field.setImeOptions(3);
         box.addView(field,new LinearLayout.LayoutParams(0,dp(51),1));
         Button go=button("검색");
@@ -1184,7 +1214,7 @@ public final class MobileHomeActivity extends Activity {
         page.removeAllViews();
         pageHeading("● 라이브 생방송","방송 일정에 따라 서버가 영상을 열면 재생할 수 있어요");
         TextView tip=text("실시간 방송 상태를 확인하고 있어요.\n"+
-            "자동 대기가 켜져 있으면 방송 시작 후 이 화면에서 바로 입장합니다.",15,WHITE,false);
+            "자동 대기가 켜져 있으면 방송 시작 후 이 화면에서 바로 입장합니다.",15,AppleStyle.INK,false);
         tip.setPadding(dp(16),dp(16),dp(16),dp(16));
         tip.setBackground(bg(AppleStyle.SURFACE,16));
         page.addView(tip,verticalSpace(3,12));
@@ -1242,9 +1272,9 @@ public final class MobileHomeActivity extends Activity {
         page.removeAllViews();
         if("Y".equals(flag)&&stream.startsWith("http")){
             pageHeading("● 방송 중","현재 시청 가능한 라이브 방송이 있어요");
-            TextView ready=text("지금 방송 중입니다.  ▶",17,WHITE,true);
+            TextView ready=text("지금 방송 중입니다.  ▶",17,AppleStyle.INK,true);
             ready.setPadding(dp(17),dp(18),dp(17),dp(18));
-            ready.setTextColor(ACCENT);
+            ready.setTextColor(AppleStyle.ACCENT);
             ready.setBackground(bg(AppleStyle.SOFT_RED,17));
             page.addView(ready,verticalSpace(8,10));
             ready.setOnClickListener(v->openLive(stream,live.optString("finishTime","")));
@@ -1255,13 +1285,13 @@ public final class MobileHomeActivity extends Activity {
         }else{
             pageHeading("방송 시작 대기 중","방송 가능 시각에는 자동으로 입장할 수 있어요");
             TextView info=text(notice.isEmpty()?"현재 방송이 열리지 않았습니다.":notice,
-                15,WHITE,false);
+                15,AppleStyle.INK,false);
             info.setPadding(dp(14),dp(19),dp(14),dp(19));
             info.setBackground(bg(AppleStyle.SURFACE,16));
             page.addView(info,verticalSpace(9,14));
             if(AppSettings.enabled(this,AppSettings.LIVE_WAIT)){
                 TextView poll=text("자동 확인 중 · "+(AppSettings.pollMs(this)/1000)+
-                    "초 간격 · 라이브 화면을 열어 두세요",12,ACCENT,false);
+                    "초 간격 · 라이브 화면을 열어 두세요",12,AppleStyle.ACCENT,false);
                 page.addView(poll,verticalSpace(2,6));
             }else{
                 Button again=button("방송 다시 확인");

@@ -22,14 +22,13 @@ import android.widget.TextView;
  * read at the point of playback/recording/live/picture-in-picture behaviour.
  */
 public class SettingsActivity extends Activity {
-    private static final int BG=AppleStyle.CANVAS;
-    private static final int CARD=AppleStyle.SURFACE;
-    private static final int SUB=AppleStyle.SECONDARY;
-    private static final int ACCENT=AppleStyle.ACCENT;
+    private boolean renderedDark;
+
     private LinearLayout root;
     private Button widgetLengthButton;
 
     @Override public void onCreate(Bundle saved){
+        renderedDark=AppleStyle.prepare(this);
         super.onCreate(saved);
         AppSettings.applyOrientation(this);
         AppleStyle.window(this);
@@ -40,6 +39,7 @@ public class SettingsActivity extends Activity {
     }
     @Override public void onResume(){
         super.onResume();
+        if(AppleStyle.refreshIfChanged(this,renderedDark))return;
         if(widgetLengthButton!=null)
             widgetLengthButton.setText("⏱ 홈 위젯 녹화시간 · "+
                 AppSettings.widgetDurationLabel(AppSettings.widgetDuration(this)));
@@ -51,7 +51,7 @@ public class SettingsActivity extends Activity {
     private void showMenu(){
         ScrollView scroll=new ScrollView(this);
         scroll.setFillViewport(true);
-        scroll.setBackgroundColor(BG);
+        scroll.setBackgroundColor(AppleStyle.CANVAS);
         root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(17),dp(15),dp(17),dp(30));
@@ -70,9 +70,12 @@ public class SettingsActivity extends Activity {
         heading.setPadding(0,dp(19),0,0);
         root.addView(heading,full());
         TextView desc=makeText(
-            "자주 쓰는 설정부터 정리했어요. 변경사항은 자동 저장됩니다.",13,SUB);
+            "자주 쓰는 설정부터 정리했어요. 변경사항은 자동 저장됩니다.",13,AppleStyle.SECONDARY);
         desc.setPadding(0,dp(8),0,dp(10));
         root.addView(desc,full());
+
+        section("화면 테마");
+        themePicker();
 
         section("화면 · 재생");
         selection("기본 화면 방향","orientation",
@@ -150,7 +153,7 @@ public class SettingsActivity extends Activity {
         section("앱");
         iconChooser();
         Button reset=AppleStyle.button(this,"설정 초기화",false);
-        reset.setTextColor(ACCENT);
+        reset.setTextColor(AppleStyle.ACCENT);
         reset.setOnClickListener(v -> new AlertDialog.Builder(this)
             .setTitle("설정을 초기화할까요?")
             .setMessage("기본 재생·녹화 설정으로 돌아갑니다. 녹화파일은 삭제되지 않습니다.")
@@ -161,15 +164,50 @@ public class SettingsActivity extends Activity {
                 ChurchQuickWidget.updateAll(this);
                 LauncherIconManager.ensure(this);
                 AppSettings.applyOrientation(this);
-                showMenu();
+                recreate();
             }).show());
         root.addView(reset,full());
         TextView foot=makeText(
             "일부 영상은 원본 방송 형식이나 기기의 코덱 지원 여부에 따라 "+
             "MP4로 저장되거나 재생되지 않을 수 있습니다. 녹화파일은 보관함에서 관리할 수 있어요.",
-            12,SUB);
+            12,AppleStyle.SECONDARY);
         foot.setPadding(dp(3),dp(15),dp(3),dp(8));
         root.addView(foot,full());
+    }
+    private void themePicker(){
+        String saved=AppSettings.get(this,AppleStyle.THEME_MODE,"system");
+        if(!"light".equals(saved)&&!"dark".equals(saved))saved="system";
+        LinearLayout card=new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(14),dp(14),dp(14),dp(14));
+        card.setBackground(AppleStyle.bordered(this,AppleStyle.SURFACE,18));
+        TextView title=makeText("원하는 화면 분위기",15,AppleStyle.INK);
+        title.setTypeface(null,1);
+        card.addView(title,full());
+        TextView detail=makeText("자동을 선택하면 휴대폰 화면 설정을 따라 바뀝니다.",12,AppleStyle.SECONDARY);
+        detail.setPadding(0,dp(5),0,dp(12));
+        card.addView(detail,full());
+        LinearLayout choices=new LinearLayout(this);
+        choices.setOrientation(LinearLayout.HORIZONTAL);
+        final String[] ids={"system","light","dark"};
+        final String[] labels={"자동","라이트","다크"};
+        for(int i=0;i<ids.length;i++){
+            final String id=ids[i];
+            boolean active=id.equals(saved);
+            Button choice=AppleStyle.button(this,(active?"✓ ":"")+labels[i],active);
+            choice.setContentDescription(labels[i]+(active?" 테마 선택됨":" 테마 선택"));
+            LinearLayout.LayoutParams width=new LinearLayout.LayoutParams(0,dp(46),1);
+            if(i>0)width.leftMargin=dp(6);
+            choices.addView(choice,width);
+            choice.setOnClickListener(v->{
+                if(id.equals(AppSettings.get(this,AppleStyle.THEME_MODE,"system")))return;
+                AppSettings.prefs(this).edit().putString(AppleStyle.THEME_MODE,id).apply();
+                recreate();
+            });
+        }
+        card.addView(choices,full());
+        LinearLayout.LayoutParams margin=full();margin.bottomMargin=dp(7);
+        root.addView(card,margin);
     }
     /**
      * Launcher icon selector: each row is a real Android activity-alias switch,
@@ -178,7 +216,7 @@ public class SettingsActivity extends Activity {
     private void iconChooser(){
         TextView explanation=makeText(
             "홈 화면 앱 아이콘을 선택하세요. 선택하면 자동 저장되며, 삼성 홈 화면에 반영되기까지 잠시 걸릴 수 있어요.",
-            12,SUB);
+            12,AppleStyle.SECONDARY);
         explanation.setPadding(dp(2),0,dp(2),dp(10));
         root.addView(explanation,full());
         String chosen=LauncherIconManager.selected(this);
@@ -189,7 +227,7 @@ public class SettingsActivity extends Activity {
             LinearLayout card=new LinearLayout(this);
             card.setOrientation(LinearLayout.VERTICAL);
             card.setGravity(Gravity.CENTER);
-            card.setBackground(AppleStyle.rounded(this,selected?AppleStyle.SOFT_RED:CARD,17));
+            card.setBackground(AppleStyle.rounded(this,selected?AppleStyle.SOFT_RED:AppleStyle.SURFACE,17));
             card.setPadding(dp(8),dp(8),dp(8),dp(10));
             ImageView preview=new ImageView(this);
             String asset=LauncherIconManager.RECORD.equals(id)?
@@ -204,7 +242,7 @@ public class SettingsActivity extends Activity {
             label.setPadding(0,dp(7),0,0);
             card.addView(label,new LinearLayout.LayoutParams(-1,-2));
             if(selected){
-                TextView check=makeText("✓ 사용 중",12,ACCENT);
+                TextView check=makeText("✓ 사용 중",12,AppleStyle.ACCENT);
                 check.setGravity(Gravity.CENTER);
                 card.addView(check,new LinearLayout.LayoutParams(-1,-2));
             }
@@ -234,14 +272,14 @@ public class SettingsActivity extends Activity {
         return t;
     }
     private void section(String label){
-        TextView title=makeText(label,13,ACCENT);
+        TextView title=makeText(label,13,AppleStyle.ACCENT);
         title.setTypeface(null,1);
         title.setPadding(dp(2),dp(23),0,dp(10));
         root.addView(title,full());
     }
     private void toggle(String label,String key,boolean def,String description){
         LinearLayout card=new LinearLayout(this);
-        card.setBackground(AppleStyle.rounded(this,CARD,16));
+        card.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,16));
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(12),dp(9),dp(12),dp(10));
         LinearLayout head=new LinearLayout(this);
@@ -262,7 +300,7 @@ public class SettingsActivity extends Activity {
         });
         head.addView(sw);
         card.addView(head,full());
-        TextView detail=makeText(description,11,SUB);
+        TextView detail=makeText(description,11,AppleStyle.SECONDARY);
         detail.setPadding(0,dp(3),0,0);
         card.addView(detail,full());
         LinearLayout.LayoutParams margin=full();
@@ -274,17 +312,17 @@ public class SettingsActivity extends Activity {
     private void selection(String label,String key,String[] choices,
                            String[] values,String detail){
         LinearLayout card=new LinearLayout(this);
-        card.setBackground(AppleStyle.rounded(this,CARD,16));
+        card.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,16));
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(12),dp(12),dp(12),dp(12));
         TextView title=makeText(label,14,AppleStyle.INK);
         title.setTypeface(null,1);
         card.addView(title,full());
         String defaultValue=defaultOption(key);
-        TextView current=makeText(labelFor(key,choices,values)+"  ›",13,ACCENT);
+        TextView current=makeText(labelFor(key,choices,values)+"  ›",13,AppleStyle.ACCENT);
         current.setPadding(0,dp(6),0,dp(4));
         card.addView(current,full());
-        card.addView(makeText(detail,11,SUB),full());
+        card.addView(makeText(detail,11,AppleStyle.SECONDARY),full());
         card.setOnClickListener(v->{
             String saved=AppSettings.get(this,key,defaultValue);
             int selected=0;

@@ -34,10 +34,8 @@ import java.util.Arrays;
 
 /** Touch-friendly video screen for phone, with original TV player as fallback. */
 public final class MobilePlayerActivity extends Activity {
-    private static final int BG=AppleStyle.CANVAS;
-    private static final int PANEL=AppleStyle.SURFACE;
-    private static final int WHITE=AppleStyle.INK;
-    private static final int SOFT=AppleStyle.SECONDARY;
+    private boolean renderedDark;
+
     private final Handler handler=new Handler(Looper.getMainLooper());
     private LinearLayout root;
     private ScrollView scroller;
@@ -94,6 +92,7 @@ public final class MobilePlayerActivity extends Activity {
     };
 
     @Override public void onCreate(Bundle state){
+        renderedDark=AppleStyle.prepare(this);
         super.onCreate(state);
         AppleStyle.window(this);
         AppSettings.base(this);
@@ -175,7 +174,7 @@ public final class MobilePlayerActivity extends Activity {
     private void build(){
         FrameLayout frame=new FrameLayout(this);
         displayRoot=frame;
-        frame.setBackgroundColor(BG);
+        frame.setBackgroundColor(AppleStyle.CANVAS);
         setContentView(frame);
         ScrollView sc=new ScrollView(this);
         scroller=sc;
@@ -190,7 +189,7 @@ public final class MobilePlayerActivity extends Activity {
         Button back=button("‹ 목록");
         bar.addView(back,new LinearLayout.LayoutParams(dp(82),dp(44)));
         back.setOnClickListener(v->returnToCatalog());
-        TextView heading=text(live?"라이브 방송":"영상 재생",17,WHITE,true);
+        TextView heading=text(live?"라이브 방송":"영상 재생",17,AppleStyle.INK,true);
         heading.setGravity(Gravity.CENTER);
         bar.addView(heading,new LinearLayout.LayoutParams(0,dp(44),1));
         Button menu=button("⋯");
@@ -200,7 +199,7 @@ public final class MobilePlayerActivity extends Activity {
         menu.setOnClickListener(v->showPlayerMenu());
         root.addView(bar,new LinearLayout.LayoutParams(-1,dp(49)));
 
-        playbackTitle=text(title,16,WHITE,true);
+        playbackTitle=text(title,16,AppleStyle.INK,true);
         playbackTitle.setPadding(dp(4),dp(5),dp(4),dp(13));
         playbackTitle.setMaxLines(2);
         root.addView(playbackTitle,new LinearLayout.LayoutParams(-1,-2));
@@ -208,7 +207,7 @@ public final class MobilePlayerActivity extends Activity {
         FrameLayout area=new FrameLayout(this);
         videoFrame=area;
         area.setBackgroundColor(Color.BLACK);
-        listeningOverlay=text("♫ 듣기 모드\n\n영상 화면을 끄고 소리만 듣습니다\n홈 화면·잠금 화면에서도 계속 재생돼요",15,WHITE,true);
+        listeningOverlay=text("♫ 듣기 모드\n\n영상 화면을 끄고 소리만 듣습니다\n홈 화면·잠금 화면에서도 계속 재생돼요",15,Color.WHITE,true);
         listeningOverlay.setGravity(Gravity.CENTER);
         listeningOverlay.setBackgroundColor(Color.rgb(42,42,46));
         listeningOverlay.setVisibility(View.GONE);
@@ -235,7 +234,7 @@ public final class MobilePlayerActivity extends Activity {
         video.setOnClickListener(v->mediaController.show(4000));
         area.post(this::positionVideo);
 
-        status=text("영상 연결 중…",13,SOFT,false);
+        status=text("영상 연결 중…",13,AppleStyle.SECONDARY,false);
         status.setGravity(Gravity.CENTER);
         status.setPadding(0,dp(12),0,dp(12));
         root.addView(status,new LinearLayout.LayoutParams(-1,-2));
@@ -284,7 +283,7 @@ public final class MobilePlayerActivity extends Activity {
             "이 화면의 녹화 메뉴는 지금 진행 중인 라이브 방송을 저장합니다.":
             "재생 중인 영상의 저장 옵션은 녹화 메뉴에서 선택할 수 있어요.")+
             " 방송 형식에 따라 TS/AAC로 저장될 수 있어요.",
-            12,SOFT,false);
+            12,AppleStyle.SECONDARY,false);
         hintView=info;
         info.setPadding(dp(4),dp(13),dp(4),dp(9));
         root.addView(info);
@@ -680,6 +679,7 @@ public final class MobilePlayerActivity extends Activity {
 
     @Override public void onResume(){
         super.onResume();
+        if(AppleStyle.refreshIfChanged(this,renderedDark))return;
         pipExitPending=false;
         appPaused=false;
         openingSettings=false;

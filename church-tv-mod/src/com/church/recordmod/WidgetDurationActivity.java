@@ -22,10 +22,8 @@ import android.widget.Toast;
  * the live program is an unrelated, separately configured interval.
  */
 public final class WidgetDurationActivity extends Activity {
-    private static final int BACK=AppleStyle.CANVAS;
-    private static final int PANEL=AppleStyle.SURFACE;
-    private static final int TEXT=AppleStyle.INK;
-    private static final int SECONDARY=AppleStyle.SECONDARY;
+    private boolean renderedDark;
+
     private EditText durationInput;
     private EditText waitInput;
 
@@ -57,8 +55,8 @@ public final class WidgetDurationActivity extends Activity {
         field.setSingleLine(true);
         field.setInputType(InputType.TYPE_CLASS_NUMBER);
         field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(5)});
-        field.setTextColor(TEXT);
-        field.setHintTextColor(SECONDARY);
+        field.setTextColor(AppleStyle.INK);
+        field.setHintTextColor(AppleStyle.SECONDARY);
         field.setSelectAllOnFocus(true);
         field.setText(String.valueOf(current));
         field.setHint(hint);
@@ -71,16 +69,28 @@ public final class WidgetDurationActivity extends Activity {
         LogosNavigation.backOrHome(this);
     }
     @Override public void onCreate(Bundle state){
+        renderedDark=AppleStyle.prepare(this);
         super.onCreate(state);
         AppSettings.applyOrientation(this);
         AppleStyle.window(this);
         showEditor();
+        if(state!=null){
+            if(state.containsKey("theme_widget_duration"))
+                durationInput.setText(state.getString("theme_widget_duration",""));
+            if(state.containsKey("theme_widget_wait"))
+                waitInput.setText(state.getString("theme_widget_wait",""));
+        }
+    }
+    @Override protected void onSaveInstanceState(Bundle out){
+        if(durationInput!=null)out.putString("theme_widget_duration",durationInput.getText().toString());
+        if(waitInput!=null)out.putString("theme_widget_wait",waitInput.getText().toString());
+        super.onSaveInstanceState(out);
     }
 
     private void showEditor(){
         ScrollView sc=new ScrollView(this);
         sc.setFillViewport(true);
-        sc.setBackgroundColor(BACK);
+        sc.setBackgroundColor(AppleStyle.CANVAS);
         LinearLayout root=vertical();
         root.setPadding(dp(18),dp(20),dp(18),dp(30));
         sc.addView(root);
@@ -88,15 +98,15 @@ public final class WidgetDurationActivity extends Activity {
         Button backTop=action("‹ 뒤로");
         backTop.setOnClickListener(v->LogosNavigation.backOrHome(this));
         root.addView(backTop,margins(0,17));
-        TextView heading=label("위젯 녹화 설정",23,TEXT);
+        TextView heading=label("위젯 녹화 설정",23,AppleStyle.INK);
         heading.setTypeface(null,1);
         root.addView(heading,margins(0,9));
         TextView intro=label(
             "위젯의 ● 라이브 녹화 또는 ♫ 라이브 녹음을 누르면 현재 방송을 녹화합니다. 방송이 없으면 녹화할 수 없어요.",
-            14,SECONDARY);
+            14,AppleStyle.SECONDARY);
         root.addView(intro,margins(0,15));
 
-        TextView title=label("실제 녹화 길이 (분)",17,TEXT);
+        TextView title=label("실제 녹화 길이 (분)",17,AppleStyle.INK);
         title.setTypeface(null,1);
         root.addView(title,margins(4,6));
         durationInput=integerInput(AppSettings.widgetDuration(this),"0 = 무제한");
@@ -104,7 +114,7 @@ public final class WidgetDurationActivity extends Activity {
         TextView hint=label(
             "0분 = 자동 종료 없음. 알림창이나 위젯에서 직접 ■ 중지할 때까지 계속 녹화합니다.\n"+
             "1~10080분은 설정한 길이에 맞춰 자동 저장합니다. 길이는 방송이 열린 후부터 계산합니다.",
-            12,SECONDARY);
+            12,AppleStyle.SECONDARY);
         root.addView(hint,margins(2,8));
 
         Button presets=action("녹화 시간 빠른 선택  ›");
@@ -125,7 +135,7 @@ public final class WidgetDurationActivity extends Activity {
         });
         root.addView(presets,margins(0,16));
 
-        TextView waiting=label("방송이 시작되기를 기다리는 시간 (분)",17,TEXT);
+        TextView waiting=label("방송이 시작되기를 기다리는 시간 (분)",17,AppleStyle.INK);
         waiting.setTypeface(null,1);
         root.addView(waiting,margins(4,7));
         waitInput=integerInput(AppSettings.widgetWaitMinutes(this),"0 = 즉시 확인만");
@@ -134,7 +144,7 @@ public final class WidgetDurationActivity extends Activity {
             "방송을 아직 열지 않았다면 이 시간 동안 서버 상태를 확인합니다. "+
             "0분은 즉시 한 번만 확인하며, 이 시간은 녹화 길이에 포함되지 않습니다.\n"+
             "최대 120분까지 설정할 수 있습니다.",
-            12,SECONDARY);
+            12,AppleStyle.SECONDARY);
         root.addView(waitDesc,margins(0,16));
 
         TextView currently=label(
@@ -158,7 +168,7 @@ public final class WidgetDurationActivity extends Activity {
         root.addView(label(
             "※ 무제한 녹화도 인터넷, 방송 서버, 휴대폰 용량·배터리·안드로이드 정책에 따라 중단될 수 있어요. "+
             "시스템을 우회하거나 파일 손실을 완전히 방지하지는 않습니다.",
-            12,SECONDARY),margins(8,0));
+            12,AppleStyle.SECONDARY),margins(8,0));
     }
 
     private int parse(EditText field,int min,int max,String name){

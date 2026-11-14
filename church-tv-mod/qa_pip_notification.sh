@@ -14,6 +14,9 @@ finish(){
 trap finish EXIT
 adb root || true
 adb wait-for-device
+if [ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" != 1 ]; then
+  echo 'Refusing to clear app data outside an emulator' >&2;exit 2
+fi
 adb install -r "$APK"
 adb shell pm clear "$PKG" >/dev/null
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
@@ -85,7 +88,15 @@ wait_log 'NOTIFICATION_RECORD audio=true decision=START_AUDIO'
 sleep 14
 tap_notification '녹음 중지'
 wait_log 'NOTIFICATION_RECORD audio=true decision=STOP'
-wait_file Music '\( -name "*.m4a" -o -name "*.aac" \)' qa-pip-notification/audio-files.txt
+api=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
+if [ "$api" -lt 29 ];then
+  audio_dir="Android/data/$PKG/files/Movies"
+  video_dir="$audio_dir"
+else
+  audio_dir=Music
+  video_dir=Movies
+fi
+wait_file "$audio_dir" '\( -name "*.m4a" -o -name "*.aac" \)' qa-pip-notification/audio-files.txt
 audio=$(head -n1 qa-pip-notification/audio-files.txt | tr -d '\r')
 adb pull "$audio" qa-pip-notification/audio.bin >/dev/null
 ffprobe -v error -show_entries stream=codec_type -show_entries format=duration -of json qa-pip-notification/audio.bin > qa-pip-notification/audio-probe.json
@@ -102,7 +113,7 @@ wait_log 'NOTIFICATION_RECORD audio=false decision=START_VIDEO'
 sleep 14
 tap_notification '녹화 중지'
 wait_log 'NOTIFICATION_RECORD audio=false decision=STOP'
-wait_file Movies '\( -name "*.mp4" -o -name "*.m2ts" \)' qa-pip-notification/video-files.txt
+wait_file "$video_dir" '\( -name "*.mp4" -o -name "*.m2ts" \)' qa-pip-notification/video-files.txt
 video=$(head -n1 qa-pip-notification/video-files.txt | tr -d '\r')
 adb pull "$video" qa-pip-notification/video.bin >/dev/null
 ffprobe -v error -show_entries stream=codec_type -show_entries format=duration -of json qa-pip-notification/video.bin > qa-pip-notification/video-probe.json

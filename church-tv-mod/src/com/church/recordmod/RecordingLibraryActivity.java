@@ -28,6 +28,7 @@ import java.util.Locale;
 
 /** Library for media created by Logosbox; no external-media scraping. */
 public final class RecordingLibraryActivity extends Activity {
+    private boolean renderedDark;
     private static final int DELETE_REQUEST=781;
     private static final class Entry {
         final Uri uri;final String name,mime;final long bytes,date,durationMs;
@@ -64,7 +65,7 @@ public final class RecordingLibraryActivity extends Activity {
         if(n>=1048576L)return String.format(Locale.US,"%.1fMB",n/1048576d);
         return Math.max(0,n)/1024L+"KB";
     }
-    @Override public void onCreate(Bundle b){super.onCreate(b);show();}
+    @Override public void onCreate(Bundle b){renderedDark=AppleStyle.prepare(this);super.onCreate(b);show();}
     @Override public void onBackPressed(){
         // Normal tab navigation reveals the already-running Home.
         // Avoid CLEAR_TOP/new launcher stack and unwanted splash replay.
@@ -76,6 +77,7 @@ public final class RecordingLibraryActivity extends Activity {
      */
     @Override public void onResume(){
         super.onResume();
+        if(AppleStyle.refreshIfChanged(this,renderedDark))return;
         if(++resumeCount<=1||list==null)return;
         files.clear();
         query(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,"연세중앙교회 녹화");

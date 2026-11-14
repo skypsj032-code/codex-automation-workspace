@@ -34,11 +34,11 @@ import android.widget.VideoView;
 
 /** Plays completed app recordings opened by tapping the result notification. */
 public final class RecordedMediaActivity extends Activity {
+    private boolean renderedDark;
     public static final String EXTRA_MEDIA_URI="recorded_media_uri";
     public static final String EXTRA_MIME="recorded_media_mime";
     public static final String EXTRA_FILENAME="recorded_media_name";
-    private static final int BG=AppleStyle.CANVAS;
-    private static final int TEXT=AppleStyle.INK;
+
     private final Handler ui=new Handler(Looper.getMainLooper());
     private VideoView video;
     private FrameLayout rootFrame;
@@ -80,6 +80,7 @@ public final class RecordedMediaActivity extends Activity {
     };
 
     @Override public void onCreate(Bundle state){
+        renderedDark=AppleStyle.prepare(this);
         super.onCreate(state);
         AppSettings.base(this);
         AppleStyle.window(this);
@@ -146,7 +147,7 @@ public final class RecordedMediaActivity extends Activity {
     private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
     private TextView text(String value,int size){
         TextView t=new TextView(this);
-        t.setText(value);t.setTextColor(TEXT);t.setTextSize(size);
+        t.setText(value);t.setTextColor(AppleStyle.INK);t.setTextSize(size);
         return t;
     }
     private Button button(String label){
@@ -159,7 +160,7 @@ public final class RecordedMediaActivity extends Activity {
     private void build(){
         FrameLayout frame=new FrameLayout(this);
         rootFrame=frame;
-        frame.setBackgroundColor(BG);
+        frame.setBackgroundColor(AppleStyle.CANVAS);
         setContentView(frame);
         ScrollView contentScroll=new ScrollView(this);
         contentScroll.setFillViewport(true);
@@ -650,6 +651,7 @@ public final class RecordedMediaActivity extends Activity {
 
     @Override public void onResume(){
         super.onResume();
+        if(AppleStyle.refreshIfChanged(this,renderedDark))return;
         navigatingInsideApp=false;
         refreshAutomaticPip();
     }

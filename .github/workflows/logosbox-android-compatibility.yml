@@ -1,0 +1,76 @@
+name: Logosbox Android compatibility matrix
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - 'fix/logosbox-restore-audio-controls-20261113'
+    paths:
+      - '.github/workflows/logosbox-android-compatibility.yml'
+      - 'church-tv-mod/qa_theme_modes.sh'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  themes:
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [26, 29, 33, 35, 36, 37]
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch the APK built from this exact commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          RUN_ID=''
+          for n in $(seq 1 75);do
+            RUN_ID=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow build-church-tv-mod.yml --branch "$GITHUB_REF_NAME" --limit 50 --json databaseId,headSha,conclusion --jq '.[] | select(.headSha=="'"$GITHUB_SHA"'" and .conclusion=="success") | .databaseId' | head -1)
+            [ -n "$RUN_ID" ] && break
+            sleep 10
+          done
+          test -n "$RUN_ID"
+          mkdir -p qa-apk
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name Church-TV-PIP-Background-Recording-APK --dir qa-apk
+          python3 -m pip install --quiet Pillow
+          if ! command -v ffmpeg >/dev/null;then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg;fi
+          mkdir -p hls
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=320x180:rate=15 -f lavfi -i sine=frequency=500:sample_rate=44100 -t 2 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 30 -c:a aac -b:a 96k -ar 44100 -f mpegts hls/sample.ts
+          sudo chmod 666 /dev/kvm || true
+      - name: Verify automatic, light and dark modes
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 2
+          ram-size: 3072M
+          heap-size: 512M
+          emulator-boot-timeout: 800
+          disable-animations: true
+          script: bash church-tv-mod/qa_theme_modes.sh
+      - name: Verify recording notifications and PiP listening command
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 2
+          ram-size: 3072M
+          heap-size: 512M
+          emulator-boot-timeout: 800
+          disable-animations: true
+          script: bash church-tv-mod/qa_pip_notification.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: logosbox-theme-android-${{ matrix.api }}
+          path: |
+            qa-theme/
+            qa-pip-notification/
+          if-no-files-found: warn
+          retention-days: 7

@@ -30,6 +30,7 @@ import java.util.concurrent.Future;
 
 /** Precise waveform selection and non-destructive audio trimming UI. */
 public final class AudioEditorActivity extends Activity {
+    private boolean renderedDark;
     public static final String EXTRA_URI="audio_editor_uri";
     public static final String EXTRA_NAME="audio_editor_name";
     private static final int PICK_AUDIO=9214;
@@ -56,6 +57,7 @@ public final class AudioEditorActivity extends Activity {
     private Mp3Tags sourceTags;
     private long durationMs=1;
     private long sourceRevision=0;
+    private long restoreSelectionStart=-1,restoreSelectionEnd=-1;
     private boolean metadataReady=false;
     private boolean busy;
     private final Runnable previewTick=new Runnable(){
@@ -93,13 +95,21 @@ public final class AudioEditorActivity extends Activity {
     }
 
     @Override public void onCreate(Bundle state){
+        renderedDark=AppleStyle.prepare(this);
         super.onCreate(state);
         AppSettings.base(this);AppleStyle.window(this);
         build();
         Intent i=getIntent();
-        String given=i.getStringExtra(EXTRA_URI);
+        if(state!=null){
+            restoreSelectionStart=state.getLong("theme_editor_start",-1);
+            restoreSelectionEnd=state.getLong("theme_editor_end",-1);
+            preciseCut.setChecked(state.getBoolean("theme_editor_precise",false));
+        }
+        String given=state==null?i.getStringExtra(EXTRA_URI):
+            state.getString("theme_editor_uri",i.getStringExtra(EXTRA_URI));
         Uri initial=given==null?i.getData():Uri.parse(given);
-        if(initial!=null)openAudio(initial,i.getStringExtra(EXTRA_NAME));
+        if(initial!=null)openAudio(initial,state==null?i.getStringExtra(EXTRA_NAME):
+            state.getString("theme_editor_name",i.getStringExtra(EXTRA_NAME)));
         else{
             exportButton.setEnabled(false);
             shareButton.setEnabled(false);
@@ -319,6 +329,7 @@ public final class AudioEditorActivity extends Activity {
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(request==PICK_AUDIO && result==RESULT_OK && data!=null&&data.getData()!=null){
+            restoreSelectionStart=-1;restoreSelectionEnd=-1;
             openAudio(data.getData(),null);
         }
     }
@@ -352,8 +363,15 @@ public final class AudioEditorActivity extends Activity {
                     if(!isCurrentSource(revision,uri))return;
                     durationMs=info.durationMs;sourceInfo=info;sourceTags=tags;
                     waveform.setWaveform(new float[0],durationMs);
-                    waveform.showBeginning();
-                    waveform.setEnabled(true);history.reset(0,durationMs);metadataReady=true;
+                    if(restoreSelectionStart>=0&&restoreSelectionEnd>restoreSelectionStart){
+                        waveform.setSelection(restoreSelectionStart,restoreSelectionEnd);
+                        waveform.focusOnSelection();
+                        history.reset(waveform.startMs(),waveform.endMs());
+                        restoreSelectionStart=-1;restoreSelectionEnd=-1;
+                    }else{
+                        waveform.showBeginning();history.reset(0,durationMs);
+                    }
+                    waveform.setEnabled(true);metadataReady=true;
                     busy=false;exportButton.setEnabled(true);shareButton.setEnabled(true);
                     updateHistoryControls();updateSelection();
                     waveformStatus.setText(durationMs>120000?
@@ -608,6 +626,21 @@ public final class AudioEditorActivity extends Activity {
     @Override public void onBackPressed(){
         stopPreview();
         LogosNavigation.backOrHome(this);
+    }
+    @Override protected void onSaveInstanceState(Bundle out){
+        if(source!=null){
+            out.putString("theme_editor_uri",source.toString());
+            out.putString("theme_editor_name",sourceName);
+        }
+        if(metadataReady&&waveform!=null){
+            out.putLong("theme_editor_start",waveform.startMs());
+            out.putLong("theme_editor_end",waveform.endMs());
+        }else if(restoreSelectionStart>=0){
+            out.putLong("theme_editor_start",restoreSelectionStart);
+            out.putLong("theme_editor_end",restoreSelectionEnd);
+        }
+        if(preciseCut!=null)out.putBoolean("theme_editor_precise",preciseCut.isChecked());
+        super.onSaveInstanceState(out);
     }
     @Override protected void onPause(){stopPreview();super.onPause();}
     @Override protected void onDestroy(){

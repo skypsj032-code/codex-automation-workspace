@@ -28,6 +28,7 @@ import java.util.Locale;
 
 /** User-facing schedules: date, time, duration, weekly/daily, video/audio. */
 public final class RecordingScheduleActivity extends Activity {
+    private boolean renderedDark;
     private final Calendar chosen=Calendar.getInstance();
     private int minutes=120;
     private String mode="video";
@@ -38,6 +39,7 @@ public final class RecordingScheduleActivity extends Activity {
     private boolean opened=false;
 
     @Override public void onCreate(Bundle b){
+        renderedDark=AppleStyle.prepare(this);
         super.onCreate(b);
         AppSettings.applyOrientation(this);
         AppleStyle.window(this);
@@ -58,6 +60,7 @@ public final class RecordingScheduleActivity extends Activity {
     }
     @Override public void onResume(){
         super.onResume();
+        if(AppleStyle.refreshIfChanged(this,renderedDark))return;
         if(opened)render();
         opened=true;
     }
