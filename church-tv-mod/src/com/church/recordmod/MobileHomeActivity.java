@@ -859,6 +859,7 @@ public final class MobileHomeActivity extends Activity {
     }
     private void loadMoreSermons(boolean retryFailures){
         if(sermonLoading||sermonFeed==null)return;
+        final boolean targeted=sermonYear!=0||!sermonQuery.isEmpty()||!sermonCategory.isEmpty();
         sermonLoading=true;updateSermonMore();
         sermonStatus.setText(sermonYear==0?"양쪽 예배 목록을 확인하고 있어요…":
             sermonYear+"년 말씀을 각 예배에서 찾고 있어요…");
@@ -866,7 +867,7 @@ public final class MobileHomeActivity extends Activity {
         workers.execute(()->{
             MergedSermons.Batch result=null;String failure=null;
             try{
-                result=feed.next(20,(done,total)->handler.post(()->{
+                result=feed.next(targeted?100:20,(done,total)->handler.post(()->{
                     if(job==generation&&sermonStatus!=null)
                         sermonStatus.setText((sermonCount>0?"말씀 "+sermonCount+"개 · 다른 예배 확인 중 · ":
                             sermonYear==0?"예배 목록 확인 중 · ":sermonYear+"년 말씀 찾는 중 · ")+done+"/"+total);
@@ -930,7 +931,6 @@ public final class MobileHomeActivity extends Activity {
                     (batch.failures>0?"\n일부 예배 목록을 불러오지 못했어요. 다시 시도할 수 있어요.":
                      batch.searching?"\n다른 예배 목록도 계속 찾는 중이에요.":""));
                 updateSermonMore();
-                boolean targeted=sermonYear!=0||!sermonQuery.isEmpty()||!sermonCategory.isEmpty();
                 boolean continueSearching=batch.autoMore&&batch.more&&
                     (targeted||(batch.searching&&(sermonCount<20||batch.initialPending)));
                 if(sermonRetryRequested){
@@ -938,7 +938,8 @@ public final class MobileHomeActivity extends Activity {
                 }else if(continueSearching){
                     sermonStatus.setText("말씀 "+sermonCount+"개 · 예배 목록을 함께 확인 중…"+
                         (batch.failures>0?"\n일부 예배는 연결되지 않아 다시 확인할 수 있어요.":""));
-                    handler.postDelayed(()->{if(job==generation)loadMoreSermons(false);},80);
+                    long delay=targeted?(batch.entries.isEmpty()?20:0):80;
+                    handler.postDelayed(()->{if(job==generation)loadMoreSermons(false);},delay);
                 }
                 if(batch.entries.isEmpty()&&sermonCount>0&&!batch.more)
                     Toast.makeText(this,"마지막 말씀까지 불러왔어요",Toast.LENGTH_SHORT).show();

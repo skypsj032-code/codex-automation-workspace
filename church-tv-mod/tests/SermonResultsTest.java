@@ -27,6 +27,16 @@ public final class SermonResultsTest {
         check(duplicates.size()==1,"a later copy of a sermon must update the card, not duplicate it");
         check(duplicates.get(0).source==(MergedSermons.LOGOS|MergedSermons.YBS)&&!duplicates.get(0).streamUrl.isEmpty(),
             "later native playback details and both sources are preserved");
+        SermonResults ties=new SermonResults();
+        ties.add(item("100","첫째","2020-01-01","",MergedSermons.YBS));
+        ties.add(item("101","둘째","2020-01-01","",MergedSermons.YBS));
+        ties.add(item("102","셋째","2020-01-01","",MergedSermons.LOGOS));
+        SermonResults.Change updated=ties.upsert(item("101","둘째","2020-01-01","",MergedSermons.LOGOS));
+        check(updated.oldIndex==2&&updated.index==1&&ties.get(0).id.equals("102")&&
+            ties.get(1).id.equals("101")&&ties.get(2).id.equals("100"),
+            "a merged video moves ahead of website-only results while equal-priority items retain their order");
+        check(!ties.upsert(item("101","둘째","2020-01-01","",MergedSermons.LOGOS)).changed,
+            "an unchanged duplicate should not rebuild its card");
         MergedSermons.Source nativeFeed=page->page==1?
             Collections.singletonList(item("31","말씀 새해","2020-01-01","",MergedSermons.LOGOS)):
             Collections.emptyList();

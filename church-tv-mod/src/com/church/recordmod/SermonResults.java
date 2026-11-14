@@ -1,8 +1,10 @@
 package com.church.recordmod;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /** A later source can reveal a newer sermon after earlier batches are shown. */
 final class SermonResults {
@@ -13,22 +15,26 @@ final class SermonResults {
         }
     }
     private final List<MergedSermons.Entry> entries=new ArrayList<>();
+    private final Map<String,MergedSermons.Entry> byIdentity=new HashMap<>();
     int add(MergedSermons.Entry entry){return upsert(entry).index;}
     Change upsert(MergedSermons.Entry entry){
+        String identity=entry.identity();
+        MergedSermons.Entry old=byIdentity.get(identity);
         int oldIndex=-1;
-        for(int i=0;i<entries.size();i++)if(entries.get(i).identity().equals(entry.identity())){
-            oldIndex=i;break;
-        }
-        if(oldIndex>=0){
-            MergedSermons.Entry old=entries.get(oldIndex);
+        if(old!=null){
+            oldIndex=entries.indexOf(old);
             MergedSermons.Entry merged=old.merge(entry);
             if(MergedSermons.sameEntry(old,merged))return new Change(oldIndex,oldIndex,old,false);
             entries.remove(oldIndex);entry=merged;
         }
-        int index=0;
-        while(index<entries.size()&&MergedSermons.compareNewest(entries.get(index),entry)<=0)index++;
-        entries.add(index,entry);
-        return new Change(oldIndex,index,entry,true);
+        int low=0,high=entries.size();
+        while(low<high){
+            int middle=(low+high)>>>1;
+            if(MergedSermons.compareNewest(entries.get(middle),entry)<=0)low=middle+1;
+            else high=middle;
+        }
+        entries.add(low,entry);byIdentity.put(identity,entry);
+        return new Change(oldIndex,low,entry,true);
     }
     MergedSermons.Entry get(int index){return entries.get(index);}
     int size(){return entries.size();}

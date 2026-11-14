@@ -16,7 +16,7 @@ public final class MergedSermonsParallelTest {
         return new MergedSermons.Entry(id,"말씀 "+id,date,"","https://example.test/video","",MergedSermons.YBS);
     }
     public static void main(String[] args)throws Exception{
-        allSourcesStartTogether();multiplePagesOverlap();unsortedDatesAreNotDropped();mixedSiteSearchContinues();
+        allSourcesStartTogether();multiplePagesOverlap();unsortedDatesAreNotDropped();mixedSiteSearchContinues();largeBatchStillShowsEarlyResults();
         System.out.println("MERGED_SERMONS_PARALLEL_PASS");
     }
     private static void allSourcesStartTogether()throws Exception{
@@ -82,5 +82,35 @@ public final class MergedSermonsParallelTest {
                 if(e.id.equals("502"))found=true;
             check(found,"non-worship results on one site-search page must not hide later worship results");
         }finally{feed.close();}
+    }
+    private static void largeBatchStillShowsEarlyResults()throws Exception{
+        CountDownLatch started=new CountDownLatch(1),release=new CountDownLatch(1);
+        MergedSermons.Source fast=page->{
+            if(page>1)return Collections.emptyList();
+            List<MergedSermons.Entry> entries=new ArrayList<>();
+            for(int i=0;i<150;i++)entries.add(item(""+(1000+i),"2020-01-01"));
+            return entries;
+        };
+        MergedSermons.Source slow=page->{
+            if(page>1)return Collections.emptyList();
+            started.countDown();release.await();return Collections.singletonList(item("9999","2020-02-01"));
+        };
+        MergedSermons feed=new MergedSermons(java.util.Arrays.asList(fast,slow),2020);
+        ExecutorService caller=Executors.newSingleThreadExecutor();
+        try{
+            Future<MergedSermons.Batch> first=caller.submit(()->feed.next(100,null,()->false));
+            check(started.await(1,TimeUnit.SECONDS),"slow source started");
+            MergedSermons.Batch initial=first.get(1500,TimeUnit.MILLISECONDS);
+            check(!initial.entries.isEmpty()&&initial.initialPending,"larger batches still show results without waiting for slow sources");
+            java.util.Set<String> ids=new java.util.HashSet<>();
+            for(MergedSermons.Entry e:initial.entries)ids.add(e.id);
+            release.countDown();boolean done=false;
+            for(int i=0;i<12;i++){
+                MergedSermons.Batch batch=feed.next(100,null,()->false);
+                for(MergedSermons.Entry e:batch.entries)ids.add(e.id);
+                if(!batch.more){done=true;break;}
+            }
+            check(done&&ids.size()==151&&ids.contains("9999"),"large batches keep every source and result");
+        }finally{release.countDown();feed.close();caller.shutdownNow();}
     }
 }
