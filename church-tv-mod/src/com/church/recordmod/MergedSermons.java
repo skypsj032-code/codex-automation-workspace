@@ -3,14 +3,15 @@ package com.church.recordmod;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
+import java.util.Map;
+import java.util.concurrent.ExecutorCompletionService;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -45,15 +46,23 @@ final class MergedSermons {
         }
     }
     static final class Batch {
-        final List<Entry> entries;final boolean more,searching;final int failures;
-        Batch(List<Entry> entries,boolean more,boolean searching,int failures){
+        final List<Entry> entries;final boolean more,searching,initialPending;final int failures;
+        Batch(List<Entry> entries,boolean more,boolean searching,int failures,boolean initialPending){
             this.entries=entries;this.more=more;this.searching=searching;this.failures=failures;
+            this.initialPending=initialPending;
         }
     }
     private static final class Cursor {
         final Source source;final List<Entry> buffer=new ArrayList<>();
-        int page=1;boolean ended,failed,deferred;String lastPage="";
+        int page=1,initialEmitted;boolean ended,failed,deferred,pending;String lastPage="";
+        volatile long startedNanos;long scheduledNanos;
         Cursor(Source source){this.source=source;}
+    }
+    private static final class PageResult {
+        final List<Entry> entries;final String signature;final boolean ended,failed;final int nextPage;
+        PageResult(List<Entry> entries,String signature,boolean ended,int nextPage,boolean failed){
+            this.entries=entries;this.signature=signature;this.ended=ended;this.nextPage=nextPage;this.failed=failed;
+        }
     }
     private static final Pattern DATE=Pattern.compile("(19[0-9]{2}|20[0-9]{2})[.\\-/]?([01][0-9])?[.\\-/]?([0-3][0-9])?");
     private static final Comparator<Entry> NEWEST=(a,b)->{
@@ -63,14 +72,34 @@ final class MergedSermons {
         return Integer.compare((b.source&LOGOS),(a.source&LOGOS));
     };
     private final List<Cursor> cursors=new ArrayList<>();
-    private final Set<String> seen=new HashSet<>();
+    private final Map<String,Entry> seen=new HashMap<>();
+    private final Map<Future<PageResult>,Cursor> pending=new HashMap<>();
+    private final ExecutorService pool;
+    private final ExecutorCompletionService<PageResult> completed;
     private final int year;
     private final Filter filter;
+    private final boolean filteredSearch;
+    private final long sourceTimeoutNanos;
+    private volatile boolean closed;
     MergedSermons(List<Source> sources,int year){
         this(sources,year,null);
     }
     MergedSermons(List<Source> sources,int year,Filter filter){
+        this(sources,year,filter,false);
+    }
+    MergedSermons(List<Source> sources,int year,Filter filter,boolean filteredSearch){
+        this(sources,year,filter,filteredSearch,15000);
+    }
+    MergedSermons(List<Source> sources,int year,Filter filter,boolean filteredSearch,long timeoutMs){
         this.year=year;this.filter=filter;for(Source s:sources)cursors.add(new Cursor(s));
+        this.filteredSearch=filteredSearch;
+        this.sourceTimeoutNanos=TimeUnit.MILLISECONDS.toNanos(Math.max(1,timeoutMs));
+        // Keep a spare worker even for a single source: an interrupted network
+        // call may take a little longer to return while the user retries.
+        pool=Executors.newFixedThreadPool(Math.min(8,Math.max(2,cursors.size())),r->{
+            Thread worker=new Thread(r,"LogosboxSermonSource");worker.setDaemon(true);return worker;
+        });
+        completed=new ExecutorCompletionService<>(pool);
     }
     static int compareNewest(Entry a,Entry b){return NEWEST.compare(a,b);}
     static int yearOf(String date){
@@ -88,67 +117,153 @@ final class MergedSermons {
         }catch(Exception ignored){return 0;}
     }
     synchronized Batch next(int maximum,Progress progress,Cancel cancel)throws InterruptedException{
+        return next(maximum,progress,cancel,true);
+    }
+    synchronized Batch next(int maximum,Progress progress,Cancel cancel,boolean retryFailures)throws InterruptedException{
         if(maximum<1)throw new IllegalArgumentException("Invalid page size");
         List<Entry> result=new ArrayList<>();
-        ExecutorService pool=Executors.newFixedThreadPool(Math.min(4,Math.max(1,cursors.size())));
-        try{
-            for(Cursor c:cursors){c.failed=false;c.deferred=false;}
-            while(result.size()<maximum&&!cancelled(cancel)){
-                fillHeads(pool,progress,cancel);
-                if(cancelled(cancel))break;
-                Cursor best=null;
-                for(Cursor c:cursors)if(!c.buffer.isEmpty()&&
-                    (best==null||NEWEST.compare(c.buffer.get(0),best.buffer.get(0))<0))best=c;
-                if(best==null)break;
+        if(closed)return new Batch(result,false,false,0,false);
+        for(Cursor c:cursors){if(retryFailures)c.failed=false;c.deferred=false;}
+        long deadline=System.nanoTime()+TimeUnit.MILLISECONDS.toNanos(500);
+        long coalesceUntil=0;
+        while(result.size()<maximum&&!closed&&!cancelled(cancel)){
+            expireSlowSources(progress);
+            scheduleHeads(cancel);
+            Future<PageResult> ready;
+            while((ready=completed.poll())!=null)consume(ready,progress);
+            boolean initialPending=hasInitialPending();
+            Cursor best=bestHead(initialPending);
+            if(best!=null){
+                if(result.isEmpty()&&initialPending){
+                    if(coalesceUntil==0)coalesceUntil=System.nanoTime()+TimeUnit.MILLISECONDS.toNanos(80);
+                    long wait=Math.min(deadline,coalesceUntil)-System.nanoTime();
+                    if(wait>0){
+                        ready=completed.poll(wait,TimeUnit.NANOSECONDS);
+                        if(ready!=null){consume(ready,progress);continue;}
+                    }
+                }
                 Entry item=best.buffer.remove(0);
+                if(initialPending)best.initialEmitted++;
                 String identity=item.identity();
                 for(Cursor c:cursors){
                     if(c==best)continue;
                     while(!c.buffer.isEmpty()&&identity.equals(c.buffer.get(0).identity()))
                         item=item.merge(c.buffer.remove(0));
                 }
-                if(seen.add(identity))result.add(item);
+                Entry previous=seen.get(identity);
+                if(previous==null){seen.put(identity,item);result.add(item);}
+                else{
+                    Entry merged=previous.merge(item);
+                    if(!sameEntry(previous,merged)){seen.put(identity,merged);result.add(merged);}
+                }
+                continue;
             }
-        }finally{pool.shutdownNow();}
-        int failures=0;boolean more=false,searching=false;
+            if(pending.isEmpty()||!result.isEmpty())break;
+            long wait=deadline-System.nanoTime();
+            if(wait<=0)break;
+            ready=completed.poll(Math.min(wait,TimeUnit.MILLISECONDS.toNanos(100)),TimeUnit.NANOSECONDS);
+            if(ready!=null)consume(ready,progress);
+        }
+        int failures=0;boolean more=false,searching=false,initialPending=false;
         for(Cursor c:cursors){
             if(c.failed)failures++;
-            if(c.deferred)searching=true;
+            if(c.deferred||c.pending)searching=true;
+            if(c.pending&&c.page==1)initialPending=true;
             if(!c.ended||!c.buffer.isEmpty())more=true;
         }
-        return new Batch(result,more,searching,failures);
+        if(!more)close();
+        return new Batch(result,more,searching,failures,initialPending);
     }
-    private void fillHeads(ExecutorService pool,Progress progress,Cancel cancel)throws InterruptedException{
-        List<Cursor> needed=new ArrayList<>();
-        for(Cursor c:cursors)if(c.buffer.isEmpty()&&!c.ended&&!c.failed&&!c.deferred)needed.add(c);
-        if(needed.isEmpty())return;
-        AtomicInteger finished=new AtomicInteger();List<Future<?>> tasks=new ArrayList<>();
-        for(Cursor cursor:needed)tasks.add(pool.submit(()->{
-            try{fill(cursor,cancel);}
-            catch(Exception error){cursor.failed=true;}
-            finally{if(progress!=null)progress.update(finished.incrementAndGet(),needed.size());}
-        }));
-        for(Future<?> task:tasks){
-            if(cancelled(cancel)){for(Future<?> t:tasks)t.cancel(true);return;}
-            try{task.get();}catch(java.util.concurrent.ExecutionException ignored){}
+    private Cursor bestHead(boolean initialPending){
+        Cursor best=null;
+        for(Cursor c:cursors)if(!c.buffer.isEmpty()&&(!initialPending||c.initialEmitted<4)&&
+            (best==null||NEWEST.compare(c.buffer.get(0),best.buffer.get(0))<0))best=c;
+        return best;
+    }
+    private boolean hasInitialPending(){
+        for(Cursor c:cursors)if(c.pending&&c.page==1)return true;
+        return false;
+    }
+    private void scheduleHeads(Cancel cancel){
+        for(Cursor c:cursors)if(!closed&&c.buffer.isEmpty()&&!c.ended&&!c.failed&&!c.deferred&&!c.pending){
+            final int page=c.page;final String previous=c.lastPage;
+            c.pending=true;c.scheduledNanos=System.nanoTime();c.startedNanos=0;
+            try{
+                Future<PageResult> future=completed.submit(()->{
+                    c.startedNanos=System.nanoTime();return readPage(c.source,page,previous,cancel);
+                });
+                pending.put(future,c);
+            }catch(java.util.concurrent.RejectedExecutionException error){c.pending=false;c.failed=true;}
         }
     }
-    private void fill(Cursor c,Cancel cancel)throws Exception{
-        // Search in small rounds so older years can show partial results and
-        // progress instead of blocking the screen while every page loads.
-        for(int scans=0;scans<5&&!cancelled(cancel);scans++){
-            List<Entry> page=c.source.load(c.page);
-            if(page==null)throw new IllegalStateException("Empty source response");
-            if(page.isEmpty()){c.ended=true;return;}
-            String signature=page.size()+"|"+page.get(0).identity()+"|"+page.get(page.size()-1).identity();
-            if(signature.equals(c.lastPage))throw new IllegalStateException("Repeated source page");
-            c.lastPage=signature;c.page++;
-            for(Entry entry:page)if(entry!=null&&(year==0||yearOf(entry.date)==year)&&
-                (filter==null||filter.accepts(entry)))c.buffer.add(entry);
-            Collections.sort(c.buffer,NEWEST);
-            if(!c.buffer.isEmpty())return;
+    private PageResult readPage(Source source,int page,String previous,Cancel cancel)throws Exception{
+        int limit=(year!=0||filteredSearch)?3:1;
+        int initialPage=page;String signature=previous;long start=System.nanoTime();
+        for(int i=0;i<limit;i++){
+            if(closed||cancelled(cancel))throw new InterruptedException();
+            List<Entry> received;
+            try{received=source.load(page);}
+            catch(Exception error){
+                if(page>initialPage)return new PageResult(new ArrayList<>(),signature,false,page,true);
+                throw error;
+            }
+            if(received==null)throw new IllegalStateException("Empty source response");
+            List<Entry> valid=new ArrayList<>();for(Entry e:received)if(e!=null)valid.add(e);
+            if(valid.isEmpty())return new PageResult(valid,signature,true,page,false);
+            String nextSignature=valid.size()+"|"+valid.get(0).identity()+"|"+valid.get(valid.size()-1).identity();
+            if(nextSignature.equals(signature))throw new IllegalStateException("Repeated source page");
+            signature=nextSignature;page++;
+            List<Entry> matches=new ArrayList<>();
+            for(Entry entry:valid)if((year==0||yearOf(entry.date)==year)&&
+                (filter==null||filter.accepts(entry)))matches.add(entry);
+            if(!matches.isEmpty()){
+                Collections.sort(matches,NEWEST);
+                return new PageResult(matches,signature,false,page,false);
+            }
+            if(System.nanoTime()-start>TimeUnit.MILLISECONDS.toNanos(1500))break;
         }
-        if(!cancelled(cancel))c.deferred=true;
+        return new PageResult(new ArrayList<>(),signature,false,page,false);
+    }
+    private void consume(Future<PageResult> future,Progress progress){
+        Cursor c=pending.remove(future);if(c==null)return;
+        c.pending=false;
+        try{
+            PageResult page=future.get();
+            c.page=page.nextPage;c.lastPage=page.signature;
+            if(page.ended)c.ended=true;
+            else{
+                c.buffer.addAll(page.entries);c.failed=page.failed;
+                if(c.buffer.isEmpty())c.deferred=true;
+            }
+        }catch(Exception error){c.failed=true;}
+        if(progress!=null){
+            int done=0;for(Cursor cursor:cursors)if(cursor.page>1||cursor.ended||cursor.failed)done++;
+            progress.update(done,cursors.size());
+        }
+    }
+    private void expireSlowSources(Progress progress){
+        long now=System.nanoTime();boolean expired=false;
+        java.util.Iterator<Map.Entry<Future<PageResult>,Cursor>> it=pending.entrySet().iterator();
+        while(it.hasNext()){
+            Map.Entry<Future<PageResult>,Cursor> entry=it.next();Cursor c=entry.getValue();
+            if(entry.getKey().isDone())continue;
+            long started=c.startedNanos==0?c.scheduledNanos:c.startedNanos;
+            if(now-started>=sourceTimeoutNanos){
+                it.remove();c.pending=false;c.failed=true;entry.getKey().cancel(true);expired=true;
+            }
+        }
+        if(expired&&progress!=null){
+            int done=0;for(Cursor c:cursors)if(c.page>1||c.ended||c.failed)done++;
+            progress.update(done,cursors.size());
+        }
+    }
+    static boolean sameEntry(Entry a,Entry b){
+        return a.source==b.source&&a.id.equals(b.id)&&a.title.equals(b.title)&&a.date.equals(b.date)&&
+            a.thumbnail.equals(b.thumbnail)&&a.streamUrl.equals(b.streamUrl)&&
+            a.detailUrl.equals(b.detailUrl)&&a.category.equals(b.category);
+    }
+    void close(){
+        closed=true;pool.shutdownNow();
     }
     private static boolean cancelled(Cancel cancel){
         return Thread.currentThread().isInterrupted()||(cancel!=null&&cancel.cancelled());

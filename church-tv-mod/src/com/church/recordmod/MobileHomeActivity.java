@@ -288,6 +288,7 @@ public final class MobileHomeActivity extends Activity {
     @Override public void onDestroy(){
         if(visibleHome.get()==this)visibleHome.clear();
         generation++;
+        if(sermonFeed!=null)sermonFeed.close();
         workers.shutdownNow();
         handler.removeCallbacks(liveTimer);
         handler.removeCallbacks(recordingStatusPoll);
@@ -637,6 +638,9 @@ public final class MobileHomeActivity extends Activity {
     }
     private void choose(String mode){
         if("worship".equals(mode))mode="sermons";
+        if("sermons".equals(current)&&!"sermons".equals(mode)&&sermonFeed!=null){
+            sermonFeed.close();sermonFeed=null;
+        }
         // Remember whether the current browse page was reached from Home or
         // More, so the Android Back gesture returns to its actual parent.
         if(isBrowseMode(mode) && !isBrowseMode(current))
@@ -689,9 +693,10 @@ public final class MobileHomeActivity extends Activity {
     private void renderSermons(){
         downloadButtons.clear();
         sermonLoading=false;sermonCount=0;
+        if(sermonFeed!=null)sermonFeed.close();
         final String query=sermonQuery,category=sermonCategory;
         sermonFeed=new MergedSermons(sermonSources(),sermonYear,
-            entry->SermonResults.matches(entry,query,category));
+            entry->SermonResults.matches(entry,query,category),!query.isEmpty()||!category.isEmpty());
         sermonResults=new SermonResults();
         page.removeAllViews();
         pageHeading("말씀·예배 모아보기","로고스박스와 YBSTV 예배를 한곳에서 찾아요");
@@ -784,7 +789,7 @@ public final class MobileHomeActivity extends Activity {
         java.util.List<MergedSermons.Source> sources=new java.util.ArrayList<>();
         sources.add(number->{
             String endpoint="tv_list.php?mt="+encoded(userId)+"&pg="+number+"&key=B139&list_qty=50";
-            JSONArray items=new JSONArray(request(endpoint));
+            JSONArray items=new JSONArray(request(endpoint,5000,8000));
             java.util.List<MergedSermons.Entry> found=new java.util.ArrayList<>();
             for(int i=0;i<items.length();i++){
                 JSONObject item=items.optJSONObject(i);if(item==null)continue;
@@ -799,7 +804,7 @@ public final class MobileHomeActivity extends Activity {
         for(YbsCatalog.Section section:worship.sections){
             if(!sermonCategory.isEmpty()&&!sermonCategory.equals(section.title))continue;
             sources.add(number->{
-            String html=requestYbs(YbsCatalog.listUrl(section,number));
+            String html=requestYbs(YbsCatalog.listUrl(section,number),5000,8000);
             java.util.List<YbsCatalog.Video> videos=YbsCatalog.parseList(html,section.code);
             java.util.List<MergedSermons.Entry> found=new java.util.ArrayList<>();
             for(YbsCatalog.Video video:videos)
@@ -811,6 +816,9 @@ public final class MobileHomeActivity extends Activity {
         return sources;
     }
     private void loadMoreSermons(){
+        loadMoreSermons(true);
+    }
+    private void loadMoreSermons(boolean retryFailures){
         if(sermonLoading||sermonFeed==null)return;
         sermonLoading=true;sermonMore.setEnabled(false);
         sermonStatus.setText(sermonYear==0?"양쪽 예배 목록을 확인하고 있어요…":
@@ -821,9 +829,9 @@ public final class MobileHomeActivity extends Activity {
             try{
                 result=feed.next(20,(done,total)->handler.post(()->{
                     if(job==generation&&sermonStatus!=null)
-                        sermonStatus.setText((sermonYear==0?"예배 목록 확인 중 · ":
-                            sermonYear+"년 말씀 찾는 중 · ")+done+"/"+total);
-                }),()->job!=generation);
+                        sermonStatus.setText((sermonCount>0?"말씀 "+sermonCount+"개 · 다른 예배 확인 중 · ":
+                            sermonYear==0?"예배 목록 확인 중 · ":sermonYear+"년 말씀 찾는 중 · ")+done+"/"+total);
+                }),()->job!=generation,retryFailures);
             }catch(Exception error){failure=error.getMessage();}
             final MergedSermons.Batch batch=result;final String reason=failure;
             handler.post(()->{
@@ -845,33 +853,49 @@ public final class MobileHomeActivity extends Activity {
                 final View preserved=anchor;final int preservedTop=anchorTop;
                 contentTarget=sermonItems;
                 try{for(MergedSermons.Entry entry:batch.entries){
-                    int index=sermonResults.add(entry);
-                    addMergedSermon(entry);
+                    SermonResults.Change change=sermonResults.upsert(entry);
+                    if(!change.changed)continue;
+                    if(change.oldIndex>=0){
+                        View oldCard=sermonItems.getChildAt(change.oldIndex);
+                        if(oldCard!=null){removeDownloadBindings(oldCard);sermonItems.removeViewAt(change.oldIndex);}
+                    }
+                    addMergedSermon(change.entry);
                     int last=sermonItems.getChildCount()-1;
-                    if(index<last){View card=sermonItems.getChildAt(last);sermonItems.removeViewAt(last);sermonItems.addView(card,index);}
+                    if(change.index<last){View card=sermonItems.getChildAt(last);sermonItems.removeViewAt(last);sermonItems.addView(card,change.index);}
                 }}
                 finally{contentTarget=null;}
                 if(preserved!=null)scroll.post(()->{
                     if(job==generation&&preserved.getParent()==sermonItems)
                         scroll.scrollBy(0,preserved.getTop()-preservedTop);
                 });
-                sermonCount+=batch.entries.size();
-                if(sermonCount==0&&batch.failures==0&&!batch.more)
+                sermonCount=sermonResults.size();
+                if(sermonCount==0&&batch.failures>0&&!batch.searching)
+                    sermonStatus.setText("일부 예배 목록에 연결하지 못했어요. 인터넷을 확인하고 다시 시도해 주세요.");
+                else if(sermonCount==0&&batch.failures==0&&!batch.more)
                     sermonStatus.setText(sermonYear==0?"등록된 예배가 없어요.":sermonYear+"년 예배가 없어요.");
                 else sermonStatus.setText("말씀 "+sermonCount+"개 · 로고스박스 + YBSTV"+
                     (batch.failures>0?"\n일부 예배 목록을 불러오지 못했어요. 다시 시도할 수 있어요.":
                      batch.searching?"\n다른 예배 목록도 계속 찾는 중이에요.":""));
                 sermonMore.setText(batch.failures>0?"더 불러오기 · 연결 다시 시도":
-                    batch.searching?"이 연도 더 찾아보기":"말씀 더 불러오기");
+                    batch.searching?"다른 예배 더 찾아보기":"말씀 더 불러오기");
                 sermonMore.setVisibility(batch.more?View.VISIBLE:View.GONE);
-                if(batch.searching&&batch.more&&batch.failures==0){
-                    sermonStatus.setText("말씀 "+sermonCount+"개 · 다른 예배도 계속 찾는 중…");
-                    handler.postDelayed(()->{if(job==generation)loadMoreSermons();},250);
+                if(batch.searching&&batch.more&&(sermonCount<20||batch.initialPending)){
+                    sermonStatus.setText("말씀 "+sermonCount+"개 · 다른 예배도 계속 찾는 중…"+
+                        (batch.failures>0?"\n일부 예배는 연결되지 않았어요. 아래에서 다시 시도할 수 있어요.":""));
+                    handler.postDelayed(()->{if(job==generation)loadMoreSermons(false);},150);
                 }
                 if(batch.entries.isEmpty()&&sermonCount>0&&!batch.more)
                     Toast.makeText(this,"마지막 말씀까지 불러왔어요",Toast.LENGTH_SHORT).show();
             });
         });
+    }
+    private void removeDownloadBindings(View card){
+        java.util.Iterator<DownloadBinding> iterator=downloadButtons.iterator();
+        while(iterator.hasNext()){
+            android.view.ViewParent parent=iterator.next().button.getParent();
+            while(parent instanceof View&&parent!=card)parent=parent.getParent();
+            if(parent==card)iterator.remove();
+        }
     }
     private void addMergedSermon(MergedSermons.Entry entry){
         try{
@@ -1362,10 +1386,13 @@ public final class MobileHomeActivity extends Activity {
         }catch(Exception ignored){return "";}
     }
     private String request(String endpoint)throws Exception {
+        return request(endpoint,10000,15000);
+    }
+    private String request(String endpoint,int connectMs,int readMs)throws Exception {
         URL url=new URL(API+endpoint);
         HttpURLConnection conn=(HttpURLConnection)url.openConnection();
         conn.setInstanceFollowRedirects(true);
-        conn.setConnectTimeout(10000);conn.setReadTimeout(15000);
+        conn.setConnectTimeout(connectMs);conn.setReadTimeout(readMs);
         conn.setRequestProperty("User-Agent","YonseiChurchMobile/1.0 Android");
         conn.setRequestProperty("Accept","application/json");
         try{
@@ -1384,12 +1411,15 @@ public final class MobileHomeActivity extends Activity {
         }finally{conn.disconnect();}
     }
     private String requestYbs(String address)throws Exception {
+        return requestYbs(address,10000,15000);
+    }
+    private String requestYbs(String address,int connectMs,int readMs)throws Exception {
         String currentUrl=address;
         for(int redirects=0;redirects<4;redirects++){
             if(!YbsCatalog.isOfficialUrl(currentUrl))throw new Exception("허용되지 않은 주소");
             HttpURLConnection conn=(HttpURLConnection)new URL(currentUrl).openConnection();
             conn.setInstanceFollowRedirects(false);
-            conn.setConnectTimeout(10000);conn.setReadTimeout(15000);
+            conn.setConnectTimeout(connectMs);conn.setReadTimeout(readMs);
             conn.setRequestProperty("User-Agent","Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36");
             conn.setRequestProperty("Accept","text/html,application/xhtml+xml");
             try{

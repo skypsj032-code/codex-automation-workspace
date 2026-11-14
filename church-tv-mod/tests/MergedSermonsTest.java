@@ -43,8 +43,12 @@ public final class MergedSermonsTest {
         MergedSermons historic=new MergedSermons(Collections.singletonList(longHistory),2020);
         MergedSermons.Batch progress=historic.next(10,null,()->false);
         check(progress.entries.isEmpty()&&progress.searching&&progress.more,"long year search is resumable");
-        MergedSermons.Batch found=historic.next(10,null,()->false);
-        check(found.entries.size()==1&&found.entries.get(0).id.equals("108"),"later pages remain searchable");
+        boolean laterFound=false;
+        for(int round=0;round<12&&!laterFound;round++){
+            MergedSermons.Batch found=historic.next(10,null,()->false);
+            for(MergedSermons.Entry entry:found.entries)if(entry.id.equals("108"))laterFound=true;
+        }
+        check(laterFound,"later pages remain searchable in incremental rounds");
         System.out.println("MERGED_SERMONS_PASS");
     }
 }

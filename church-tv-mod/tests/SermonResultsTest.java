@@ -21,6 +21,12 @@ public final class SermonResultsTest {
         check(SermonResults.matches(item("4","주일 2부 예배 말씀","2020-01-01","",MergedSermons.LOGOS),"", "주일 2부 예배"),
             "native results use the title when category metadata is absent");
         check(!SermonResults.matches(results.get(2),"", "금요철야예배"),"other categories are excluded");
+        SermonResults duplicates=new SermonResults();
+        duplicates.add(new MergedSermons.Entry("55","같은 말씀","2020-12-01","","","https://example.test/55",MergedSermons.YBS,"금요철야예배"));
+        duplicates.add(new MergedSermons.Entry("55","같은 말씀","2020-12-01","","https://example.test/video","",MergedSermons.LOGOS));
+        check(duplicates.size()==1,"a later copy of a sermon must update the card, not duplicate it");
+        check(duplicates.get(0).source==(MergedSermons.LOGOS|MergedSermons.YBS)&&!duplicates.get(0).streamUrl.isEmpty(),
+            "later native playback details and both sources are preserved");
         MergedSermons.Source nativeFeed=page->page==1?
             Collections.singletonList(item("31","말씀 새해","2020-01-01","",MergedSermons.LOGOS)):
             Collections.emptyList();
@@ -30,11 +36,12 @@ public final class SermonResultsTest {
             Collections.emptyList();
         MergedSermons feed=new MergedSermons(Arrays.asList(nativeFeed,website),2020,
             entry->SermonResults.matches(entry,"말씀",""));
-        MergedSermons.Batch first=feed.next(20,null,()->false),later=feed.next(20,null,()->false);
-        check(first.searching&&first.entries.size()==1&&later.entries.size()==1,"both sources are searched across batches");
         SermonResults combined=new SermonResults();
-        for(MergedSermons.Entry entry:first.entries)combined.add(entry);
-        for(MergedSermons.Entry entry:later.entries)combined.add(entry);
+        for(int round=0;round<12&&combined.size()<2;round++){
+            MergedSermons.Batch batch=feed.next(20,null,()->false);
+            for(MergedSermons.Entry entry:batch.entries)combined.add(entry);
+        }
+        check(combined.size()==2,"both sources are searched across incremental batches");
         check(combined.get(0).id.equals("40")&&combined.get(1).id.equals("31"),"later website results sort before earlier native results");
         System.out.println("SERMON_RESULTS_PASS");
     }
