@@ -81,27 +81,27 @@ public class SettingsActivity extends Activity {
         selection("기본 화면 방향","orientation",
             new String[]{"세로 화면 (기본)","가로 화면","자동 회전"},
             new String[]{"portrait","landscape","auto"},
-            "영상 재생 화면과 일반 화면에 적용됩니다.");
-        toggle("홈 화면에서 자동 작은창(PiP)","pip_home",true,
+            "일반 화면에 적용됩니다. 전체화면에서는 가로로 볼 수 있어요.");
+        toggle("홈으로 나가면 작은창으로 보기","pip_home",true,
             "방송 재생 중 홈 버튼이나 제스처로 나가면 작은창으로 전환합니다.");
         toggle("플레이어의 작은창 버튼","pip_button",true,
             "영상 화면에서 직접 작은창을 켜는 버튼을 표시합니다.");
-        toggle("화면을 꺼도 오디오 재생","background_audio",true,
+        toggle("화면을 꺼도 소리 재생","background_audio",true,
             "듣기 모드와 화면 잠금 중 연속 재생을 허용합니다.");
 
         section("녹화 · 보관함");
         toggle("라이브 영상 녹화","video_record",true,
-            "지원하는 비암호화 라이브 방송을 영상으로 저장합니다.");
+            "지원하는 라이브 방송을 영상으로 저장합니다.");
         toggle("라이브 음성 녹음","audio_record",true,
-            "지원하는 AAC 방송 음성을 M4A 또는 AAC 파일로 저장합니다.");
+            "지원하는 라이브 방송에서 소리만 저장합니다.");
         toggle("화면 잠금 중 녹화 유지","background_record",true,
-            "다른 앱으로 전환하거나 화면을 꺼도 녹화 서비스를 유지합니다.");
+            "다른 앱을 열거나 화면을 꺼도 녹화·녹음을 계속합니다.");
         toggle("Wi-Fi에서만 녹화 시작","wifi_only",false,
             "모바일 데이터 사용을 원하지 않을 때 켜 주세요.");
         toggle("Wi-Fi에서만 다운로드","download_wifi_only",false,
             "설정하면 Wi-Fi에서만 다운로드하고, 연결이 끊기면 다시 시도할 수 있어요.");
-        toggle("녹화 알림에 진행상태 표시","notification_detail",true,
-            "경과 시간, 저장 용량, 중지·저장 버튼을 표시합니다.");
+        toggle("녹화·녹음 알림에 자세한 정보 표시","notification_detail",true,
+            "저장 용량과 진행 정보를 함께 표시합니다. 녹화·녹음 중에는 경과 시간과 중지 버튼이 보여요.");
         Button library=AppleStyle.button(this,"내 보관함 열기  ›",false);
         library.setOnClickListener(v->LogosMotion.start(this,
             new android.content.Intent(this,RecordingLibraryActivity.class)));
@@ -138,9 +138,9 @@ public class SettingsActivity extends Activity {
             new String[]{"mobile","tv"},
             "TV용 플레이어는 모바일 화면과 일부 녹화 기능이 다를 수 있습니다.");
         selection("영상 녹화 파일 형식","video_format",
-            new String[]{"MP4 우선 · 실패 시 TS","원본 TS 저장 (HLS)"},
+            new String[]{"MP4 우선 · 안 되면 원본 형식","방송 원본 형식으로 저장"},
             new String[]{"mp4","ts"},
-            "일부 기기에서 TS는 내부 재생이 어려울 수 있습니다.");
+            "원본 형식은 일부 휴대폰에서 재생하기 어려울 수 있어요.");
         toggle("추가 플레이어 조작 표시","show_controls",true,
             "작은창, 듣기 모드, 녹화 옵션을 표시합니다.");
         if(android.os.Build.VERSION.SDK_INT>=33 &&
@@ -162,6 +162,7 @@ public class SettingsActivity extends Activity {
             .setNegativeButton("취소",null)
             .setPositiveButton("초기화",(dialog,which)->{
                 AppSettings.prefs(this).edit().clear().apply();
+                FullscreenPlayer.resetPreferences(this);
                 ScheduledRecordingManager.rescheduleAll(this);
                 ChurchQuickWidget.updateAll(this);
                 LauncherIconManager.ensure(this);
@@ -170,8 +171,8 @@ public class SettingsActivity extends Activity {
             }).show());
         root.addView(reset,full());
         TextView foot=makeText(
-            "일부 영상은 원본 방송 형식이나 기기의 코덱 지원 여부에 따라 "+
-            "MP4로 저장되거나 재생되지 않을 수 있습니다. 녹화파일은 보관함에서 관리할 수 있어요.",
+            "방송과 휴대폰에 따라 일부 영상은 저장하거나 재생하기 어려울 수 있어요. "+
+            "저장한 파일은 보관함에서 확인할 수 있습니다.",
             12,AppleStyle.SECONDARY);
         foot.setPadding(dp(3),dp(15),dp(3),dp(8));
         root.addView(foot,full());
@@ -192,7 +193,7 @@ public class SettingsActivity extends Activity {
         LinearLayout choices=new LinearLayout(this);
         choices.setOrientation(LinearLayout.HORIZONTAL);
         final String[] ids={"system","light","dark"};
-        final String[] labels={"자동","라이트","다크"};
+        final String[] labels={"자동","밝게","어둡게"};
         for(int i=0;i<ids.length;i++){
             final String id=ids[i];
             boolean active=id.equals(saved);

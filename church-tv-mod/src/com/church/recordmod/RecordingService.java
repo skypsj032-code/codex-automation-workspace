@@ -13,6 +13,8 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.os.IBinder;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.MediaStore;
 import java.io.BufferedReader;
@@ -48,6 +50,7 @@ public class RecordingService extends Service {
     public static final String EXTRA_WIDGET_DURATION_MINUTES="widget_duration_minutes";
     public static final String EXTRA_URL="record_url";
     public static final String EXTRA_MODE="record_mode";
+    public static final String EXTRA_IS_LIVE="record_source_live";
     public static final String MODE_AUDIO="audio";
     public static volatile boolean activeNow=false;
     public static volatile boolean recordingAudioNow=false;
@@ -58,7 +61,11 @@ public class RecordingService extends Service {
         return active!=null&&file!=null&&active.equals(file);
     }
     private static volatile String widgetState="";
-    public static String publicStatus(){return widgetState;}
+    private static volatile long captureStartElapsed,publicBytes;
+    public static String publicStatus(){
+        return RecordingProgress.status(widgetState,captureStartElapsed,SystemClock.elapsedRealtime(),
+            publicBytes,activeNow,finishingNow);
+    }
     public static void showQuickCheck(android.content.Context context,String text){
         widgetState=text==null?"라이브 방송 확인 중":text;
         ChurchQuickWidget.updateAll(context);
@@ -85,12 +92,22 @@ public class RecordingService extends Service {
     private volatile String savedMediaMime;
     private volatile String savedMediaName;
     private volatile String originalStreamUrl;
+    private volatile boolean sourceIsLive=true;
     private volatile long written;
     private volatile File captureTempFile;
     private volatile boolean captureNeedsRemux;
     private volatile boolean recoveryPending;
     private volatile boolean hadNetworkInterruption;
+    private volatile boolean completedWasAudio;
     private volatile String state="녹화 준비 중";
+    private final Handler progressHandler=new Handler(Looper.getMainLooper());
+    private final Runnable progressTick=new Runnable(){
+        @Override public void run(){
+            if(!running||finishingNow)return;
+            if(captureStartElapsed>0)updateStatus();
+            progressHandler.postDelayed(this,10000);
+        }
+    };
 
     @Override public void onCreate(){
         super.onCreate();
@@ -111,7 +128,8 @@ public class RecordingService extends Service {
                  (scheduleId<0||scheduleId!=intent.getIntExtra(EXTRA_SCHEDULE_ID,-1)))
                 return START_NOT_STICKY;
             if(task!=null)finishingNow=true;
-            state="녹화 종료 요청 · 파일 정리 중";
+            state=recordingAudioNow?"녹음 중지 · 파일 저장 중":"녹화 중지 · 파일 저장 중";
+            lastUiUpdate=0;
             updateStatus();
             PlaybackSessionService.recordingStateChanged();
             running=false;
@@ -131,6 +149,7 @@ public class RecordingService extends Service {
         }
         final String url=intent.getStringExtra(EXTRA_URL);
         resolveLive=intent.getBooleanExtra(EXTRA_RESOLVE_LIVE,false);
+        sourceIsLive=resolveLive||intent.getBooleanExtra(EXTRA_IS_LIVE,true);
         waitForLive=intent.getBooleanExtra(EXTRA_WAIT_LIVE,false);
         liveWaitDeadlineMillis=intent.getLongExtra(EXTRA_WAIT_UNTIL,0);
         scheduleId=intent.getIntExtra(EXTRA_SCHEDULE_ID,-1);
@@ -155,6 +174,7 @@ public class RecordingService extends Service {
             stopSelf();return START_NOT_STICKY;
         }
         recordingAudioNow=MODE_AUDIO.equals(intent.getStringExtra(EXTRA_MODE));
+        completedWasAudio=recordingAudioNow;
         if(recordingAudioNow && !AppSettings.enabled(this,AppSettings.AUDIO_RECORD)){
             announceFailure("설정에서 라이브 음성 녹음이 꺼져 있습니다");
             stopSelf();return START_NOT_STICKY;
@@ -164,6 +184,7 @@ public class RecordingService extends Service {
             stopSelf();return START_NOT_STICKY;
         }
         startWallClock=System.currentTimeMillis();
+        captureStartElapsed=0;publicBytes=0;
         running=true;activeNow=true;finishingNow=false;written=0;
         state=resolveLive?"라이브 방송 시작 확인 중":
             (recordingAudioNow?"음성 녹음 연결 중":"영상 녹화 연결 중");
@@ -172,6 +193,8 @@ public class RecordingService extends Service {
         hadNetworkInterruption=false;
         widgetState=state;
         startForeground(ID,notifyBuild(state,true));
+        progressHandler.removeCallbacks(progressTick);
+        progressHandler.postDelayed(progressTick,10000);
         ChurchQuickWidget.updateAll(this);
         PlaybackSessionService.recordingStateChanged();
         task=new Thread(new Runnable(){
@@ -254,13 +277,16 @@ public class RecordingService extends Service {
             }
             // Capture stop time, not the later conversion/save time.
             finishingNow=true;
+            state=audio?"음성 파일 저장 중":"영상 파일 저장 중";
+            lastUiUpdate=0;
+            updateStatus();
             PlaybackSessionService.recordingStateChanged();
             long recordingEndedAt=System.currentTimeMillis();
             if(captured==null || captured.length()<512){
                 if(captureError!=null)throw new IOException("저장할 데이터가 없습니다: "+captureError);
                 throw new IOException("저장할 영상 데이터가 없습니다");
             }
-            state=audio?"M4A 음성 파일 생성 중":"MP4 파일 생성 중";
+            state=audio?"음성 파일 저장 중":"영상 파일 저장 중";
             updateStatus();
             File finished=captured;
             // Android MediaStore normalizes video/mp2t to .m2ts. Use the
@@ -364,24 +390,28 @@ public class RecordingService extends Service {
             RecordingNames.enqueue(this,savedMediaUri,name,mime);
             published=true;
             outcome=playbackUnverified?
-                "녹화 원본 보존(앱 재생 확인 실패) · 다른 앱 또는 복구 필요: "+name:
+                "파일은 저장했지만 이 앱에서 재생을 확인하지 못했어요: "+name:
                 audio?
-                (originalPreserved?"음성 분리 실패 · 원본 방송 저장: ":
-                 fallbackAac?"AAC 음성 저장 완료(M4A 변환 오류): ":
-                 "M4A 음성 저장 완료: ")+name:
-                (conversionError==null?"MP4 저장 완료: ":"TS 저장 완료(MP4 미지원): ")+name;
+                (originalPreserved?"음성만 저장하지 못해 방송 원본을 보관했어요: ":
+                 "음성 저장 완료: ")+name:
+                "영상 저장 완료: "+name;
             if(captureError!=null)
-                outcome="녹화가 중단되어 일부만 저장됨 · "+captureError+" · "+name;
+                outcome="연결이 끊겨 일부만 저장됐어요. 파일을 확인해 주세요: "+name;
             else if(hadNetworkInterruption)
-                outcome="연결이 끊겼다가 복구됨 · 일부 누락 여부 확인 · "+name;
+                outcome="연결이 끊겼다가 다시 이어졌어요. 파일을 확인해 주세요: "+name;
         }catch(Exception ex){
-            outcome="녹화 저장 오류: "+ex.getMessage();
+            android.util.Log.e("ChurchRecorder","Recording could not be saved",ex);
+            String why=ex.getMessage();
+            outcome=why!=null&&why.contains("지원하지")?
+                "이 방송은 녹화·녹음할 수 없어요.":
+                "저장하지 못했어요. 인터넷 연결과 저장 공간을 확인해 주세요.";
             if(originalScheduleId>=0)ScheduledRecordingManager.reportSkipped(this,originalScheduleId,
                 "예약 녹화를 저장하지 못했습니다: "+(ex.getMessage()==null?"오류":ex.getMessage()));
             if(destStream!=null){try{destStream.close();}catch(IOException ignored){}destStream=null;}
             if(!published)try{finishOutput(false);}catch(IOException ignored){}
         }finally{
             running=false;activeNow=false;recordingAudioNow=false;
+            progressHandler.removeCallbacks(progressTick);
             resolveLive=false;waitForLive=false;liveWaitDeadlineMillis=0;
             scheduledStopMillis=0;scheduleId=-1;
             widgetDurationMinutes=0;fromQuickWidget=false;
@@ -657,7 +687,7 @@ public class RecordingService extends Service {
                 if(failures>0){
                     android.util.Log.i("ChurchRecorder","REC_HLS_RESUMED");
                     failures=0;
-                    state="방송 연결 복구 · 녹화 중 · 일부 누락 여부 확인";
+                    state=recordingAudioNow?"방송 연결이 다시 이어졌어요 · 녹음 중":"방송 연결이 다시 이어졌어요 · 녹화 중";
                     lastUiUpdate=0;updateStatus();
                 }
                 if(end)return;
@@ -725,7 +755,9 @@ public class RecordingService extends Service {
         if(count<=0)return;
         boolean first=written==0;
         written+=count;
-        if(first){
+        publicBytes=written;
+        if(first&&!finishingNow){
+            captureStartElapsed=Math.max(1,SystemClock.elapsedRealtime());
             state=recordingAudioNow?"음성 녹음 중":"영상 녹화 중";
             lastUiUpdate=0;
             updateStatus();
@@ -764,7 +796,7 @@ public class RecordingService extends Service {
         Intent i;
         if(originalStreamUrl!=null){
             i=new Intent(this,MobilePlayerActivity.class);
-            i.putExtra("liveUrl",originalStreamUrl);
+            i.putExtra(PlaybackSource.recordingPlayerExtra(sourceIsLive),originalStreamUrl);
         }else{
             i=new Intent(this,MobileHomeActivity.class);
             i.putExtra("open_tab","live");
@@ -778,29 +810,33 @@ public class RecordingService extends Service {
         Notification.Builder b=Build.VERSION.SDK_INT>=26?
               new Notification.Builder(this,ongoing?CHANNEL:FINISHED_CHANNEL):
               new Notification.Builder(this);
-        String title=ongoing?(written<=0?
-            (recordingAudioNow?"♫ 음성 녹음 연결 중":"● 영상 녹화 연결 중"):
-            (recordingAudioNow?"♫ 연세중앙교회 음성 녹음 중":"● 연세중앙교회 영상 녹화 중")):
-            savedMediaUri!=null?"녹화 저장 완료 · 이름 정하기":"연세중앙교회 녹화 결과";
-        long elapsed=startWallClock>0?System.currentTimeMillis()-startWallClock:0;
+        boolean capturing=ongoing&&!finishingNow&&written>0&&captureStartElapsed>0;
+        String title=ongoing?(finishingNow?
+            (recordingAudioNow?"♫ 음성 파일 저장 중":"● 영상 파일 저장 중"):
+            (written<=0?(recordingAudioNow?"♫ 음성 녹음 연결 중":"● 영상 녹화 연결 중"):
+            (recordingAudioNow?"♫ 음성 녹음 중":"● 영상 녹화 중"))):
+            savedMediaUri!=null?(completedWasAudio?"녹음 저장 완료 · 이름 정하기":"녹화 저장 완료 · 이름 정하기"):
+                (completedWasAudio?"음성 녹음 결과":"영상 녹화 결과");
+        long elapsed=capturing?Math.max(0,SystemClock.elapsedRealtime()-captureStartElapsed):0;
         String size=String.format(Locale.KOREA,"%.1f MB",written/1048576.0);
         String recorderMode=scheduleId>=0?"예약 녹화":
             (fromQuickWidget?"위젯 녹화":"수동 녹화");
         String remaining=fromQuickWidget&&widgetDurationMinutes==0?
             " · 수동 종료": scheduledStopMillis>0?
             " · 남은 "+duration(Math.max(0,scheduledStopMillis-System.currentTimeMillis())):"";
-        String detail=details && ongoing?
+        String detail=details && capturing?
             duration(elapsed)+" 경과  ·  "+size+
             "  ·  "+recorderMode+remaining:
             message;
-        String content=ongoing?(details?message+"  |  "+detail:message):message;
+        String content=ongoing&&details&&capturing?message+"  ·  "+detail:message;
         b.setSmallIcon(ongoing?android.R.drawable.stat_sys_download:
                        android.R.drawable.stat_sys_download_done)
          .setContentTitle(title)
          .setContentText(content)
-         .setSubText(ongoing&&details?"연세중앙교회 · 녹화 진행 정보":null)
-         .setWhen(startWallClock>0?startWallClock:System.currentTimeMillis())
-         .setShowWhen(true)
+         .setSubText(capturing&&details?"연세중앙교회":null)
+         .setWhen(capturing?System.currentTimeMillis()-elapsed:System.currentTimeMillis())
+         .setShowWhen(!ongoing||capturing)
+         .setUsesChronometer(capturing)
          .setOnlyAlertOnce(ongoing).setOngoing(ongoing).setAutoCancel(!ongoing)
          .setGroup(ongoing?"church_active_recording":"church_completed_recording")
          .setCategory(ongoing?Notification.CATEGORY_SERVICE:Notification.CATEGORY_STATUS)
@@ -828,7 +864,7 @@ public class RecordingService extends Service {
             Intent library=new Intent(this,RecordingLibraryActivity.class);
             library.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             PendingIntent openLibrary=PendingIntent.getActivity(this,95,library,mutableFlags());
-            b.addAction(android.R.drawable.ic_media_play,"▶ 녹화 보관함",openLibrary);
+            b.addAction(android.R.drawable.ic_media_play,"▶ 보관함",openLibrary);
             Intent direct=new Intent(this,RecordedMediaActivity.class);
             direct.setAction("com.church.recordmod.OPEN_FINISHED_RECORDING");
             direct.setData(savedMediaUri);
@@ -853,16 +889,17 @@ public class RecordingService extends Service {
         return b.build();
     }
     private void updateStatus() {
-        long now=System.currentTimeMillis();
+        long now=SystemClock.elapsedRealtime();
         if(now-lastUiUpdate<1300) return;
         lastUiUpdate=now;
-        widgetState=state+" · "+duration(now-startWallClock)+" · "+
-            String.format(Locale.KOREA,"%.1f MB",written/1048576.0);
+        widgetState=state;
+        publicBytes=written;
         NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
         nm.notify(ID,notifyBuild(state,true));
         ChurchQuickWidget.updateAll(this);
     }
     @Override public void onDestroy() {
+        progressHandler.removeCallbacksAndMessages(null);
         running=false;
         Thread t=task;if(t!=null)t.interrupt();
         HttpURLConnection c=current;if(c!=null)c.disconnect();

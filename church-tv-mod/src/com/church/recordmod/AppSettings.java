@@ -120,6 +120,8 @@ public final class AppSettings {
     }
     public static void applyOrientation(Activity a) {
         if(a==null||a.isFinishing())return;
+        if(a instanceof FullscreenPlayer.OrientationOwner &&
+           ((FullscreenPlayer.OrientationOwner)a).isFullscreenPlayerActive())return;
         int mode=requested(a);
         if(a.getRequestedOrientation()!=mode)a.setRequestedOrientation(mode);
     }

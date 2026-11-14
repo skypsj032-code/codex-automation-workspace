@@ -1,6 +1,10 @@
 package com.church.recordmod;
 public final class PlaybackSourceTest {
     public static void main(String[] args){
+        if(!"liveUrl".equals(PlaybackSource.recordingPlayerExtra(true)))
+            throw new AssertionError("Live recording notification must reopen a live player");
+        if(!"bannerUrl".equals(PlaybackSource.recordingPlayerExtra(false)))
+            throw new AssertionError("Recorded replay notification must reopen a replay player");
         if(!PlaybackSource.supported("https://example.org/a.m3u8")||
            !PlaybackSource.supported("http://127.0.0.1/a.mp4")||
            !PlaybackSource.supported("content://media/external/video/media/14")||

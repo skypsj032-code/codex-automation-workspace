@@ -2,6 +2,7 @@ package com.church.recordmod;
 import java.util.Locale;
 final class PlaybackSource {
     private PlaybackSource(){}
+    static String recordingPlayerExtra(boolean live){return live?"liveUrl":"bannerUrl";}
     static boolean supported(String value){
         if(value==null)return false;
         int sep=value.indexOf("://");

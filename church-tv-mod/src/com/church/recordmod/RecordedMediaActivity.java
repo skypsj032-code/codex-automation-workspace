@@ -33,7 +33,7 @@ import android.widget.Toast;
 import android.widget.VideoView;
 
 /** Plays completed app recordings opened by tapping the result notification. */
-public final class RecordedMediaActivity extends Activity {
+public final class RecordedMediaActivity extends Activity implements FullscreenPlayer.OrientationOwner {
     private boolean renderedDark;
     public static final String EXTRA_MEDIA_URI="recorded_media_uri";
     public static final String EXTRA_MIME="recorded_media_mime";
@@ -41,6 +41,10 @@ public final class RecordedMediaActivity extends Activity {
 
     private final Handler ui=new Handler(Looper.getMainLooper());
     private VideoView video;
+    private MediaPlayer savedVideoPlayer;
+    private FullscreenPlayer fullscreen;
+    private MediaController nativeController;
+    public boolean isFullscreenPlayerActive(){return fullscreen!=null&&fullscreen.isActive();}
     private FrameLayout rootFrame;
     private FrameLayout videoSlot;
     private MediaPlayer audio;
@@ -90,6 +94,7 @@ public final class RecordedMediaActivity extends Activity {
         super.onNewIntent(intent);
         if(intent==null)return;
         setIntent(intent);
+        if(fullscreen!=null){fullscreen.exit();fullscreen.destroy();fullscreen=null;}
         // singleTask playback windows are reused by Android when opening a
         // second recording. Rebind to the NEW URI instead of replaying stale media.
         stopAll();
@@ -246,6 +251,15 @@ public final class RecordedMediaActivity extends Activity {
             frame.addView(video,new FrameLayout.LayoutParams(-1,dp(235)));
             videoSlot.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,oright,obottom)->positionVideo());
             videoSlot.post(this::positionVideo);
+            Button fullscreenButton=button("⛶ 전체화면");
+            fullscreenButton.setContentDescription("저장한 영상을 전체화면으로 보기");
+            fullscreenButton.setOnClickListener(v->{
+                if(nativeController!=null)nativeController.hide();
+                if(fullscreen!=null)fullscreen.enter();
+            });
+            LinearLayout.LayoutParams fullButtonParams=new LinearLayout.LayoutParams(-1,dp(48));
+            fullButtonParams.topMargin=dp(5);
+            content.addView(fullscreenButton,fullButtonParams);
             status=text("저장한 영상 여는 중…",13);
             status.setMinHeight(dp(44));
             status.setPadding(dp(4),dp(9),dp(4),dp(8));
@@ -259,6 +273,7 @@ public final class RecordedMediaActivity extends Activity {
             });
             content.addView(toggle,new LinearLayout.LayoutParams(-1,dp(48)));
             MediaController mc=new MediaController(this);
+            nativeController=mc;
             mc.setAnchorView(video);
             video.setMediaController(mc);
         }
@@ -288,10 +303,41 @@ public final class RecordedMediaActivity extends Activity {
         help.setTextColor(AppleStyle.SECONDARY);
         help.setPadding(dp(4),dp(14),dp(4),dp(8));
         content.addView(help);
+        if(!audioFile){
+            fullscreen=new FullscreenPlayer(this,frame,contentScroll,video,new FullscreenPlayer.Host(){
+                public MediaController.MediaPlayerControl player(){return video;}
+                public MediaPlayer mediaPlayer(){return savedVideoPlayer;}
+                public boolean isLive(){return false;}
+                public String title(){return name;}
+                public boolean hasRecordingActions(){return false;}
+                public void togglePlayback(){
+                    if(video==null)return;
+                    try{
+                        if(video.isPlaying()){userPaused=true;video.pause();}
+                        else{userPaused=false;video.start();}
+                        refreshAutomaticPip();
+                    }catch(Exception ignored){}
+                }
+                public void openPip(){
+                    if(Build.VERSION.SDK_INT<26){
+                        Toast.makeText(RecordedMediaActivity.this,"이 기기는 작은창을 지원하지 않아요",Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    try{enterPictureInPictureMode(new PictureInPictureParams.Builder()
+                        .setAspectRatio(new Rational(16,9)).build());}
+                    catch(Exception e){Toast.makeText(RecordedMediaActivity.this,"작은창 설정을 확인해 주세요",Toast.LENGTH_SHORT).show();}
+                }
+                public void toggleListening(){}
+                public void recordVideo(){}
+                public void recordAudio(){}
+                public void moreOptions(){fileOptions();}
+                public void restoreVideoPosition(){if(videoSlot!=null)videoSlot.post(()->positionVideo());}
+            });
+        }
     }
     private void fileOptions(){
         final String[] entries=audioFile?
-            new String[]{"이름 변경","파형 정밀 편집","NotebookLM으로 보내기",
+            new String[]{"이름 변경","음성 편집","NotebookLM으로 보내기",
                 "파일 공유","다른 앱으로 재생","보관함으로 돌아가기"}:
             new String[]{"이름 변경","NotebookLM으로 보내기","파일 공유","다른 앱으로 재생","보관함으로 돌아가기"};
         new android.app.AlertDialog.Builder(this)
@@ -305,7 +351,7 @@ public final class RecordedMediaActivity extends Activity {
                     i.putExtra(RecordingNameActivity.EXTRA_DIRECT_NAME,name);
                     i.putExtra(RecordingNameActivity.EXTRA_DIRECT_MIME,mime);
                     startInsideApp(i);
-                }else if("파형 정밀 편집".equals(action)){
+                }else if("음성 편집".equals(action)){
                     stopAll();
                     Intent i=new Intent(this,AudioEditorActivity.class);
                     i.putExtra(AudioEditorActivity.EXTRA_URI,saved.toString());
@@ -327,7 +373,8 @@ public final class RecordedMediaActivity extends Activity {
         try{LogosMotion.start(this,target);}
         catch(Exception ex){
             navigatingInsideApp=false;
-            Toast.makeText(this,"화면을 열지 못했습니다: "+ex.getMessage(),
+            android.util.Log.e("LogosboxRecordPlayer","Could not open screen",ex);
+            Toast.makeText(this,"화면을 열지 못했어요. 다시 시도해 주세요.",
                 Toast.LENGTH_LONG).show();
         }
     }
@@ -363,7 +410,7 @@ public final class RecordedMediaActivity extends Activity {
         LogosNavigation.go(this,"library");
     }
     private void positionVideo(){
-        if(pip||video==null||videoSlot==null||rootFrame==null)return;
+        if(pip||(fullscreen!=null&&fullscreen.isActive())||video==null||videoSlot==null||rootFrame==null)return;
         if(videoSlot.getWidth()<=0)return;
         int[] rootPos=new int[2],targetPos=new int[2];
         rootFrame.getLocationInWindow(rootPos);
@@ -464,7 +511,7 @@ public final class RecordedMediaActivity extends Activity {
                     }catch(Exception ex){
                         android.util.Log.e("LogosboxRecordPlayer",
                             "Audio start failed",ex);
-                        status.setText("녹음 재생 시작 오류 · 다른 앱으로 열기를 눌러 주세요");
+                        status.setText("재생할 수 없어요. 파일 옵션에서 다른 앱으로 재생해 보세요.");
                     }
                 });
                 audio.setOnCompletionListener(p->{
@@ -475,16 +522,14 @@ public final class RecordedMediaActivity extends Activity {
                     preparing=false;
                     android.util.Log.e("LogosboxRecordPlayer",
                         "M4A playback failure what="+what+" extra="+extra);
-                    status.setText("음성 재생 오류 ("+what+"/"+extra+
-                        ") · 다른 앱으로 열기를 눌러 주세요");
+                    status.setText("음성을 재생할 수 없어요. 파일 옵션에서 다른 앱으로 재생해 보세요.");
                     return true;
                 });
                 audio.prepareAsync();
             }catch(Exception e){
                 preparing=false;
                 android.util.Log.e("LogosboxRecordPlayer","M4A open error",e);
-                status.setText("파일을 열 수 없습니다 ("+e.getClass().getSimpleName()+
-                    ") · 다른 앱으로 열기를 눌러 주세요");
+                status.setText("파일을 열 수 없어요. 파일 옵션에서 다른 앱으로 재생해 보세요.");
             }
         }else{
             try{
@@ -493,9 +538,8 @@ public final class RecordedMediaActivity extends Activity {
                 final android.widget.VideoView currentVideo=video;
                 video.setOnPreparedListener(p->{
                     if(currentVideo!=video || isFinishing())return;
-                    status.setText(recoveredVideo==null?
-                        "영상 재생 연결됨 · 실제 재생 확인 중":
-                        "복구 영상 연결됨 · 실제 재생 확인 중");
+                    savedVideoPlayer=p;
+                    status.setText("영상 재생을 준비하고 있어요.");
                     if(!userPaused){
                         try{currentVideo.start();refreshAutomaticPip();}
                         catch(Exception startError){
@@ -518,16 +562,15 @@ public final class RecordedMediaActivity extends Activity {
                                 if(currentVideo.isPlaying() &&
                                    (position>begin+120 || duration>0 && duration<4000)){
                                     status.setText(recoveredVideo==null?
-                                        "저장 영상 정상 재생 중":
-                                        "복구 영상 정상 재생 중 · 원본 보존");
+                                        "저장 영상 재생 중":
+                                        "영상 재생 중 · 원본은 그대로 있어요");
                                 }else if(!retryingSavedVideo && (duration<=0||duration>4000)){
                                     android.util.Log.w("LogosboxRecordPlayer",
                                         "Video start stuck; retrying remux position="+position+
                                         " start="+begin+" duration="+duration);
                                     retrySavedVideo(-30,-30);
                                 }else if(retryingSavedVideo){
-                                    status.setText("복구 영상이 실제로 재생되지 않았습니다. "+
-                                        "다른 앱으로 열기를 시도해 주세요.");
+                                    status.setText("영상을 재생할 수 없어요. 파일 옵션에서 다른 앱으로 재생해 보세요.");
                                 }
                             }catch(Exception stall){
                                 if(!retryingSavedVideo)retrySavedVideo(-31,-31);
@@ -540,9 +583,8 @@ public final class RecordedMediaActivity extends Activity {
                     if(!retryingSavedVideo){
                         retrySavedVideo(what,extra);
                     }else{
-                        status.setText("재생 실패 ("+what+"/"+extra+
-                            ") · 이 기기에서 지원하지 않는 코덱이거나 녹화 파일이 손상됐을 수 있어요. "+
-                            "아래의 '다른 앱으로 열기'를 눌러 주세요.");
+                        android.util.Log.e("LogosboxRecordPlayer","Saved video failed what="+what+" extra="+extra);
+                        status.setText("이 휴대폰에서 영상을 재생하지 못했어요. 파일 옵션에서 다른 앱으로 재생해 보세요.");
                     }
                     return true;
                 });
@@ -573,11 +615,12 @@ public final class RecordedMediaActivity extends Activity {
     private void retrySavedVideo(int what,int extra){
         if(retryingSavedVideo||saved==null)return;
         retryingSavedVideo=true;
+        savedVideoPlayer=null;
         final int generation=mediaGeneration;
         final Uri original=saved;
         final String originalMime=mime,originalName=name;
-        if(status!=null)status.setText("영상 재생 오류 ("+what+"/"+extra+
-            ") · 원본을 유지하면서 MP4 재생 복구를 시도합니다...");
+        android.util.Log.w("LogosboxRecordPlayer","Retrying saved video what="+what+" extra="+extra);
+        if(status!=null)status.setText("영상을 다시 열고 있어요. 원본 파일은 그대로 유지됩니다.");
         Thread repair=new Thread(()->{
             SavedPlaybackRecovery.Result result=null;
             try{
@@ -598,16 +641,16 @@ public final class RecordedMediaActivity extends Activity {
                         video.setVideoURI(ready.playbackUri);
                         video.requestFocus();
                     }catch(Exception error){
-                        status.setText("재생 복구 파일 열기 실패: "+error.getMessage());
+                        android.util.Log.e("LogosboxRecordPlayer","Recovered video failed to open",error);
+                        status.setText("영상을 열지 못했어요. 파일 옵션에서 다른 앱으로 재생해 보세요.");
                     }
                 });
             }catch(Exception error){
-                final String reason=error.getMessage();
+                android.util.Log.e("LogosboxRecordPlayer","Saved video recovery failed",error);
                 if(result!=null)result.deleteTemporary();
                 ui.post(()->{
                     if(generation==mediaGeneration&&status!=null&&!isFinishing())
-                        status.setText("저장 영상 복구 실패: "+reason+
-                            " · 원본은 남아 있어요. 아래 '다른 앱으로 열기'를 눌러 주세요.");
+                        status.setText("영상을 다시 열지 못했어요. 원본은 그대로 있어요. 파일 옵션에서 다른 앱으로 재생해 보세요.");
                 });
             }
         },"LogosboxSavedVideoRecovery");
@@ -641,10 +684,12 @@ public final class RecordedMediaActivity extends Activity {
         userPaused=true;
         ui.removeCallbacks(ticker);
         if(video!=null)try{video.stopPlayback();}catch(Exception ignored){}
+        savedVideoPlayer=null;
         if(audio!=null){try{audio.reset();audio.release();}catch(Exception ignored){}audio=null;}
         releaseAudioFocus();
     }
     @Override public void onBackPressed(){
+        if(fullscreen!=null&&fullscreen.isActive()){fullscreen.exit();return;}
         // Explicit Back navigates to the library. The PiP button stays separate.
         returnToLibrary();
     }
@@ -676,13 +721,21 @@ public final class RecordedMediaActivity extends Activity {
     @Override public void onPictureInPictureModeChanged(boolean isPiP,Configuration conf){
         super.onPictureInPictureModeChanged(isPiP,conf);
         pip=isPiP;
-        if(controls!=null)controls.setVisibility(isPiP?View.GONE:View.VISIBLE);
+        boolean expanded=fullscreen!=null&&fullscreen.isActive();
+        if(controls!=null)controls.setVisibility(isPiP||expanded?View.GONE:View.VISIBLE);
+        if(fullscreen!=null)fullscreen.onPictureInPicture(isPiP);
         if(video!=null){
             if(isPiP)video.setLayoutParams(new FrameLayout.LayoutParams(-1,-1));
-            else if(videoSlot!=null)videoSlot.post(this::positionVideo);
+            else if(!expanded&&videoSlot!=null)videoSlot.post(this::positionVideo);
         }
     }
+    @Override public void onConfigurationChanged(Configuration conf){
+        super.onConfigurationChanged(conf);
+        if(fullscreen!=null&&fullscreen.isActive())fullscreen.onConfigurationChanged();
+        else if(videoSlot!=null)videoSlot.post(this::positionVideo);
+    }
     @Override protected void onDestroy(){
+        if(fullscreen!=null)fullscreen.destroy();
         mediaGeneration++;
         stopAll();
         cleanRecoveredVideo();

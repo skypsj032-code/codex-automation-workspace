@@ -428,7 +428,7 @@ public final class RecordingLibraryActivity extends Activity {
     }
     private void showActions(Entry entry){
         String[] options=entry.offline?new String[]{"재생","NotebookLM으로 보내기","공유","삭제"}:entry.isAudio()?
-            new String[]{"재생","이름 변경","파형 편집","NotebookLM으로 보내기","공유","삭제"}:
+            new String[]{"재생","이름 변경","음성 편집","NotebookLM으로 보내기","공유","삭제"}:
             new String[]{"재생","이름 변경","NotebookLM으로 보내기","공유","삭제"};
         new AlertDialog.Builder(this)
             .setTitle(entry.name)
@@ -441,7 +441,7 @@ public final class RecordingLibraryActivity extends Activity {
                     i.putExtra(RecordingNameActivity.EXTRA_DIRECT_NAME,entry.name);
                     i.putExtra(RecordingNameActivity.EXTRA_DIRECT_MIME,entry.mime);
                     LogosMotion.start(this,i);
-                }else if("파형 편집".equals(selected)){
+                }else if("음성 편집".equals(selected)){
                     Intent i=new Intent(this,AudioEditorActivity.class);
                     i.putExtra(AudioEditorActivity.EXTRA_URI,entry.uri.toString());
                     i.putExtra(AudioEditorActivity.EXTRA_NAME,entry.name);

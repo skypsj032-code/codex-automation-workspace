@@ -173,7 +173,7 @@ public final class MobileHomeActivity extends Activity {
                     if(!active)quickRecordStop.setEnabled(true);
                 }
                 if(!active&&RecordingNames.hasPending(MobileHomeActivity.this)){
-                    quickRecordStatus.setText("✓ 녹화 저장 완료 · 눌러서 파일 이름 정하기  ›");
+                    quickRecordStatus.setText("✓ 저장 완료 · 눌러서 파일 이름 정하기  ›");
                     quickRecordStatus.setTextColor(AppleStyle.ACCENT);
                     quickRecordStatus.setClickable(true);
                     quickRecordStatus.setOnClickListener(v->{
@@ -184,7 +184,7 @@ public final class MobileHomeActivity extends Activity {
                     quickRecordStatus.setClickable(false);
                     quickRecordStatus.setOnClickListener(null);
                     if(state!=null && !state.isEmpty()){
-                        quickRecordStatus.setText((active?(RecordingService.recordingAudioNow?"♫ 라이브 녹음 · ":"● 라이브 녹화 · "):"최근 저장 상태 · ")+state);
+                        quickRecordStatus.setText((active?"":"최근 저장 상태 · ")+state);
                         quickRecordStatus.setTextColor(active?AppleStyle.ACCENT:AppleStyle.SECONDARY);
                     }else if(!quickRecordChecking){
                         quickRecordStatus.setText(
@@ -750,10 +750,10 @@ public final class MobileHomeActivity extends Activity {
         addMenuAction(browse,"문화·행사","culture",null);
         addMenuAction(browse,"기획·특집","special",null);
         addMenuAction(browse,"어린이","kids",null);
-        pageHeading("녹화·편집 도구","녹화 예약과 오디오 작업");
+        pageHeading("녹화·편집 도구","녹화 예약과 음성 편집");
         LinearLayout tools=menuGroup();
         addMenuAction(tools,"녹화 예약 관리",null,RecordingScheduleActivity.class);
-        addMenuAction(tools,"음악 파형 편집",null,AudioEditorActivity.class);
+        addMenuAction(tools,"음성·음악 편집",null,AudioEditorActivity.class);
         addMenuAction(tools,"NotebookLM · 슬라이드",null,NotebookShareActivity.class);
         pageHeading("앱 관리",null);
         addMenuAction(menuGroup(),"설정",null,SettingsActivity.class);
@@ -1344,7 +1344,7 @@ public final class MobileHomeActivity extends Activity {
         signal.setBackground(bg(AppleStyle.CANVAS,20));
         heading.addView(signal);
         card.addView(heading);
-        TextView description=text("방송 서버 상태를 확인하고 있어요.",14,AppleStyle.SECONDARY,false);
+        TextView description=text("방송 상태를 확인하고 있어요.",14,AppleStyle.SECONDARY,false);
         description.setPadding(0,dp(8),0,dp(12));
         card.addView(description);
         Button watch=AppleStyle.button(this,"라이브 화면 열기",true);
@@ -1359,7 +1359,7 @@ public final class MobileHomeActivity extends Activity {
         recordButtonSpace.topMargin=dp(8);
         card.addView(recordButtons,recordButtonSpace);
         TextView recordStatus=text(RecordingService.activeNow?
-            "● 녹화 중 · 알림에서 중지하거나 저장할 수 있어요":
+            "녹화·녹음 중 · 아래 버튼이나 알림에서 중지할 수 있어요":
             "버튼을 눌러 라이브 녹화·녹음을 시작할 수 있어요",12,AppleStyle.SECONDARY,false);
         recordStatus.setPadding(0,dp(12),0,0);
         quickRecordStatus=recordStatus;
@@ -1481,7 +1481,7 @@ public final class MobileHomeActivity extends Activity {
         }
         quickRecordChecking=true;
         if(quickRecordStatus!=null){
-            quickRecordStatus.setText("● "+(audio?"라이브 녹음":"라이브 녹화")+" 전 · 방송 서버 확인 중…");
+            quickRecordStatus.setText((audio?"녹음":"녹화")+" 전 · 방송 상태 확인 중…");
             quickRecordStatus.setTextColor(AppleStyle.ACCENT);
         }
         workers.execute(()->{
@@ -1495,14 +1495,14 @@ public final class MobileHomeActivity extends Activity {
                 quickRecordChecking=false;
                 if(isFinishing()||isDestroyed())return;
                 if(found==null||!found.open||found.url==null){
-                    String reason=problem!=null?"방송 서버 연결 실패: "+problem:
+                    String reason=problem!=null?"방송에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.":
                         (found==null?"라이브 상태를 확인하지 못했습니다":found.message);
                     if(quickRecordStatus!=null){
-                        quickRecordStatus.setText("녹화 시작 안 됨 · "+reason);
+                        quickRecordStatus.setText((audio?"녹음":"녹화")+" 시작 안 됨 · "+reason);
                         quickRecordStatus.setTextColor(AppleStyle.ACCENT);
                     }
                     new android.app.AlertDialog.Builder(this)
-                        .setTitle("지금은 라이브 녹화를 시작할 수 없어요")
+                        .setTitle(audio?"지금은 라이브 녹음을 시작할 수 없어요":"지금은 라이브 녹화를 시작할 수 없어요")
                         .setMessage(reason+"\n\n홈의 라이브 화면에서 방송이 진행되는지 확인해 주세요.")
                         .setPositiveButton("라이브 화면",(d,w)->choose("live"))
                         .setNegativeButton("닫기",null).show();
@@ -1521,10 +1521,12 @@ public final class MobileHomeActivity extends Activity {
                     else startService(record);
                     if(quickRecordStatus!=null)
                         quickRecordStatus.setText("녹화 연결 요청 완료 · 실제 시작 여부는 상단 알림창에서 확인하세요");
-                    Toast.makeText(this,"라이브 "+(audio?"음성":"영상")+" 녹화 연결 요청 중",Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this,audio?"라이브 녹음 연결 중":"라이브 녹화 연결 중",Toast.LENGTH_SHORT).show();
                 }catch(Exception e){
-                    if(quickRecordStatus!=null)quickRecordStatus.setText("녹화 시작 실패: "+e.getMessage());
-                    Toast.makeText(this,"녹화 시작 오류: "+e.getMessage(),Toast.LENGTH_LONG).show();
+                    android.util.Log.e("LogosboxHome","Recording start failed",e);
+                    if(quickRecordStatus!=null)quickRecordStatus.setText(
+                        audio?"녹음을 시작하지 못했어요. 다시 시도해 주세요.":"녹화를 시작하지 못했어요. 다시 시도해 주세요.");
+                    Toast.makeText(this,"시작하지 못했어요. 다시 시도해 주세요.",Toast.LENGTH_LONG).show();
                 }
             });
         });
@@ -2226,7 +2228,10 @@ public final class MobileHomeActivity extends Activity {
             // switch, not lifecycle navigation. Avoid two audio sources.
             if("tv".equals(AppSettings.get(this,AppSettings.PLAYBACK_ENGINE,"mobile")))
                 PlaybackSessionService.command(this,PlaybackSessionService.ACTION_STOP);
-        }catch(Exception e){Toast.makeText(this,"라이브 재생 오류: "+e.getMessage(),Toast.LENGTH_LONG).show();}
+        }catch(Exception e){
+            android.util.Log.e("LogosboxHome","Live player did not open",e);
+            Toast.makeText(this,"방송을 열지 못했어요. 다시 시도해 주세요.",Toast.LENGTH_LONG).show();
+        }
     }
     private void openStream(String url){openStream(url,null,null);}
     private void openStream(String url,String title){openStream(url,title,null);}
@@ -2268,7 +2273,8 @@ public final class MobileHomeActivity extends Activity {
             if("tv".equals(AppSettings.get(this,AppSettings.PLAYBACK_ENGINE,"mobile")))
                 PlaybackSessionService.command(this,PlaybackSessionService.ACTION_STOP);
         }catch(Exception e){
-            Toast.makeText(this,"영상을 열 수 없습니다: "+e.getMessage(),Toast.LENGTH_LONG).show();
+            android.util.Log.e("LogosboxHome","Video did not open",e);
+            Toast.makeText(this,"영상을 열지 못했어요. 다시 시도해 주세요.",Toast.LENGTH_LONG).show();
         }
     }
     private void loadImage(ImageView image,String url){

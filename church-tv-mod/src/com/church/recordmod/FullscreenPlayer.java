@@ -1,0 +1,467 @@
+package com.church.recordmod;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.pm.ActivityInfo;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.media.AudioManager;
+import android.media.MediaPlayer;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
+import android.view.GestureDetector;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
+import android.view.View;
+import android.view.ViewConfiguration;
+import android.view.WindowManager;
+import android.view.accessibility.AccessibilityManager;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.MediaController;
+import android.widget.SeekBar;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.util.Locale;
+
+/** One fullscreen interface for the service and saved-file players. */
+final class FullscreenPlayer {
+    interface OrientationOwner { boolean isFullscreenPlayerActive(); }
+    interface Host {
+        MediaController.MediaPlayerControl player();
+        MediaPlayer mediaPlayer();
+        boolean isLive();
+        String title();
+        void togglePlayback();
+        void openPip();
+        void toggleListening();
+        void recordVideo();
+        void recordAudio();
+        void moreOptions();
+        boolean hasRecordingActions();
+        void restoreVideoPosition();
+    }
+
+    private static final String PREFS="logos_fullscreen_player";
+    static void resetPreferences(Context context){context.getSharedPreferences(PREFS,0).edit().clear().apply();}
+    private final Activity activity;
+    private final FrameLayout root;
+    private final View normalUi,video;
+    private final Host host;
+    private final Handler handler=new Handler(Looper.getMainLooper());
+    private final AudioManager audio;
+    private final FrameLayout layer;
+    private final View gestureArea;
+    private LinearLayout top,bottom,center;
+    private Button play,rewind,forward,unlock,recordVideo,recordAudio;
+    private TextView title,time,label,feedback;
+    private SeekBar seek;
+    private boolean active,pip,locked,visible=true,crop,draggingSeek;
+    private boolean gesturesEnabled;
+    private int priorOrientation,priorFlags;
+    private float priorBrightness;
+    private float selectedSpeed=1f,temporaryOldSpeed=1f;
+    private boolean temporarySpeed;
+    private int lastVideoWidth=-1,lastVideoHeight=-1;
+    private final Runnable hide=()->showControls(false);
+    private final Runnable clearFeedback=()->feedback.setVisibility(View.GONE);
+    private final Runnable refresh=new Runnable(){
+        @Override public void run(){
+            if(!active)return;
+            updateControls();
+            handler.postDelayed(this,650);
+        }
+    };
+
+    FullscreenPlayer(Activity activity,FrameLayout root,View normalUi,View video,Host host){
+        this.activity=activity;this.root=root;this.normalUi=normalUi;this.video=video;this.host=host;
+        audio=(AudioManager)activity.getSystemService(Context.AUDIO_SERVICE);
+        gesturesEnabled=activity.getSharedPreferences(PREFS,0).getBoolean("gestures",true);
+        layer=new FrameLayout(activity);
+        layer.setVisibility(View.GONE);
+        gestureArea=new View(activity);
+        gestureArea.setContentDescription("영상 화면: 한 번 눌러 재생 조작 표시");
+        gestureArea.setFocusable(true);
+        layer.addView(gestureArea,new FrameLayout.LayoutParams(-1,-1));
+        buildControls();
+        root.addView(layer,new FrameLayout.LayoutParams(-1,-1));
+        root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,orr,ob)->{
+            if(active&&!pip && (r-l!=orr-ol || b-t!=ob-ot))layoutVideo();
+        });
+        setupGestures();
+    }
+    boolean isActive(){return active;}
+    private int dp(float n){return (int)(activity.getResources().getDisplayMetrics().density*n+.5f);}
+    private GradientDrawable background(int color,int radius){
+        GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;
+    }
+    private Button button(String text,String description){
+        Button b=new Button(activity);b.setText(text);b.setAllCaps(false);b.setTextSize(13);
+        b.setTextColor(Color.WHITE);b.setMinWidth(0);b.setMinimumWidth(0);
+        b.setMinHeight(dp(48));b.setMinimumHeight(dp(48));
+        b.setPadding(dp(7),0,dp(7),0);
+        b.setBackground(background(0x99000000,12));
+        b.setContentDescription(description);return b;
+    }
+    private TextView text(String s,int size){
+        TextView t=new TextView(activity);t.setText(s);t.setTextColor(Color.WHITE);
+        t.setTextSize(size);t.setGravity(Gravity.CENTER_VERTICAL);return t;
+    }
+    private LinearLayout row(){
+        LinearLayout r=new LinearLayout(activity);r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);return r;
+    }
+    private void addButton(LinearLayout row,Button b,int width){
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(width<0?0:dp(width),dp(48),width<0?1:0);
+        p.leftMargin=dp(3);p.rightMargin=dp(3);row.addView(b,p);
+    }
+    private void buildControls(){
+        top=row();top.setPadding(dp(18),dp(7),dp(18),0);
+        top.setBackgroundColor(0x77000000);
+        Button close=button("‹", "전체화면 나가기");close.setTextSize(24);
+        close.setOnClickListener(v->exit());addButton(top,close,50);
+        title=text("",15);title.setTypeface(null,Typeface.BOLD);title.setMaxLines(1);
+        title.setPadding(dp(9),0,dp(9),0);
+        top.addView(title,new LinearLayout.LayoutParams(0,dp(48),1));
+        Button lock=button("🔒", "화면 잠금");lock.setOnClickListener(v->{locked=true;showControls(false);});
+        addButton(top,lock,55);
+        FrameLayout.LayoutParams tp=new FrameLayout.LayoutParams(-1,dp(60),Gravity.TOP);
+        layer.addView(top,tp);
+
+        center=row();center.setGravity(Gravity.CENTER);
+        rewind=button("↶ 10초","10초 뒤로");
+        rewind.setOnClickListener(v->skip(-10000));addButton(center,rewind,90);
+        play=button("▶","재생 또는 일시정지");play.setTextSize(22);
+        play.setOnClickListener(v->{host.togglePlayback();updateControls();scheduleHide();});
+        addButton(center,play,72);
+        forward=button("10초 ↷","10초 앞으로");
+        forward.setOnClickListener(v->skip(10000));addButton(center,forward,90);
+        layer.addView(center,new FrameLayout.LayoutParams(-2,dp(55),Gravity.CENTER));
+
+        bottom=new LinearLayout(activity);bottom.setOrientation(LinearLayout.VERTICAL);
+        bottom.setPadding(dp(22),0,dp(22),dp(10));
+        bottom.setBackgroundColor(0x77000000);
+        LinearLayout timeline=row();
+        time=text("00:00",12);timeline.addView(time,new LinearLayout.LayoutParams(dp(57),dp(42)));
+        seek=new SeekBar(activity);seek.setMax(1000);
+        seek.setContentDescription("영상 재생 위치");
+        timeline.addView(seek,new LinearLayout.LayoutParams(0,dp(48),1));
+        label=text("00:00",12);label.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
+        timeline.addView(label,new LinearLayout.LayoutParams(dp(57),dp(42)));
+        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar b,int p,boolean user){
+                if(user&&canSeek())time.setText(format((int)((long)duration()*p/1000)));
+            }
+            public void onStartTrackingTouch(SeekBar b){draggingSeek=true;handler.removeCallbacks(hide);}
+            public void onStopTrackingTouch(SeekBar b){
+                if(canSeek())host.player().seekTo((int)((long)duration()*b.getProgress()/1000));
+                draggingSeek=false;updateControls();scheduleHide();
+            }
+        });
+        bottom.addView(timeline,new LinearLayout.LayoutParams(-1,dp(48)));
+        LinearLayout actions=row();
+        if(host.hasRecordingActions()){
+            recordVideo=button("● 녹화","녹화 시작 또는 중지");
+            recordVideo.setOnClickListener(v->{host.recordVideo();scheduleHide();});addButton(actions,recordVideo,-1);
+            recordAudio=button("♫ 녹음","음성 녹음 시작 또는 중지");
+            recordAudio.setOnClickListener(v->{host.recordAudio();scheduleHide();});addButton(actions,recordAudio,-1);
+            Button listen=button("듣기", "듣기 모드로 전환");
+            listen.setOnClickListener(v->{exit();host.toggleListening();});addButton(actions,listen,-1);
+        }
+        Button small=button("PIP", "작은 화면으로 보기");
+        small.setOnClickListener(v->host.openPip());addButton(actions,small,-1);
+        Button settings=button("⋯ 설정", "전체화면 재생 설정");
+        settings.setOnClickListener(v->showMenu());addButton(actions,settings,-1);
+        bottom.addView(actions,new LinearLayout.LayoutParams(-1,dp(48)));
+        layer.addView(bottom,new FrameLayout.LayoutParams(-1,dp(106),Gravity.BOTTOM));
+        feedback=text("",17);feedback.setGravity(Gravity.CENTER);feedback.setTypeface(null,Typeface.BOLD);
+        feedback.setPadding(dp(18),dp(8),dp(18),dp(8));
+        feedback.setBackground(background(0xcc16181d,12));feedback.setVisibility(View.GONE);
+        layer.addView(feedback,new FrameLayout.LayoutParams(-2,dp(52),Gravity.CENTER));
+        unlock=button("🔒 잠금 해제","화면 잠금 해제");
+        unlock.setOnClickListener(v->{locked=false;showControls(true);});
+        FrameLayout.LayoutParams up=new FrameLayout.LayoutParams(dp(120),dp(48),Gravity.LEFT|Gravity.CENTER_VERTICAL);
+        up.leftMargin=dp(24);layer.addView(unlock,up);unlock.setVisibility(View.GONE);
+    }
+    void enter(){
+        if(active||pip)return;
+        active=true;locked=false;crop=false;selectedSpeed=1f;lastVideoWidth=-1;lastVideoHeight=-1;
+        if(Build.VERSION.SDK_INT>=23)try{
+            if(host.mediaPlayer()!=null)selectedSpeed=host.mediaPlayer().getPlaybackParams().getSpeed();
+        }catch(Exception ignored){}
+        priorOrientation=activity.getRequestedOrientation();
+        priorFlags=activity.getWindow().getDecorView().getSystemUiVisibility();
+        priorBrightness=activity.getWindow().getAttributes().screenBrightness;
+        root.setBackgroundColor(Color.BLACK);normalUi.setVisibility(View.GONE);layer.setVisibility(View.VISIBLE);
+        immersive();
+        try{activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);}catch(Exception ignored){}
+        layoutVideo();layer.post(this::layoutVideo);showControls(true);
+        handler.removeCallbacks(refresh);handler.post(refresh);
+        if(!activity.getSharedPreferences(PREFS,0).getBoolean("guided",false)){
+            activity.getSharedPreferences(PREFS,0).edit().putBoolean("guided",true).apply();
+            layer.post(this::showGuide);
+        }
+    }
+    void exit(){
+        if(!active)return;
+        restoreTemporarySpeed();active=false;locked=false;
+        handler.removeCallbacks(refresh);handler.removeCallbacks(hide);handler.removeCallbacks(clearFeedback);
+        layer.setVisibility(View.GONE);feedback.setVisibility(View.GONE);normalUi.setVisibility(pip?View.GONE:View.VISIBLE);
+        root.setBackgroundColor(AppleStyle.CANVAS);
+        WindowManager.LayoutParams attrs=activity.getWindow().getAttributes();
+        attrs.screenBrightness=priorBrightness;activity.getWindow().setAttributes(attrs);
+        activity.getWindow().getDecorView().setSystemUiVisibility(priorFlags);
+        try{activity.setRequestedOrientation(priorOrientation);}catch(Exception ignored){}
+        video.setScaleX(1f);video.setScaleY(1f);
+        normalUi.requestLayout();
+        host.restoreVideoPosition();
+        if(normalUi instanceof android.widget.ScrollView)
+            ((android.widget.ScrollView)normalUi).post(()->normalUi.requestLayout());
+    }
+    void onPictureInPicture(boolean inPip){
+        pip=inPip;
+        if(!active)return;
+        if(pip){restoreTemporarySpeed();layer.setVisibility(View.GONE);}
+        else{normalUi.setVisibility(View.GONE);layer.setVisibility(View.VISIBLE);immersive();layoutVideo();layer.post(this::layoutVideo);showControls(true);}
+    }
+    void onConfigurationChanged(){if(active&&!pip)layer.post(this::layoutVideo);}
+    void destroy(){
+        restoreTemporarySpeed();handler.removeCallbacksAndMessages(null);
+        if(active){
+            WindowManager.LayoutParams attrs=activity.getWindow().getAttributes();
+            attrs.screenBrightness=priorBrightness;activity.getWindow().setAttributes(attrs);
+        }
+        active=false;
+    }
+    private void immersive(){
+        activity.getWindow().getDecorView().setSystemUiVisibility(
+            View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION|
+            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_FULLSCREEN|
+            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+    }
+    private void layoutVideo(){
+        if(!active||pip)return;
+        int width=root.getWidth(),height=root.getHeight();if(width<=0||height<=0)return;
+        int vw=0,vh=0;
+        try{MediaPlayer m=host.mediaPlayer();if(m!=null){vw=m.getVideoWidth();vh=m.getVideoHeight();}}catch(Exception ignored){}
+        lastVideoWidth=vw;lastVideoHeight=vh;
+        int[] rect=FullscreenGesturePolicy.videoRect(width,height,vw,vh,crop);
+        FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(rect[2],rect[3]);
+        p.leftMargin=rect[0];p.topMargin=rect[1];video.setLayoutParams(p);
+    }
+    private boolean canSeek(){
+        try{return !host.isLive() && host.player()!=null && duration()>0 &&
+            host.player().canSeekBackward() && host.player().canSeekForward();}
+        catch(Exception ignored){return false;}
+    }
+    private int duration(){try{return Math.max(0,host.player().getDuration());}catch(Exception e){return 0;}}
+    private int position(){try{return Math.max(0,host.player().getCurrentPosition());}catch(Exception e){return 0;}}
+    private static String format(int ms){
+        int s=Math.max(0,ms/1000),h=s/3600;
+        return h>0?String.format(Locale.US,"%d:%02d:%02d",h,(s/60)%60,s%60):
+            String.format(Locale.US,"%02d:%02d",s/60,s%60);
+    }
+    private void updateControls(){
+        if(!active)return;
+        try{
+            MediaPlayer m=host.mediaPlayer();
+            if(m!=null&&(m.getVideoWidth()!=lastVideoWidth||m.getVideoHeight()!=lastVideoHeight))layoutVideo();
+        }catch(Exception ignored){}
+        title.setText((host.isLive()?"● LIVE   ":"")+host.title());
+        boolean can=canSeek();seek.setEnabled(can);seek.setVisibility(host.isLive()?View.INVISIBLE:View.VISIBLE);
+        rewind.setVisibility(can?View.VISIBLE:View.INVISIBLE);forward.setVisibility(can?View.VISIBLE:View.INVISIBLE);
+        boolean playing=false;try{playing=host.player()!=null&&host.player().isPlaying();}catch(Exception ignored){}
+        play.setText(playing?"❚❚":"▶");play.setContentDescription(playing?"일시정지":"재생");
+        if(host.isLive()){time.setText("LIVE");label.setText("");}
+        else if(!draggingSeek){
+            int d=duration(),p=position();time.setText(format(p));label.setText(d>0?format(d):"--:--");
+            seek.setProgress(d>0?(int)Math.min(1000,1000L*p/d):0);
+        }
+        if(recordVideo!=null)recordVideo.setText(RecordingService.activeNow&&!RecordingService.recordingAudioNow?"■ 녹화 중":"● 녹화");
+        if(recordAudio!=null)recordAudio.setText(RecordingService.activeNow&&RecordingService.recordingAudioNow?"■ 녹음 중":"♫ 녹음");
+    }
+    private void skip(int amount){
+        if(!canSeek()){message(host.isLive()?"실시간 방송은 이동할 수 없어요":"이 영상은 이동을 지원하지 않아요");return;}
+        int d=duration();long target=(long)position()+amount;
+        host.player().seekTo((int)Math.max(0,Math.min((long)d,target)));
+        message(amount<0?"10초 뒤로":"10초 앞으로");updateControls();scheduleHide();
+    }
+    private void showControls(boolean show){
+        if(!active||pip)return;
+        visible=show&&!locked;
+        top.setVisibility(visible?View.VISIBLE:View.GONE);
+        center.setVisibility(visible?View.VISIBLE:View.GONE);
+        bottom.setVisibility(visible?View.VISIBLE:View.GONE);
+        unlock.setVisibility(locked?View.VISIBLE:View.GONE);
+        if(visible){updateControls();scheduleHide();}else handler.removeCallbacks(hide);
+    }
+    private void scheduleHide(){
+        handler.removeCallbacks(hide);
+        AccessibilityManager am=(AccessibilityManager)activity.getSystemService(Context.ACCESSIBILITY_SERVICE);
+        if(active&&!locked&&(am==null||!am.isTouchExplorationEnabled()))handler.postDelayed(hide,4500);
+    }
+    private void message(String value){
+        feedback.setText(value);feedback.setVisibility(View.VISIBLE);
+        handler.removeCallbacks(clearFeedback);handler.postDelayed(clearFeedback,1100);
+    }
+    private void showGuide(){
+        if(!active||pip||activity.isFinishing())return;
+        handler.removeCallbacks(hide);
+        new AlertDialog.Builder(activity).setTitle("전체화면 조작법")
+            .setMessage("한 번 누르면 재생 버튼이 보여요.\n\n왼쪽 위·아래: 밝기\n오른쪽 위·아래: 소리\n좌우 두 번 누르기: 10초 이동\n좌우로 밀기: 재생 위치 이동\n두 손가락: 영상 크기 변경\n길게 누르기: 잠시 2배속\n\n라이브나 일부 영상은 이동과 배속이 제한됩니다.")
+            .setPositiveButton("확인",(d,w)->scheduleHide())
+            .setOnCancelListener(d->scheduleHide()).show();
+    }
+    private void showMenu(){
+        handler.removeCallbacks(hide);
+        String[] options={"재생 속도",crop?"영상 크기: 화면에 맞추기":"영상 크기: 화면 채우기",
+            "화면 밝기 조절","소리 조절",gesturesEnabled?"제스처 끄기":"제스처 켜기",
+            "조작법 보기","기존 재생·파일 옵션"};
+        new AlertDialog.Builder(activity).setTitle("전체화면 설정").setItems(options,(dialog,which)->{
+            if(which==0)chooseSpeed();
+            else if(which==1){crop=!crop;layoutVideo();message(crop?"화면 채우기 · 가장자리 잘림":"화면에 맞추기");scheduleHide();}
+            else if(which==2)adjustControl(true);
+            else if(which==3)adjustControl(false);
+            else if(which==4){gesturesEnabled=!gesturesEnabled;activity.getSharedPreferences(PREFS,0).edit().putBoolean("gestures",gesturesEnabled).apply();message(gesturesEnabled?"제스처 켜짐":"제스처 꺼짐");scheduleHide();}
+            else if(which==5)showGuide();
+            else {exit();host.moreOptions();}
+        }).setNegativeButton("닫기",(d,w)->scheduleHide()).setOnCancelListener(d->scheduleHide()).show();
+    }
+    private void adjustControl(boolean screenBrightness){
+        if(!screenBrightness&&audio==null){message("소리를 조절할 수 없어요");scheduleHide();return;}
+        SeekBar bar=new SeekBar(activity);
+        int max=screenBrightness?100:audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+        bar.setMax(Math.max(1,max));
+        bar.setProgress(screenBrightness?Math.round(brightness()*100):audio.getStreamVolume(AudioManager.STREAM_MUSIC));
+        bar.setContentDescription(screenBrightness?"화면 밝기":"미디어 소리");
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar b,int value,boolean user){
+                if(!user)return;
+                if(screenBrightness){
+                    WindowManager.LayoutParams a=activity.getWindow().getAttributes();
+                    a.screenBrightness=Math.max(.03f,value/100f);activity.getWindow().setAttributes(a);
+                }else try{audio.setStreamVolume(AudioManager.STREAM_MUSIC,value,0);}catch(Exception ignored){}
+            }
+            public void onStartTrackingTouch(SeekBar b){}
+            public void onStopTrackingTouch(SeekBar b){}
+        });
+        new AlertDialog.Builder(activity).setTitle(screenBrightness?"화면 밝기":"미디어 소리")
+            .setView(bar).setPositiveButton("완료",(d,w)->scheduleHide())
+            .setOnCancelListener(d->scheduleHide()).show();
+    }
+    private void chooseSpeed(){
+        if(host.isLive()||Build.VERSION.SDK_INT<23||host.mediaPlayer()==null){message("이 영상에서는 배속을 지원하지 않아요");scheduleHide();return;}
+        try{
+            if(!host.mediaPlayer().isPlaying()){
+                message("재생 중일 때 배속을 바꿀 수 있어요");scheduleHide();return;
+            }
+        }catch(Exception ignored){message("재생 연결 중입니다");scheduleHide();return;}
+        String[] choices={"1배속","1.25배속","1.5배속","2배속"};
+        float[] speeds={1f,1.25f,1.5f,2f};
+        new AlertDialog.Builder(activity).setTitle("재생 속도").setItems(choices,(d,index)->{
+            if(applySpeed(speeds[index])){selectedSpeed=speeds[index];message(choices[index]);}
+            else message("이 영상에서는 배속을 바꿀 수 없어요");scheduleHide();
+        }).setNegativeButton("닫기",(d,w)->scheduleHide()).setOnCancelListener(d->scheduleHide()).show();
+    }
+    private boolean applySpeed(float speed){
+        if(Build.VERSION.SDK_INT<23||host.isLive())return false;
+        try{
+            MediaPlayer media=host.mediaPlayer();if(media==null || !media.isPlaying())return false;
+            media.setPlaybackParams(media.getPlaybackParams().setSpeed(speed));return true;
+        }catch(Exception ignored){return false;}
+    }
+    private void restoreTemporarySpeed(){
+        if(temporarySpeed){applySpeed(temporaryOldSpeed);temporarySpeed=false;}
+    }
+    private void changeBrightness(float initial,float dy,int height){
+        float value=Math.max(.03f,Math.min(1f,initial-dy/Math.max(1,height)));
+        WindowManager.LayoutParams a=activity.getWindow().getAttributes();a.screenBrightness=value;activity.getWindow().setAttributes(a);
+        message("밝기  "+Math.round(value*100)+"%");
+    }
+    private float brightness(){
+        float b=activity.getWindow().getAttributes().screenBrightness;if(b>=0)return b;
+        try{return Settings.System.getInt(activity.getContentResolver(),Settings.System.SCREEN_BRIGHTNESS)/255f;}
+        catch(Exception ignored){return .5f;}
+    }
+    private void changeVolume(int initial,float dy,int height){
+        if(audio==null)return;
+        int max=audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+        int value=Math.max(0,Math.min(max,initial+Math.round(-dy/Math.max(1,height)*max)));
+        try{audio.setStreamVolume(AudioManager.STREAM_MUSIC,value,0);message("소리  "+(max==0?0:Math.round(100f*value/max))+"%");}
+        catch(Exception ignored){message("소리를 조절할 수 없어요");}
+    }
+    private void setupGestures(){
+        final GestureDetector tap=new GestureDetector(activity,new GestureDetector.SimpleOnGestureListener(){
+            @Override public boolean onDown(MotionEvent e){return true;}
+            @Override public boolean onSingleTapConfirmed(MotionEvent e){
+                if(locked){unlock.setVisibility(View.VISIBLE);return true;}
+                showControls(!visible);return true;
+            }
+            @Override public boolean onDoubleTap(MotionEvent e){
+                if(!gesturesEnabled||locked)return true;
+                skip(e.getX()<gestureArea.getWidth()/2f?-10000:10000);return true;
+            }
+            @Override public void onLongPress(MotionEvent e){
+                if(!active||!gesturesEnabled||locked||host.isLive())return;
+                temporaryOldSpeed=selectedSpeed;
+                if(applySpeed(2f)){temporarySpeed=true;message("2배속 재생 중");}
+            }
+        });
+        final ScaleGestureDetector scale=new ScaleGestureDetector(activity,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
+            private float factor;
+            @Override public boolean onScaleBegin(ScaleGestureDetector d){factor=1f;return active&&gesturesEnabled&&!locked;}
+            @Override public boolean onScale(ScaleGestureDetector d){factor*=d.getScaleFactor();return true;}
+            @Override public void onScaleEnd(ScaleGestureDetector d){
+                if(factor>1.12f){crop=true;layoutVideo();message("화면 채우기 · 가장자리 잘림");}
+                else if(factor<.89f){crop=false;layoutVideo();message("화면에 맞추기");}
+            }
+        });
+        gestureArea.setOnTouchListener(new View.OnTouchListener(){
+            float downX,downY,initialBrightness;int initialVolume,mode,initialPosition,target;boolean multi;
+            final int slop=ViewConfiguration.get(activity).getScaledTouchSlop()*2;
+            @Override public boolean onTouch(View view,MotionEvent event){
+                if(!active||pip)return false;
+                int action=event.getActionMasked();
+                if(action==MotionEvent.ACTION_DOWN){
+                    downX=event.getX();downY=event.getY();mode=0;multi=false;
+                    initialPosition=position();target=initialPosition;initialBrightness=brightness();
+                    initialVolume=audio==null?0:audio.getStreamVolume(AudioManager.STREAM_MUSIC);
+                }
+                if(action==MotionEvent.ACTION_POINTER_DOWN){
+                    multi=true;mode=0;restoreTemporarySpeed();
+                    MotionEvent cancel=MotionEvent.obtain(event);cancel.setAction(MotionEvent.ACTION_CANCEL);
+                    tap.onTouchEvent(cancel);cancel.recycle();
+                }
+                if(!locked&&gesturesEnabled)scale.onTouchEvent(event);
+                if(!multi&&mode==0)tap.onTouchEvent(event);
+                if(action==MotionEvent.ACTION_MOVE&&!multi&&!locked&&gesturesEnabled&&!temporarySpeed){
+                    float dx=event.getX()-downX,dy=event.getY()-downY;
+                    if(mode==0){
+                        mode=FullscreenGesturePolicy.drag(dx,dy,downX,view.getWidth(),slop,
+                            host.isLive(),canSeek(),gesturesEnabled);
+                        if(mode!=0){
+                            MotionEvent cancel=MotionEvent.obtain(event);cancel.setAction(MotionEvent.ACTION_CANCEL);
+                            tap.onTouchEvent(cancel);cancel.recycle();
+                        }
+                    }
+                    if(mode==1)changeBrightness(initialBrightness,dy,view.getHeight());
+                    else if(mode==2)changeVolume(initialVolume,dy,view.getHeight());
+                    else if(mode==3){target=FullscreenGesturePolicy.seekTarget(initialPosition,duration(),dx,view.getWidth());message("이동  "+format(target));}
+                }
+                if(action==MotionEvent.ACTION_UP){
+                    if(mode==3&&canSeek())host.player().seekTo(target);
+                    restoreTemporarySpeed();if(mode!=0)updateControls();
+                }else if(action==MotionEvent.ACTION_CANCEL)restoreTemporarySpeed();
+                return true;
+            }
+        });
+        gestureArea.setOnClickListener(v->showControls(!visible));
+    }
+}

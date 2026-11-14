@@ -255,7 +255,7 @@ public final class RecordingScheduleActivity extends Activity {
     private void updateLabels(){
         if(summary!=null)summary.setText("시작  "+stamp(chosen.getTimeInMillis()));
         if(modeView!=null)modeView.setText("● 녹화 종류: "+
-            (RecordingService.MODE_AUDIO.equals(mode)?"M4A 음성만":"MP4 영상"));
+            (RecordingService.MODE_AUDIO.equals(mode)?"음성 녹음":"영상 녹화"));
         if(durationView!=null)durationView.setText("⏱ 녹화 길이: "+minutes+"분");
         if(repeatView!=null)repeatView.setText("🔁 반복: "+
             (ScheduledRecordingManager.ONCE.equals(repeat)?"1회":
@@ -281,7 +281,7 @@ public final class RecordingScheduleActivity extends Activity {
     }
     private void chooseMode(){
         new AlertDialog.Builder(this).setTitle("녹화 종류")
-            .setSingleChoiceItems(new String[]{"● MP4 영상 녹화","♫ M4A 음성 녹음"},
+            .setSingleChoiceItems(new String[]{"● 영상 녹화","♫ 음성 녹음"},
             RecordingService.MODE_AUDIO.equals(mode)?1:0,(d,index)->{
                 mode=index==0?"video":RecordingService.MODE_AUDIO;
                 updateLabels();d.dismiss();

@@ -441,6 +441,7 @@ public final class PlaybackSessionService extends Service {
             Intent start=new Intent(this,RecordingService.class)
                 .setAction(RecordingService.ACTION_START)
                 .putExtra(RecordingService.EXTRA_URL,currentUrl)
+                .putExtra(RecordingService.EXTRA_IS_LIVE,live)
                 .putExtra(RecordingService.EXTRA_MODE,audio?RecordingService.MODE_AUDIO:"video");
             try{
                 if(Build.VERSION.SDK_INT>=26)startForegroundService(start);
@@ -551,7 +552,7 @@ public final class PlaybackSessionService extends Service {
          .setContentTitle(currentTitle)
          .setContentText(manuallyPaused?"일시정지됨 · 눌러 재생 화면 열기":
                           (listeningMode?"🎧 듣기 모드 · 화면 잠금 중에도 재생":
-                           "영상 재생 유지 중 · 눌러 작은창 복귀"))
+                           "영상 재생 중 · 눌러 재생 화면 열기"))
          .setOngoing(!manuallyPaused)
          .setOnlyAlertOnce(true)
          .setGroup("church_active_media_playback")

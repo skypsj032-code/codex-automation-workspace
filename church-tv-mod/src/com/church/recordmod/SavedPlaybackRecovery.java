@@ -70,15 +70,15 @@ public final class SavedPlaybackRecovery {
             }
             if(input.length()<1024)
                 throw new IOException("녹화 파일 크기가 너무 작습니다 ("+input.length()+"B)");
-            if(progress!=null)progress.update("MP4 호환 형식으로 다시 열어보는 중...");
+            if(progress!=null)progress.update("이 휴대폰에서 재생할 수 있도록 준비하고 있어요...");
             long minimum=2*input.length()+32L*1024L*1024L;
             if(folder.getUsableSpace()>minimum){
                 mp4=File.createTempFile("saved_repaired_",".mp4",folder);
                 try{
                     StreamFinalizer.remux(input,mp4,false);
-                    if(progress!=null)progress.update("MP4 재구성 성공 · 재생 중...");
+                    if(progress!=null)progress.update("영상을 다시 열고 있어요...");
                     return new Result(SavedPlaybackProvider.uriFor(mp4),input,mp4,
-                        "녹화 파일을 MP4로 다시 구성해 재생합니다. 원본은 유지됩니다.");
+                        "영상을 다시 열고 있어요. 원본은 그대로 유지됩니다.");
                 }catch(Exception remuxError){
                     android.util.Log.w("LogosboxSavedPlayback",
                         "Remux was not possible; retrying local copy",remuxError);
@@ -88,10 +88,9 @@ public final class SavedPlaybackRecovery {
             }
             // The container itself may still be playable when the MediaStore
             // URI was rejected; copy is served as a readable content URI.
-            if(progress!=null)progress.update(ts?
-                "TS 원본으로 재생을 다시 시도합니다":"로컬 원본으로 재생을 다시 시도합니다");
+            if(progress!=null)progress.update("원본 파일로 다시 재생을 시도하고 있어요.");
             return new Result(SavedPlaybackProvider.uriFor(input),input,null,
-                ts?"MPEG-TS 원본을 다시 열어보는 중입니다":"MP4 파일을 다시 열어보는 중입니다");
+                "원본 파일을 다시 열고 있어요.");
         }catch(Exception ex){
             input.delete();
             if(mp4!=null)mp4.delete();

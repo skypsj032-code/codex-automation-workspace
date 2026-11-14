@@ -33,7 +33,7 @@ import java.lang.ref.WeakReference;
 import java.util.Arrays;
 
 /** Touch-friendly video screen for phone, with original TV player as fallback. */
-public final class MobilePlayerActivity extends Activity {
+public final class MobilePlayerActivity extends Activity implements FullscreenPlayer.OrientationOwner {
     private boolean renderedDark;
 
     private final Handler handler=new Handler(Looper.getMainLooper());
@@ -42,6 +42,8 @@ public final class MobilePlayerActivity extends Activity {
     private FrameLayout videoFrame;
     private FrameLayout displayRoot;
     private MediaController nativeController;
+    private FullscreenPlayer fullscreen;
+    public boolean isFullscreenPlayerActive(){return fullscreen!=null&&fullscreen.isActive();}
     private LinearLayout topBar;
     private LinearLayout playbackActions;
     private LinearLayout recorderActions;
@@ -82,12 +84,14 @@ public final class MobilePlayerActivity extends Activity {
                     String progress=RecordingService.publicStatus();
                     boolean connecting=progress==null||progress.contains("연결 중")||
                         progress.contains("확인 중")||progress.contains("재연결 중");
-                    recordAction.setText(connecting?"■ 녹화 연결 중":"■ 녹화 중 · 중지/저장");
+                    boolean audio=RecordingService.recordingAudioNow;
+                    recordAction.setText(connecting?(audio?"■ 녹음 연결 중":"■ 녹화 연결 중"):
+                        (audio?"■ 녹음 중 · 중지/저장":"■ 녹화 중 · 중지/저장"));
                 }else recordAction.setText(live?"● 라이브 녹화":"● 영상 저장");
             }
             if(recordAudio!=null)recordAudio.setText(
                 RecordingService.activeNow&&RecordingService.recordingAudioNow?
-                    "■ 음성 종료":"♪ 음성 녹음");
+                    "■ 녹음 중지":"♪ 음성 녹음");
             handler.postDelayed(this,1000);
         }
     };
@@ -241,6 +245,17 @@ public final class MobilePlayerActivity extends Activity {
         video.setOnClickListener(v->mediaController.show(4000));
         area.post(this::positionVideo);
 
+        Button fullscreenButton=button("⛶ 전체화면");
+        fullscreenButton.setContentDescription("전체화면으로 보기");
+        fullscreenButton.setOnClickListener(v->{
+            if(audioOnly){toast("영상으로 돌아간 뒤 전체화면을 열어 주세요");return;}
+            if(nativeController!=null)nativeController.hide();
+            if(fullscreen!=null)fullscreen.enter();
+        });
+        LinearLayout.LayoutParams fullButtonParams=new LinearLayout.LayoutParams(-1,dp(48));
+        fullButtonParams.topMargin=dp(5);
+        root.addView(fullscreenButton,fullButtonParams);
+
         status=text("영상 연결 중…",13,AppleStyle.SECONDARY,false);
         status.setGravity(Gravity.CENTER);
         status.setPadding(0,dp(12),0,dp(12));
@@ -297,13 +312,40 @@ public final class MobilePlayerActivity extends Activity {
 
         TextView info=text((live?
             "이 화면의 녹화 메뉴는 지금 진행 중인 라이브 방송을 저장합니다.":
-            "녹화·녹음은 재생을 기록하고, 다운로드는 영상을 미리 저장해요.")+
+            "녹화·녹음은 방송을 저장하고, 다운로드한 영상은 인터넷 없이 볼 수 있어요.")+
             " 저장한 파일은 보관함에서 확인할 수 있어요.",
             12,AppleStyle.SECONDARY,false);
         hintView=info;
         info.setPadding(dp(4),dp(13),dp(4),dp(9));
         root.addView(info);
         if(audioOnly)applyListeningMode();
+
+        fullscreen=new FullscreenPlayer(this,frame,scroller,video,new FullscreenPlayer.Host(){
+            public MediaController.MediaPlayerControl player(){return video;}
+            public MediaPlayer mediaPlayer(){
+                PlaybackSessionService session=PlaybackSessionService.get();
+                return session==null?null:session.getMedia();
+            }
+            public boolean isLive(){return live;}
+            public String title(){return title;}
+            public boolean hasRecordingActions(){return true;}
+            public void togglePlayback(){
+                if(!prepared){toast("재생 연결 중입니다");return;}
+                if(video.isPlaying()){userPaused=true;video.pause();}
+                else{userPaused=false;video.start();}
+                refreshPipParams();
+            }
+            public void openPip(){enterPip();}
+            public void toggleListening(){toggleAudio();}
+            public void recordVideo(){
+                if(RecordingService.activeNow)showRecordMenu();else toggleRecord(false);
+            }
+            public void recordAudio(){
+                if(RecordingService.activeNow)showRecordMenu();else toggleRecord(true);
+            }
+            public void moreOptions(){showPlayerMenu();}
+            public void restoreVideoPosition(){if(videoFrame!=null)videoFrame.post(()->positionVideo());}
+        });
 
         if("off".equals(AppSettings.autoRecord(this))==false && live && uri.startsWith("http")){
             handler.postDelayed(()->{
@@ -316,7 +358,8 @@ public final class MobilePlayerActivity extends Activity {
     }
     /** Position the continuously mounted video surface over its phone layout slot. */
     private void positionVideo(){
-        if(inPip || displayRoot==null || videoFrame==null || video==null)return;
+        if(inPip || (fullscreen!=null&&fullscreen.isActive()) ||
+           displayRoot==null || videoFrame==null || video==null)return;
         if(videoFrame.getWidth()<=0 || videoFrame.getHeight()<=0)return;
         int[] framePos=new int[2],areaPos=new int[2];
         displayRoot.getLocationInWindow(framePos);
@@ -355,7 +398,10 @@ public final class MobilePlayerActivity extends Activity {
                 status.setText(live?"라이브 연결 재시도 중…":"영상 재생이 끝났습니다");
             });
             video.setVideoURI(Uri.parse(uri));
-        }catch(Exception e){status.setText("영상 재생 오류: "+e.getMessage());}
+        }catch(Exception e){
+            android.util.Log.e("LogosboxPlayer","Video failed to open",e);
+            status.setText("영상을 열지 못했어요. 인터넷 연결을 확인해 주세요.");
+        }
     }
     private void requestNotificationPermission(){
         if(Build.VERSION.SDK_INT>=33 &&
@@ -391,6 +437,7 @@ public final class MobilePlayerActivity extends Activity {
         Intent intent=new Intent(this,RecordingService.class);
         intent.setAction(RecordingService.ACTION_START);
         intent.putExtra(RecordingService.EXTRA_URL,uri);
+        intent.putExtra(RecordingService.EXTRA_IS_LIVE,live);
         intent.putExtra(RecordingService.EXTRA_MODE,
             voice?RecordingService.MODE_AUDIO:"video");
         try{
@@ -398,7 +445,10 @@ public final class MobilePlayerActivity extends Activity {
             else startService(intent);
             toast("녹화 연결을 요청했어요. 시작 상태는 알림에서 확인해 주세요");
             if(recordAction!=null)recordAction.setText("■ 녹화 연결 중");
-        }catch(Exception e){toast("녹화 오류: "+e.getMessage());}
+        }catch(Exception e){
+            android.util.Log.e("LogosboxPlayer","Recording failed to start",e);
+            toast(voice?"녹음을 시작하지 못했어요. 다시 시도해 주세요.":"녹화를 시작하지 못했어요. 다시 시도해 주세요.");
+        }
     }
     private void toggleRecord(boolean voice){
         if(RecordingService.activeNow){
@@ -524,8 +574,8 @@ public final class MobilePlayerActivity extends Activity {
             new android.app.AlertDialog.Builder(this)
                 .setTitle(RecordingService.recordingAudioNow?"음성 녹음 상태":"영상 녹화 상태")
                 .setMessage(RecordingService.publicStatus()+
-                    "\n\n녹화를 종료하면 파일을 변환·저장합니다. 저장 완료 알림으로 파일을 열 수 있어요.")
-                .setNegativeButton("계속 녹화",null)
+                    "\n\n중지하면 파일 저장이 시작돼요. 저장 완료 알림에서 파일을 열 수 있어요.")
+                .setNegativeButton(RecordingService.recordingAudioNow?"계속 녹음":"계속 녹화",null)
                 .setPositiveButton("■ 중지하고 저장",(d,w)->
                     toggleRecord(RecordingService.recordingAudioNow))
                 .show();
@@ -534,8 +584,8 @@ public final class MobilePlayerActivity extends Activity {
         final boolean videoAllowed=AppSettings.enabled(this,AppSettings.VIDEO_RECORD);
         final boolean audioAllowed=AppSettings.enabled(this,AppSettings.AUDIO_RECORD);
         final String[] choices={
-            (live?"라이브 영상 녹화":"영상 녹화")+" · MP4 우선",
-            (live?"라이브 음성 녹음":"음성 녹음")+" · M4A 우선"
+            live?"라이브 영상 녹화":"영상 녹화",
+            live?"라이브 음성 녹음":"음성 녹음"
         };
         new android.app.AlertDialog.Builder(this)
             .setTitle(live?"라이브 녹화":"영상 녹화·녹음")
@@ -607,15 +657,16 @@ public final class MobilePlayerActivity extends Activity {
             }catch(Exception ignored){pipTransition=false;}
         }
         if(!entered && !AppSettings.enabled(this,AppSettings.PIP_HOME)){
-            toast("PIP가 꺼져 있어요. 영상 소리는 계속 재생됩니다");
+            toast("작은창이 꺼져 있어요. 영상 소리는 계속 재생됩니다");
         }else if(!entered) {
-            toast("휴대폰 설정에서 PIP 허용이 필요합니다. 음성은 계속 재생됩니다");
+            toast("휴대폰 설정에서 작은창을 허용해 주세요. 소리는 계속 재생됩니다");
         }
         try{LogosMotion.start(this,target);}
         catch(Exception e){toast("화면 이동 오류: "+e.getMessage());}
     }
 
     @Override public void onBackPressed(){
+        if(fullscreen!=null&&fullscreen.isActive()){fullscreen.exit();return;}
         returnToCatalog();
     }
 
@@ -639,7 +690,8 @@ public final class MobilePlayerActivity extends Activity {
     }
 
     private void enterPip(){
-        if(Build.VERSION.SDK_INT<26||!AppSettings.enabled(this,AppSettings.PIP_BUTTON))return;
+        if(Build.VERSION.SDK_INT<26){toast("이 기기는 작은창을 지원하지 않아요");return;}
+        if(!AppSettings.enabled(this,AppSettings.PIP_BUTTON)){toast("설정에서 작은창 버튼을 켜 주세요");return;}
         if(audioOnly){toast("듣기 모드에서는 작은창이 필요하지 않아요");return;}
         if(inPip)return;
         try{
@@ -666,14 +718,16 @@ public final class MobilePlayerActivity extends Activity {
         inPip=pip;
         pipTransition=false;
         if(nativeController!=null)nativeController.hide();
-        if(scroller!=null)scroller.setVisibility(pip?View.GONE:View.VISIBLE);
+        boolean expanded=fullscreen!=null&&fullscreen.isActive();
+        if(scroller!=null)scroller.setVisibility(pip||expanded?View.GONE:View.VISIBLE);
         syncOptionalControls();
+        if(fullscreen!=null)fullscreen.onPictureInPicture(pip);
         if(video!=null){
             if(pip) {
                 FrameLayout.LayoutParams full=new FrameLayout.LayoutParams(-1,-1);
                 full.gravity=Gravity.FILL;
                 video.setLayoutParams(full);
-            }else{
+            }else if(!expanded){
                 if(scroller!=null)scroller.post(this::positionVideo);
                 else positionVideo();
             }
@@ -700,7 +754,7 @@ public final class MobilePlayerActivity extends Activity {
         appPaused=false;
         openingSettings=false;
         pipTransition=false;
-        AppSettings.applyOrientation(this);
+        if(fullscreen==null||!fullscreen.isActive())AppSettings.applyOrientation(this);
         syncOptionalControls();
         handler.removeCallbacks(recorderUi);
         handler.post(recorderUi);
@@ -731,6 +785,9 @@ public final class MobilePlayerActivity extends Activity {
     }
     @Override public void onConfigurationChanged(Configuration next){
         super.onConfigurationChanged(next);
+        if(fullscreen!=null&&fullscreen.isActive()){
+            fullscreen.onConfigurationChanged();return;
+        }
         if(videoFrame!=null && !inPip){
             int w=getResources().getDisplayMetrics().widthPixels-dp(24);
             int h=next.orientation==Configuration.ORIENTATION_LANDSCAPE
@@ -745,6 +802,7 @@ public final class MobilePlayerActivity extends Activity {
     }
 
     @Override public void onDestroy(){
+        if(fullscreen!=null)fullscreen.destroy();
         // Closing PiP is explicit exit; expanding PiP clears pipExitPending.
         if(!userStopped && !keepAudioFromPip && isFinishing() && !isChangingConfigurations() &&
            (inPip || pipExitPending))

@@ -41,7 +41,7 @@ public final class AudioEditorActivity extends Activity {
     private final Handler handler=new Handler(Looper.getMainLooper());
     private Future<?> analysis;
     private Uri source;
-    private String sourceName="음악 파일";
+    private String sourceName="음성 파일";
     private AudioClipEngine.Saved lastSaved;
     private long savedStartMs=-1,savedEndMs=-1;
     private AudioWaveformView waveform;
@@ -113,7 +113,7 @@ public final class AudioEditorActivity extends Activity {
         else{
             exportButton.setEnabled(false);
             shareButton.setEnabled(false);
-            status.setText("편집할 음악을 선택해 주세요. 원본 파일은 변경되지 않습니다.");
+            status.setText("편집할 음성이나 음악을 선택해 주세요. 원본 파일은 그대로 유지돼요.");
         }
     }
     private void build(){
@@ -131,15 +131,15 @@ public final class AudioEditorActivity extends Activity {
         Button back=button("‹ 뒤로",false);
         back.setOnClickListener(v->LogosNavigation.backOrHome(this));
         toolbar.addView(back,new LinearLayout.LayoutParams(dp(108),dp(47)));
-        TextView heading=AppleStyle.label(this,"음악 파형 편집",21,AppleStyle.INK,true);
+        TextView heading=AppleStyle.label(this,"음성·음악 편집",21,AppleStyle.INK,true);
         heading.setGravity(Gravity.CENTER);
         toolbar.addView(heading,new LinearLayout.LayoutParams(0,dp(47),1));
         root.addView(toolbar,space(0,13));
 
-        Button choose=button("휴대폰 음악파일 열기",false);
+        Button choose=button("휴대폰에서 파일 선택",false);
         choose.setOnClickListener(v->pick());
         root.addView(choose,new LinearLayout.LayoutParams(-1,dp(50)));
-        filename=label("음악 파일을 선택해 주세요",14);
+        filename=label("음성이나 음악 파일을 선택해 주세요",14);
         filename.setPadding(dp(4),dp(13),dp(4),dp(10));
         filename.setMaxLines(3);
         root.addView(filename);
@@ -182,7 +182,7 @@ public final class AudioEditorActivity extends Activity {
         selection.setPadding(dp(4),dp(9),0,dp(8));
         root.addView(selection);
         preciseCut=new CheckBox(this);
-        preciseCut.setText("🎯 정밀 자르기 (WAV 저장 · 파일 용량 증가)");
+        preciseCut.setText("🎯 정밀하게 자르기 (파일 용량이 커질 수 있어요)");
         preciseCut.setTextColor(AppleStyle.INK);
         preciseCut.setTextSize(14);
         preciseCut.setChecked(false);
@@ -308,7 +308,7 @@ public final class AudioEditorActivity extends Activity {
             .setPositiveButton("적용",(d,which)->{
                 try{
                     long t=parseTime(input.getText().toString());
-                    if(t>durationMs || t<0)throw new IllegalArgumentException("음악 길이를 벗어났어요");
+                    if(t>durationMs || t<0)throw new IllegalArgumentException("파일 길이를 벗어났어요");
                     if(start)waveform.setSelection(Math.min(t,waveform.endMs()-1),waveform.endMs());
                     else waveform.setSelection(waveform.startMs(),Math.max(t,waveform.startMs()+1));
                     recordSelection();waveform.focusOnSelection();
@@ -324,7 +324,7 @@ public final class AudioEditorActivity extends Activity {
         picker.setType("audio/*");
         picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try{startActivityForResult(picker,PICK_AUDIO);}
-        catch(Exception e){toast("음악 파일 선택기를 열 수 없어요");}
+        catch(Exception e){toast("파일 선택 화면을 열 수 없어요");}
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
@@ -461,7 +461,8 @@ public final class AudioEditorActivity extends Activity {
                 }catch(Exception error){handler.post(()->{
                     if(!isCurrentSource(revision,uri)||request!=previewRevision)return;
                     previewTask=null;previewButton.setText("▶ 재생");
-                    status.setText("재생 준비 실패: "+error.getMessage());
+                    android.util.Log.e("LogosboxAudioEditor","Preview preparation failed",error);
+                    status.setText("미리 듣기를 준비하지 못했어요. 파일을 다시 열어 주세요.");
                 });}
             });
             return;
@@ -592,7 +593,8 @@ public final class AudioEditorActivity extends Activity {
                     if(!isCurrentSource(revision,uri))return;
                     busy=false;exportButton.setEnabled(true);shareButton.setEnabled(true);
                     updateHistoryControls();
-                    status.setText("저장 실패: "+error.getMessage());
+                    android.util.Log.e("LogosboxAudioEditor","Saving edit failed",error);
+                    status.setText("저장하지 못했어요. 저장 공간을 확인하고 다시 시도해 주세요.");
                 });
             }
         });

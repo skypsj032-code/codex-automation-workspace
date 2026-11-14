@@ -97,7 +97,7 @@ public final class RecordingNameActivity extends Activity {
         toolbar.addView(back,new LinearLayout.LayoutParams(dp(82),dp(44)));
         screen.addView(toolbar);
         TextView title=AppleStyle.label(this,
-            fromQueue?"녹화 저장 완료":"파일 이름 변경",24,AppleStyle.INK,true);
+            fromQueue?"파일 저장 완료":"파일 이름 변경",24,AppleStyle.INK,true);
         LinearLayout.LayoutParams titleP=new LinearLayout.LayoutParams(-1,-2);
         titleP.topMargin=dp(21);
         screen.addView(title,titleP);
@@ -124,7 +124,7 @@ public final class RecordingNameActivity extends Activity {
         field.topMargin=dp(9);
         screen.addView(input,field);
         TextView suffix=AppleStyle.label(this,
-            "파일 형식 "+extension+"  ·  확장자는 자동으로 유지됩니다",12,AppleStyle.SECONDARY,false);
+            "파일 형식 "+extension+"  ·  이름을 바꿔도 형식은 그대로 유지돼요",12,AppleStyle.SECONDARY,false);
         LinearLayout.LayoutParams ext=new LinearLayout.LayoutParams(-1,-2);
         ext.topMargin=dp(9);ext.bottomMargin=dp(25);
         screen.addView(suffix,ext);

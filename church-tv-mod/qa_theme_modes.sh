@@ -66,10 +66,10 @@ assert_canvas auto-light e3eaf2
 adb shell cmd uimode night yes >/dev/null
 wait_text '자동 테마 선택됨'
 assert_canvas auto-dark 101722
-tap_choice '라이트'
+tap_choice '밝게'
 assert_canvas forced-light e3eaf2
 adb shell cmd uimode night no >/dev/null
-tap_choice '다크'
+tap_choice '어둡게'
 assert_canvas forced-dark 101722
 tap_choice '자동'
 assert_canvas returned-auto-light e3eaf2

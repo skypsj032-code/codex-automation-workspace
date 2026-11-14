@@ -46,7 +46,7 @@ sleep 2
 adb shell uiautomator dump /sdcard/qa10-more-tools.xml >/dev/null 2>&1 || true
 adb exec-out cat /sdcard/qa10-more-tools.xml > qa10-more-tools.xml || true
 adb exec-out screencap -p > qa10-more-tools.png
-grep -q '음악 파형 편집' qa10-more-tools.xml || { echo QA10_MORE_TOOLS_MISSING;exit 21; }
+grep -q '음성·음악 편집' qa10-more-tools.xml || { echo QA10_MORE_TOOLS_MISSING;exit 21; }
 screenshot com.church.recordmod.RecordingLibraryActivity library 4
 grep -q '내 보관함' qa10-library.xml || { echo QA10_LIBRARY_MISSING;exit 22; }
 grep -q '더보기' qa10-library.xml || { echo QA10_SHARED_NAV_MISSING;exit 23; }
