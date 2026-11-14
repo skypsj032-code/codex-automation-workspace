@@ -293,7 +293,7 @@ public final class RecordedMediaActivity extends Activity {
         final String[] entries=audioFile?
             new String[]{"이름 변경","파형 정밀 편집","NotebookLM으로 보내기",
                 "파일 공유","다른 앱으로 재생","보관함으로 돌아가기"}:
-            new String[]{"이름 변경","파일 공유","다른 앱으로 재생","보관함으로 돌아가기"};
+            new String[]{"이름 변경","NotebookLM으로 보내기","파일 공유","다른 앱으로 재생","보관함으로 돌아가기"};
         new android.app.AlertDialog.Builder(this)
             .setTitle(name)
             .setItems(entries,(dialog,which)->{
@@ -314,7 +314,7 @@ public final class RecordedMediaActivity extends Activity {
                     i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                     startInsideApp(i);
                 }else if("NotebookLM으로 보내기".equals(action))
-                    NotebookShare.shareAudio(this,saved,mime,name);
+                    startInsideApp(NotebookShare.mediaIntent(this,saved,mime,name));
                 else if("파일 공유".equals(action))shareMedia();
                 else if("다른 앱으로 재생".equals(action))openExternal();
                 else if("보관함으로 돌아가기".equals(action))returnToLibrary();

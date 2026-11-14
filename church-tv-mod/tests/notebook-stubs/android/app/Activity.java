@@ -1,0 +1,1 @@
+package android.app; import android.content.*; public class Activity extends Context {public Intent launched;public boolean cannotLaunch;public void startActivity(Intent i){if(cannotLaunch)throw new ActivityNotFoundException();launched=i;}}

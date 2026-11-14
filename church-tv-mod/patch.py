@@ -301,7 +301,7 @@ services+='''
                  android:exported="false"
                  android:screenOrientation="portrait"
                  android:theme="@android:style/Theme.Material.Light.NoActionBar"
-                 android:label="NotebookLM 음악파일 업로드" />
+                 android:label="NotebookLM 말씀 정리" />
         <provider android:name="com.church.recordmod.SavedPlaybackProvider"
                   android:authorities="yonsei_church.yonsei.tv.mod.savedplayback"
                   android:exported="false"
@@ -380,9 +380,9 @@ manifest.write_text(s,encoding='utf8')
 # Bump version metadata saved in apktool.yml.
 meta=root/'apktool.yml'
 y=meta.read_text(encoding='utf8')
-y,n=re.subn(r'(?m)^(\s*versionCode:\s*)[^\n]+$',lambda m:m.group(1)+"10851",y,count=1)
+y,n=re.subn(r'(?m)^(\s*versionCode:\s*)[^\n]+$',lambda m:m.group(1)+"10852",y,count=1)
 if n!=1:raise SystemExit('apktool.yml versionCode not found')
-y,n=re.subn(r'(?m)^(\s*versionName:\s*)[^\n]+$',lambda m:m.group(1)+"5.23.0-Sermon-Focus",y,count=1)
+y,n=re.subn(r'(?m)^(\s*versionName:\s*)[^\n]+$',lambda m:m.group(1)+"5.24.0-Notebook-Share",y,count=1)
 if n!=1:raise SystemExit('apktool.yml versionName not found')
 meta.write_text(y,encoding='utf8')
 

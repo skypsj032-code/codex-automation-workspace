@@ -616,12 +616,12 @@ public final class AudioEditorActivity extends Activity {
                 .setPositiveButton("원본 보내기",(d,w)->{
                     try{
                         String mime=getContentResolver().getType(original);
-                        NotebookShare.shareAudio(this,original,mime,originalName);
+                        LogosMotion.start(this,NotebookShare.mediaIntent(this,original,mime,originalName));
                     }catch(Exception error){toast("원본 파일을 열 수 없습니다");}
                 }).show();
             return;
         }
-        NotebookShare.shareAudio(this,lastSaved.uri,lastSaved.mime,lastSaved.name);
+        LogosMotion.start(this,NotebookShare.mediaIntent(this,lastSaved.uri,lastSaved.mime,lastSaved.name));
     }
     @Override public void onBackPressed(){
         stopPreview();

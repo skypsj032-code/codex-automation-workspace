@@ -56,19 +56,29 @@ public final class SavedPlaybackProvider extends ContentProvider {
         OfflineStore.Item item=OfflineStore.find(getContext(),uri);
         if(item!=null)return item.mime;
         String name=uri==null?"":uri.getLastPathSegment();
-        return name!=null&&(name.endsWith(".ts")||name.endsWith(".m2ts"))?
-            "video/mp2t":"video/mp4";
+        if(name!=null){
+            String lower=name.toLowerCase(java.util.Locale.ROOT);
+            if(lower.endsWith(".m4a"))return "audio/mp4";
+            if(lower.endsWith(".mp3"))return "audio/mpeg";
+            if(lower.endsWith(".wav"))return "audio/wav";
+            if(lower.endsWith(".aac"))return "audio/aac";
+            if(lower.endsWith(".ts")||lower.endsWith(".m2ts"))return "video/mp2t";
+        }
+        return "video/mp4";
     }
     @Override public Cursor query(Uri u,String[] p,String s,String[] a,String sort){
         OfflineStore.Item item=OfflineStore.find(getContext(),u);
-        if(item==null)return null;
+        File temp=null;
+        if(item==null){
+            try{temp=resolve(u);}catch(FileNotFoundException error){return null;}
+        }
         String[] cols=p==null?new String[]{android.provider.OpenableColumns.DISPLAY_NAME,
             android.provider.OpenableColumns.SIZE}:p;
         android.database.MatrixCursor cursor=new android.database.MatrixCursor(cols,1);
         Object[] row=new Object[cols.length];
         for(int i=0;i<cols.length;i++){
-            if(android.provider.OpenableColumns.DISPLAY_NAME.equals(cols[i]))row[i]=item.displayName();
-            else if(android.provider.OpenableColumns.SIZE.equals(cols[i]))row[i]=item.bytes;
+            if(android.provider.OpenableColumns.DISPLAY_NAME.equals(cols[i]))row[i]=item!=null?item.displayName():temp.getName();
+            else if(android.provider.OpenableColumns.SIZE.equals(cols[i]))row[i]=item!=null?item.bytes:temp.length();
         }
         cursor.addRow(row);return cursor;
     }

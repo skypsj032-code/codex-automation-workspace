@@ -1,0 +1,1 @@
+package android.content; import android.net.Uri; public class ClipData {public final Uri uri;private ClipData(Uri u){uri=u;}public static ClipData newUri(ContentResolver resolver,CharSequence label,Uri uri){return new ClipData(uri);}}

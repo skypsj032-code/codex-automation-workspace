@@ -4,6 +4,8 @@ import android.media.MediaCodec;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
 import android.media.MediaMuxer;
+import android.content.Context;
+import android.net.Uri;
 import java.io.File;
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -20,12 +22,25 @@ public final class StreamFinalizer {
     public static void remux(File source, File destination, boolean audioOnly)
             throws IOException {
         MediaExtractor extractor = new MediaExtractor();
+        try{extractor.setDataSource(source.getAbsolutePath());}
+        catch(Exception error){extractor.release();throw new IOException("원본 미디어를 열지 못했습니다",error);}
+        remux(extractor,destination,audioOnly);
+    }
+    /** Extract directly from a content URI without copying a large video first. */
+    public static void remux(Context context,Uri source,File destination,boolean audioOnly)
+            throws IOException {
+        MediaExtractor extractor=new MediaExtractor();
+        try{extractor.setDataSource(context,source,null);}
+        catch(Exception error){extractor.release();throw new IOException("원본 미디어를 열지 못했습니다",error);}
+        remux(extractor,destination,audioOnly);
+    }
+    private static void remux(MediaExtractor extractor,File destination,boolean audioOnly)
+            throws IOException {
         MediaMuxer muxer = null;
         boolean started = false;
         boolean sourceHasAudio=false;
         IOException stopError=null;
         try {
-            extractor.setDataSource(source.getAbsolutePath());
             int count = extractor.getTrackCount();
             if (count == 0) throw new IOException("영상/음성 트랙이 없습니다");
             int[] mapped = new int[count];
@@ -73,7 +88,7 @@ public final class StreamFinalizer {
             long[] nominalStep = new long[count];
             Arrays.fill(previousPts, -1L);
             Arrays.fill(previousSourcePts, -1L);
-            Arrays.fill(firstSourcePts, -1L);
+            Arrays.fill(firstSourcePts, Long.MIN_VALUE);
             Arrays.fill(nominalStep, 23000L); // AAC 1024 samples at 44.1/48kHz
             for(int i=0;i<count;i++){
                 if(mapped[i]<0)continue;
@@ -94,6 +109,7 @@ public final class StreamFinalizer {
             }
             int samples = 0;
             while (true) {
+                if(Thread.currentThread().isInterrupted())throw new IOException("음성 준비가 중단되었습니다");
                 int originalTrack = extractor.getSampleTrackIndex();
                 if (originalTrack < 0) break;
                 if (originalTrack >= mapped.length || mapped[originalTrack] < 0) {
@@ -107,8 +123,9 @@ public final class StreamFinalizer {
                     if (!extractor.advance()) break;
                     continue;
                 }
+                // A valid decoded sample can have a negative priming timestamp.
+                // readSampleData already confirmed this is not end-of-stream.
                 long samplePts = extractor.getSampleTime();
-                if (samplePts < 0) break;
                 buffer.position(0);buffer.limit(size);
                 if(aacTrack[originalTrack]&&adtsMode[originalTrack]<0)
                     adtsMode[originalTrack]=AdtsFrames.isCompleteSequence(buffer,0,size)?1:0;
@@ -123,7 +140,7 @@ public final class StreamFinalizer {
                     int frame=grouped?AdtsFrames.frameLength(buffer,offset):size;
                     long sourcePts=grouped?adtsTimes[originalTrack].adjust(
                         samplePts+index*adtsTimes[originalTrack].step()):samplePts;
-                    if(firstSourcePts[originalTrack]<0)
+                    if(firstSourcePts[originalTrack]==Long.MIN_VALUE)
                         firstSourcePts[originalTrack]=sourcePts;
                     long pts=sourcePts-firstSourcePts[originalTrack]+timeShift[originalTrack];
                     // Restore a full frame interval for reset/repeated segment PTS.

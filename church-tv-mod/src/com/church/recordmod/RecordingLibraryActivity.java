@@ -30,6 +30,7 @@ import java.util.Locale;
 /** Library for media created by Logosbox; no external-media scraping. */
 public final class RecordingLibraryActivity extends Activity {
     private boolean renderedDark;
+    private boolean notebookSelection;
     private static final int DELETE_REQUEST=781;
     private static final class Entry {
         final Uri uri;final String name,mime,sourceDate,thumbnailPath;final long bytes,date,durationMs;final boolean offline;
@@ -93,7 +94,10 @@ public final class RecordingLibraryActivity extends Activity {
         if(n>=1048576L)return String.format(Locale.US,"%.1fMB",n/1048576d);
         return Math.max(0,n)/1024L+"KB";
     }
-    @Override public void onCreate(Bundle b){renderedDark=AppleStyle.prepare(this);super.onCreate(b);show();}
+    @Override public void onCreate(Bundle b){
+        renderedDark=AppleStyle.prepare(this);super.onCreate(b);
+        notebookSelection=getIntent()!=null&&getIntent().getBooleanExtra("notebook_select",false);show();
+    }
     @Override public void onBackPressed(){
         // Normal tab navigation reveals the already-running Home.
         // Avoid CLEAR_TOP/new launcher stack and unwanted splash replay.
@@ -204,7 +208,7 @@ public final class RecordingLibraryActivity extends Activity {
         whole.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
 
         LinearLayout header=row();
-        TextView title=AppleStyle.label(this,"내 보관함",24,AppleStyle.INK,true);
+        TextView title=AppleStyle.label(this,notebookSelection?"보낼 파일 선택":"내 보관함",24,AppleStyle.INK,true);
         header.addView(title,new LinearLayout.LayoutParams(0,dp(46),1));
         Button refresh=AppleStyle.button(this,"새로고침",false);
         refresh.setTextSize(13);
@@ -214,6 +218,7 @@ public final class RecordingLibraryActivity extends Activity {
         list.addView(header,block(0,2));
         long bytes=0;for(Entry e:files)bytes+=e.bytes;
         TextView summary=AppleStyle.label(this,
+            (notebookSelection?"파일을 누르면 NotebookLM으로 보낼 준비를 해요.\n":"")+
             "저장한 영상·음성 "+files.size()+"개  ·  "+size(bytes),
             13,AppleStyle.SECONDARY,false);
         list.addView(summary,block(0,14));
@@ -413,7 +418,7 @@ public final class RecordingLibraryActivity extends Activity {
         meta.setPadding(0,dp(6),0,0);
         info.addView(meta);
         line.addView(info,new LinearLayout.LayoutParams(0,-2,1));
-        line.setOnClickListener(v->open(entry));
+        line.setOnClickListener(v->{if(notebookSelection)sendNotebook(entry);else open(entry);});
         Button more=AppleStyle.button(this,"⋮",false);
         more.setTextSize(21);
         more.setContentDescription(entry.name+" 더보기");
@@ -422,9 +427,9 @@ public final class RecordingLibraryActivity extends Activity {
         list.addView(line,block(0,8));
     }
     private void showActions(Entry entry){
-        String[] options=entry.offline?new String[]{"재생","공유","삭제"}:entry.isAudio()?
+        String[] options=entry.offline?new String[]{"재생","NotebookLM으로 보내기","공유","삭제"}:entry.isAudio()?
             new String[]{"재생","이름 변경","파형 편집","NotebookLM으로 보내기","공유","삭제"}:
-            new String[]{"재생","이름 변경","공유","삭제"};
+            new String[]{"재생","이름 변경","NotebookLM으로 보내기","공유","삭제"};
         new AlertDialog.Builder(this)
             .setTitle(entry.name)
             .setItems(options,(dialog,which)->{
@@ -443,10 +448,13 @@ public final class RecordingLibraryActivity extends Activity {
                     i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                     LogosMotion.start(this,i);
                 }else if("NotebookLM으로 보내기".equals(selected))
-                    NotebookShare.shareAudio(this,entry.uri,entry.mime,entry.name);
+                    sendNotebook(entry);
                 else if("공유".equals(selected))share(entry);
                 else if("삭제".equals(selected))delete(entry);
             }).setNegativeButton("닫기",null).show();
+    }
+    private void sendNotebook(Entry entry){
+        LogosMotion.start(this,NotebookShare.mediaIntent(this,entry.uri,entry.mime,entry.name));
     }
     private void open(Entry e){
         Intent i=new Intent(this,RecordedMediaActivity.class);

@@ -754,7 +754,7 @@ public final class MobileHomeActivity extends Activity {
         LinearLayout tools=menuGroup();
         addMenuAction(tools,"녹화 예약 관리",null,RecordingScheduleActivity.class);
         addMenuAction(tools,"음악 파형 편집",null,AudioEditorActivity.class);
-        addMenuAction(tools,"NotebookLM으로 음악 보내기",null,NotebookShareActivity.class);
+        addMenuAction(tools,"NotebookLM · 슬라이드",null,NotebookShareActivity.class);
         pageHeading("앱 관리",null);
         addMenuAction(menuGroup(),"설정",null,SettingsActivity.class);
     }
