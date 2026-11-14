@@ -2,6 +2,7 @@ package com.church.recordmod;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 
 public final class SermonResultsTest {
     private static void check(boolean ok,String message){if(!ok)throw new AssertionError(message);}
@@ -53,6 +54,25 @@ public final class SermonResultsTest {
         }
         check(combined.size()==2,"both sources are searched across incremental batches");
         check(combined.get(0).id.equals("40")&&combined.get(1).id.equals("31"),"later website results sort before earlier native results");
+
+        SermonCatalog catalog=new SermonCatalog(null);
+        MergedSermons.Entry shownOne=item("501","말씀 하나","2024-02-01","",MergedSermons.LOGOS);
+        MergedSermons.Entry shownTwo=item("502","말씀 둘","2024-01-01","",MergedSermons.LOGOS);
+        MergedSermons.Entry newer=item("503","나중에 찾은 말씀","2024-03-01","",MergedSermons.YBS);
+        MergedSermons.Entry older=item("504","오래된 말씀","2023-12-01","",MergedSermons.YBS);
+        catalog.recordEntries("logos",Arrays.asList(shownOne,shownTwo));
+        List<MergedSermons.Entry> shown=catalog.snapshot("","",0).entries;
+        catalog.recordEntries("ybs",Arrays.asList(newer,older));
+        List<MergedSermons.Entry> continued=SermonResults.keepVisiblePrefix(shown,2,catalog.snapshot("","",0).entries);
+        check(continued.size()==4,"newly indexed videos remain available for scrolling without a refresh tap");
+        check(continued.get(0).id.equals("501")&&continued.get(1).id.equals("502"),
+            "new results must not move cards the reader is already looking at");
+        check(continued.get(2).id.equals("503")&&continued.get(3).id.equals("504"),
+            "newly indexed videos follow the visible cards in their latest sorted order");
+        catalog.recordEntries("ybs",Collections.singletonList(item("505","더 오래된 말씀","2023-11-01","",MergedSermons.YBS)));
+        List<MergedSermons.Entry> again=SermonResults.keepVisiblePrefix(continued,3,catalog.snapshot("","",0).entries);
+        check(again.size()==5&&again.get(2).id.equals("503")&&again.get(3).id.equals("504")&&again.get(4).id.equals("505"),
+            "repeated index updates append new results without duplicate cards");
         System.out.println("SERMON_RESULTS_PASS");
     }
 }

@@ -7,6 +7,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -74,6 +77,31 @@ public final class SermonCatalogSyncTest {
         check(resumed.syncNow(false)&&restored.isComplete(),"an incomplete catalog is rebuilt after restarting");
         check(restored.snapshot("","",0).years.equals(Arrays.asList(2022,1998)),
             "the resumed index includes confirmed old and new years");
+
+        SermonCatalog live=new SermonCatalog(new File(dir,"live.bin"));
+        CountDownLatch nextPageStarted=new CountDownLatch(1),allowNextPage=new CountDownLatch(1);
+        MergedSermons.Source paced=page->{
+            if(page==1)return Arrays.asList(item("91","2024-02-01",MergedSermons.LOGOS),item("92","2024-01-01",MergedSermons.LOGOS));
+            if(page==2){
+                nextPageStarted.countDown();
+                if(!allowNextPage.await(8,TimeUnit.SECONDS))throw new IOException("Timed out waiting for next page");
+                return Arrays.asList(item("93","2024-03-01",MergedSermons.LOGOS),item("94","2023-12-01",MergedSermons.LOGOS));
+            }
+            return Collections.emptyList();
+        };
+        SermonCatalogSync liveSync=new SermonCatalogSync(live,()->Collections.singletonList(new SermonCatalogSync.Plan("logos",paced)),now::get);
+        AtomicBoolean synced=new AtomicBoolean();
+        Thread syncThread=new Thread(()->synced.set(liveSync.syncNow(true)));
+        syncThread.start();
+        check(nextPageStarted.await(8,TimeUnit.SECONDS),"next page begins while the first results are available");
+        List<MergedSermons.Entry> currentlyShown=live.snapshot("","",0).entries;
+        check(currentlyShown.size()==2,"the first results can be viewed before indexing finishes");
+        allowNextPage.countDown();syncThread.join(8000);
+        check(!syncThread.isAlive()&&synced.get(),"indexing continues after the reader reaches the end");
+        List<MergedSermons.Entry> scrollable=SermonResults.keepVisiblePrefix(currentlyShown,2,live.snapshot("","",0).entries);
+        check(scrollable.size()==4&&scrollable.get(0).id.equals("91")&&scrollable.get(1).id.equals("92")&&
+            scrollable.get(2).id.equals("93")&&scrollable.get(3).id.equals("94"),
+            "later pages become scrollable without moving or duplicating the currently shown cards");
         System.out.println("SERMON_CATALOG_SYNC_PASS");
     }
 }

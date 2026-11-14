@@ -2,9 +2,11 @@ package com.church.recordmod;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /** A later source can reveal a newer sermon after earlier batches are shown. */
 final class SermonResults {
@@ -38,6 +40,17 @@ final class SermonResults {
     }
     MergedSermons.Entry get(int index){return entries.get(index);}
     int size(){return entries.size();}
+    static List<MergedSermons.Entry> keepVisiblePrefix(List<MergedSermons.Entry> current,int visible,List<MergedSermons.Entry> updated){
+        int count=Math.min(Math.max(visible,0),current.size());
+        List<MergedSermons.Entry> result=new ArrayList<>(count+updated.size());
+        Set<String> shown=new HashSet<>();
+        for(int i=0;i<count;i++){
+            MergedSermons.Entry entry=current.get(i);
+            result.add(entry);shown.add(entry.identity());
+        }
+        for(MergedSermons.Entry entry:updated)if(shown.add(entry.identity()))result.add(entry);
+        return result;
+    }
     static boolean matches(MergedSermons.Entry item,String query,String category){
         String title=normalize(item.title);
         String q=normalize(query);

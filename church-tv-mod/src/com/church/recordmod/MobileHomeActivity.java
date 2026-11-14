@@ -100,10 +100,11 @@ public final class MobileHomeActivity extends Activity {
     private boolean catalogInitFailed;
     private static final java.util.Map<String,SermonCatalogSync> CATALOG_SESSIONS=new java.util.HashMap<>();
     private LinearLayout sermonItems,sermonYearRow;
-    private TextView sermonStatus;
+    private TextView sermonStatus,sermonTailStatus;
     private Button sermonMore,sermonRefresh;
-    private Button sermonRetry;
+    private Button sermonRetry,sermonTailRetry;
     private long lastSermonExpand;
+    private boolean sermonExpandPosted;
     private final Runnable sermonCatalogPoll=new Runnable(){
         @Override public void run(){
             if(!foreground)return;
@@ -731,7 +732,7 @@ public final class MobileHomeActivity extends Activity {
     }
     private void renderSermons(){
         downloadButtons.clear();
-        sermonLoading=false;sermonVisibleLimit=20;sermonShownRevision=-1;lastSermonExpand=0;
+        sermonLoading=false;sermonVisibleLimit=20;sermonShownRevision=-1;lastSermonExpand=0;sermonExpandPosted=false;
         sermonResults=java.util.Collections.emptyList();sermonYears=java.util.Collections.emptyList();
         sermonPendingSnapshot=null;
         page.removeAllViews();
@@ -776,10 +777,21 @@ public final class MobileHomeActivity extends Activity {
         });
         page.addView(sermonRetry,verticalSpace(0,8));
         sermonItems=column();page.addView(sermonItems,verticalSpace(0,4));
+        sermonTailStatus=text("",13,AppleStyle.SECONDARY,false);
+        sermonTailStatus.setPadding(dp(3),dp(8),dp(3),dp(8));
+        sermonTailStatus.setGravity(Gravity.CENTER);sermonTailStatus.setVisibility(View.GONE);
+        page.addView(sermonTailStatus,verticalSpace(0,4));
+        sermonTailRetry=button("목록 다시 확인");sermonTailRetry.setVisibility(View.GONE);
+        sermonTailRetry.setOnClickListener(v->{
+            SermonCatalogSync sync=sermonCatalogSync;
+            if(sync==null)initializeCatalog();else sync.retry();
+            updateSermonStatus();
+        });
+        page.addView(sermonTailRetry,verticalSpace(0,8));
         sermonMore=button("말씀 더 보기");sermonMore.setVisibility(View.GONE);
         sermonMore.setOnClickListener(v->showMoreSermons());
         page.addView(sermonMore,verticalSpace(5,8));
-        sermonRefresh=button("새 목록 반영하기 ↑");sermonRefresh.setVisibility(View.GONE);
+        sermonRefresh=button("최신순으로 다시 보기 ↑");sermonRefresh.setVisibility(View.GONE);
         sermonRefresh.setOnClickListener(v->{
             if(sermonPendingSnapshot!=null)applySermonSnapshot(sermonPendingSnapshot,true);
         });
@@ -843,11 +855,16 @@ public final class MobileHomeActivity extends Activity {
         if(sync==null||sermonLoading||!"sermons".equals(current)){updateSermonStatus();return;}
         sermonLoading=true;
         final int job=generation,year=sermonYear;final String query=sermonQuery,category=sermonCategory;
+        final java.util.List<MergedSermons.Entry> previous=sermonResults;
+        final int previousVisible=sermonItems==null?0:sermonItems.getChildCount();
+        final boolean keepPosition=!force&&previousVisible>0&&scroll.getScrollY()>dp(250);
         workers.execute(()->{
             SermonCatalog.Snapshot result=null;
             try{result=sync.catalog().snapshot(query,category,year);}
             catch(Exception error){android.util.Log.w("LogosboxSermons","Cannot read catalog",error);}
             final SermonCatalog.Snapshot snapshot=result;
+            final java.util.List<MergedSermons.Entry> stable=keepPosition&&snapshot!=null?
+                SermonResults.keepVisiblePrefix(previous,previousVisible,snapshot.entries):null;
             handler.post(()->{
                 if(job!=generation||isFinishing()||!"sermons".equals(current))return;
                 sermonLoading=false;
@@ -859,8 +876,12 @@ public final class MobileHomeActivity extends Activity {
                 }
                 updateSermonYearRow(snapshot.years);
                 if(!force&&scroll.getScrollY()>dp(250)&&sermonItems.getChildCount()>0&&sermonVisibleChanged(snapshot)){
+                    int visible=sermonItems.getChildCount();
+                    sermonResults=stable!=null&&sermonResults==previous&&visible==previousVisible?stable:
+                        SermonResults.keepVisiblePrefix(sermonResults,visible,snapshot.entries);
                     sermonPendingSnapshot=snapshot;sermonShownRevision=snapshot.revision;
-                    sermonRefresh.setVisibility(View.VISIBLE);updateSermonStatus();return;
+                    sermonRefresh.setVisibility(View.VISIBLE);updateSermonMore();updateSermonStatus();
+                    final ScrollView target=scroll;target.post(()->maybeExpandSermons(target));return;
                 }
                 applySermonSnapshot(snapshot,false);
             });
@@ -887,6 +908,7 @@ public final class MobileHomeActivity extends Activity {
         }
         sermonRefresh.setVisibility(View.GONE);updateSermonMore();updateSermonStatus();
         if(returnToTop)scroll.smoothScrollTo(0,0);
+        else{final ScrollView target=scroll;target.post(()->maybeExpandSermons(target));}
     }
     private void updateSermonStatus(){
         if(sermonStatus==null||!"sermons".equals(current))return;
@@ -894,6 +916,7 @@ public final class MobileHomeActivity extends Activity {
         if(sync==null){
             sermonStatus.setText(catalogInitFailed?"예배 목록을 열지 못했어요. 다시 시도해 주세요.":"예배 목록을 준비하고 있어요…");
             if(sermonRetry!=null)sermonRetry.setVisibility(catalogInitFailed?View.VISIBLE:View.GONE);
+            updateSermonMore();
             return;
         }
         boolean complete=sync.catalog().isComplete(),running=sync.isRunning(),failed=sync.hasFailed();
@@ -905,20 +928,28 @@ public final class MobileHomeActivity extends Activity {
         else if(!complete&&!failed)message+="\n목록을 준비하고 있어요. 확인된 연도부터 표시해요.";
         if(failed)message+="\n일부 목록을 확인하지 못했어요. 연도가 더 있을 수 있어요.";
         if(sync.hasStorageError())message+="\n목록을 휴대폰에 저장하지 못했어요.";
-        if(sermonPendingSnapshot!=null)message+="\n새 목록이 준비됐어요. 아래 버튼으로 반영할 수 있어요.";
+        if(sermonPendingSnapshot!=null)message+="\n새로 확인한 예배는 아래에 이어서 표시돼요.";
         sermonStatus.setText(message);
         if(sermonRetry!=null)sermonRetry.setVisibility((failed||sync.hasStorageError())&&!running?View.VISIBLE:View.GONE);
+        updateSermonMore();
     }
     private void attachSermonScroll(ScrollView target){
-        target.getViewTreeObserver().addOnScrollChangedListener(()->{
-            if(target!=scroll||!"sermons".equals(current)||sermonItems==null||sermonResults==null)return;
-            View content=target.getChildAt(0);if(content==null)return;
-            if(target.getScrollY()+target.getHeight()<content.getBottom()-dp(220))return;
-            long now=android.os.SystemClock.uptimeMillis();if(now-lastSermonExpand<400)return;
-            if(sermonItems.getChildCount()<sermonResults.size()){
-                lastSermonExpand=now;showMoreSermons();
+        target.getViewTreeObserver().addOnScrollChangedListener(()->maybeExpandSermons(target));
+    }
+    private void maybeExpandSermons(ScrollView target){
+        if(target!=scroll||!"sermons".equals(current)||sermonItems==null||sermonResults==null)return;
+        if(sermonItems.getChildCount()>=sermonResults.size())return;
+        View content=target.getChildAt(0);if(content==null||target.getHeight()<=0||content.getHeight()<=0)return;
+        if(target.getScrollY()+target.getHeight()<content.getBottom()-dp(220))return;
+        long now=android.os.SystemClock.uptimeMillis(),delay=400-(now-lastSermonExpand);
+        if(delay>0){
+            if(!sermonExpandPosted){
+                sermonExpandPosted=true;
+                target.postDelayed(()->{sermonExpandPosted=false;maybeExpandSermons(target);},delay);
             }
-        });
+            return;
+        }
+        lastSermonExpand=now;showMoreSermons();
     }
     private void showMoreSermons(){
         if(sermonItems==null||sermonResults==null)return;
@@ -934,8 +965,20 @@ public final class MobileHomeActivity extends Activity {
     private void updateSermonMore(){
         if(sermonMore==null||sermonItems==null||sermonResults==null)return;
         int hidden=Math.max(0,sermonResults.size()-sermonItems.getChildCount());
-        sermonMore.setText("말씀 더 보기 · "+hidden+"개");
+        String moreLabel="말씀 더 보기 · "+hidden+"개";
+        if(!TextUtils.equals(sermonMore.getText(),moreLabel))sermonMore.setText(moreLabel);
         sermonMore.setVisibility(hidden>0?View.VISIBLE:View.GONE);
+        if(sermonTailStatus!=null&&sermonTailRetry!=null){
+            SermonCatalogSync sync=sermonCatalogSync;
+            boolean atEnd=hidden==0&&sermonItems.getChildCount()>0&&sync!=null;
+            boolean running=atEnd&&sync.isRunning(),failed=atEnd&&!running&&sync.hasFailed();
+            boolean complete=atEnd&&!running&&!failed&&sync.catalog().isComplete();
+            String message=running?"말씀 목록을 더 확인하는 중이에요…":
+                failed?"일부 목록을 확인하지 못했어요.":complete?"마지막 예배예요.":"";
+            if(!TextUtils.equals(sermonTailStatus.getText(),message))sermonTailStatus.setText(message);
+            sermonTailStatus.setVisibility(message.isEmpty()?View.GONE:View.VISIBLE);
+            sermonTailRetry.setVisibility(failed?View.VISIBLE:View.GONE);
+        }
     }
     private void removeDownloadBindings(View card){
         java.util.Iterator<DownloadBinding> iterator=downloadButtons.iterator();
