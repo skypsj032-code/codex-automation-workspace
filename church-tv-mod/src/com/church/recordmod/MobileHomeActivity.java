@@ -90,7 +90,7 @@ public final class MobileHomeActivity extends Activity {
     private int currentPage=1;
     private volatile int generation=0;
     private int sermonYear=0,sermonVisibleLimit=20;
-    private String sermonQuery="",sermonCategory="";
+    private String sermonQuery="",sermonCategory="",sermonTopic="";
     private boolean sermonLoading;
     private java.util.List<MergedSermons.Entry> sermonResults=java.util.Collections.emptyList();
     private java.util.List<Integer> sermonYears=java.util.Collections.emptyList();
@@ -199,6 +199,7 @@ public final class MobileHomeActivity extends Activity {
             sermonYear=state.getInt("sermon_year",0);
             sermonQuery=state.getString("sermon_query","");
             sermonCategory=state.getString("sermon_category","");
+            sermonTopic=state.getString("sermon_topic","");
             String parent=state.getString("theme_home_parent","more");
             choose("sermons");browseBack=parent;
         }else if(state!=null&&"ybs_search".equals(initial)){
@@ -243,6 +244,7 @@ public final class MobileHomeActivity extends Activity {
         out.putInt("sermon_year",sermonYear);
         out.putString("sermon_query",sermonQuery);
         out.putString("sermon_category",sermonCategory);
+        out.putString("sermon_topic",sermonTopic);
         super.onSaveInstanceState(out);
     }
     private static String categoryTitle(String key){
@@ -736,7 +738,7 @@ public final class MobileHomeActivity extends Activity {
         sermonResults=java.util.Collections.emptyList();sermonYears=java.util.Collections.emptyList();
         sermonPendingSnapshot=null;
         page.removeAllViews();
-        pageHeading("예배","말씀을 연도와 예배 종류로 찾아보세요");
+        pageHeading("예배","말씀을 주제와 연도, 예배 종류로 찾아보세요");
         LinearLayout searchRow=row();
         EditText search=new EditText(this);
         search.setSingleLine(true);search.setTextSize(16);search.setTextColor(AppleStyle.INK);
@@ -755,6 +757,15 @@ public final class MobileHomeActivity extends Activity {
         submit.setOnClickListener(v->doSearch.run());
         search.setOnEditorActionListener((v,action,event)->{doSearch.run();return true;});
         page.addView(searchRow,verticalSpace(0,13));
+        Button topicButton=AppleStyle.button(this,
+            sermonTopic.isEmpty()?"말씀 주제 · 전체 ▾":"말씀 주제 · "+sermonTopic+" ▾",false);
+        topicButton.setContentDescription("말씀 주제 선택, 현재 "+(sermonTopic.isEmpty()?"전체":sermonTopic));
+        topicButton.setOnClickListener(v->pickSermonTopic());
+        page.addView(topicButton,verticalSpace(0,sermonTopic.isEmpty()?10:3));
+        if(!sermonTopic.isEmpty()){
+            TextView topicHint=text("제목의 주제어를 기준으로 찾은 말씀이에요.",12,AppleStyle.SECONDARY,false);
+            topicHint.setPadding(dp(3),0,dp(3),dp(7));page.addView(topicHint);
+        }
         TextView yearLabel=text("연도",14,AppleStyle.INK,true);
         page.addView(yearLabel,verticalSpace(0,6));
         HorizontalScrollView years=new HorizontalScrollView(this);
@@ -822,6 +833,26 @@ public final class MobileHomeActivity extends Activity {
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,dp(48));
         p.rightMargin=dp(5);row.addView(chip,p);
     }
+    private void pickSermonTopic(){
+        java.util.List<String> topics=SermonTopics.labels();
+        String[] labels=new String[topics.size()+1];labels[0]="전체 주제";
+        int selected=0;
+        for(int i=0;i<topics.size();i++){
+            labels[i+1]=topics.get(i);
+            if(labels[i+1].equals(sermonTopic))selected=i+1;
+        }
+        new android.app.AlertDialog.Builder(this).setTitle("말씀 주제 선택")
+            .setSingleChoiceItems(labels,selected,(dialog,which)->{
+                String chosen=which==0?"":labels[which];dialog.dismiss();
+                if(!chosen.equals(sermonTopic)){sermonTopic=chosen;generation++;renderSermons();}
+            })
+            .setNeutralButton("연세말씀사에서 보기",(dialog,which)->openSermonPublisher())
+            .setNegativeButton("닫기",null).show();
+    }
+    private void openSermonPublisher(){
+        try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(SermonTopics.publisherUrl(sermonTopic))));}
+        catch(Exception ignored){Toast.makeText(this,"연세말씀사 페이지를 열 수 없어요.",Toast.LENGTH_SHORT).show();}
+    }
     private void pickSermonCategory(){
         java.util.List<YbsCatalog.Section> sections=YbsCatalog.group("B139").sections;
         String[] labels=new String[sections.size()+1];labels[0]="전체 예배";
@@ -854,13 +885,14 @@ public final class MobileHomeActivity extends Activity {
         SermonCatalogSync sync=sermonCatalogSync;
         if(sync==null||sermonLoading||!"sermons".equals(current)){updateSermonStatus();return;}
         sermonLoading=true;
-        final int job=generation,year=sermonYear;final String query=sermonQuery,category=sermonCategory;
+        final int job=generation,year=sermonYear;
+        final String query=sermonQuery,category=sermonCategory,topic=sermonTopic;
         final java.util.List<MergedSermons.Entry> previous=sermonResults;
         final int previousVisible=sermonItems==null?0:sermonItems.getChildCount();
         final boolean keepPosition=!force&&previousVisible>0&&scroll.getScrollY()>dp(250);
         workers.execute(()->{
             SermonCatalog.Snapshot result=null;
-            try{result=sync.catalog().snapshot(query,category,year);}
+            try{result=sync.catalog().snapshot(query,category,year,topic);}
             catch(Exception error){android.util.Log.w("LogosboxSermons","Cannot read catalog",error);}
             final SermonCatalog.Snapshot snapshot=result;
             final java.util.List<MergedSermons.Entry> stable=keepPosition&&snapshot!=null?

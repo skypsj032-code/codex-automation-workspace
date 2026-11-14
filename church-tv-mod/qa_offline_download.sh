@@ -10,6 +10,7 @@ if command -v javac >/dev/null; then compiler=(javac); else compiler=(java com.s
   "$root/src/com/church/recordmod/MergedSermons.java" \
   "$root/src/com/church/recordmod/ArchivePageOrder.java" \
   "$root/src/com/church/recordmod/SermonResults.java" \
+  "$root/src/com/church/recordmod/SermonTopics.java" \
   "$root/src/com/church/recordmod/SermonCatalog.java" \
   "$root/src/com/church/recordmod/SermonCatalogSync.java" \
   "$root/src/com/church/recordmod/SermonPageCache.java" \
@@ -19,7 +20,7 @@ if command -v javac >/dev/null; then compiler=(javac); else compiler=(java com.s
   "$root/tests/MergedSermonsTest.java" "$root/tests/MergedSermonsLatencyTest.java" "$root/tests/SermonResultsTest.java" \
   "$root/tests/MergedSermonsParallelTest.java" "$root/tests/SermonPageCacheTest.java" "$root/tests/YbsCatalogTest.java" \
   "$root/tests/SermonResultsScaleTest.java" "$root/tests/ArchivePageOrderTest.java" \
-  "$root/tests/SermonCatalogTest.java" "$root/tests/SermonCatalogSyncTest.java" \
+  "$root/tests/SermonCatalogTest.java" "$root/tests/SermonCatalogSyncTest.java" "$root/tests/SermonTopicsTest.java" \
   "$root/tests/OfflineQueueTest.java"
 java --add-modules jdk.httpserver -cp "$tmp/classes" com.church.recordmod.OfflineTransferTest
 java -cp "$tmp/classes" com.church.recordmod.MergedSermonsTest
@@ -30,6 +31,7 @@ java -cp "$tmp/classes" com.church.recordmod.SermonResultsTest
 java -cp "$tmp/classes" com.church.recordmod.SermonResultsScaleTest
 java -cp "$tmp/classes" com.church.recordmod.SermonCatalogTest
 java -cp "$tmp/classes" com.church.recordmod.SermonCatalogSyncTest
+java -cp "$tmp/classes" com.church.recordmod.SermonTopicsTest
 java -cp "$tmp/classes" com.church.recordmod.SermonPageCacheTest
 java -cp "$tmp/classes" com.church.recordmod.YbsCatalogTest
 java -cp "$tmp/classes" com.church.recordmod.OfflineQueueTest

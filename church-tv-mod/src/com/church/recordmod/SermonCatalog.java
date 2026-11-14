@@ -58,16 +58,20 @@ final class SermonCatalog {
         if(source==null||source.isEmpty()||entries==null)return;
         sourceData(source).head=signature(entries);
     }
-    Snapshot snapshot(String query,String category,int year){
+    Snapshot snapshot(String query,String category,int year){return snapshot(query,category,year,"");}
+    Snapshot snapshot(String query,String category,int year,String topic){
         List<MergedSermons.Entry> copy=new ArrayList<>();long captured;
         synchronized(this){for(SourceData source:sources.values())copy.addAll(source.entries.values());captured=revision;}
         Map<String,MergedSermons.Entry> merged=new HashMap<>();
+        Map<String,MergedSermons.Entry> topicTitles=new HashMap<>();
         Set<String> queryMatches=new HashSet<>(),categoryMatches=new HashSet<>();
-        boolean hasQuery=query!=null&&!query.isEmpty(),hasCategory=category!=null&&!category.isEmpty();
+        boolean hasQuery=query!=null&&!query.isEmpty(),hasCategory=category!=null&&!category.isEmpty(),
+            hasTopic=topic!=null&&!topic.isEmpty();
         for(MergedSermons.Entry entry:copy){
             String id=entry.identity();MergedSermons.Entry previous=merged.get(id);
             if(hasQuery&&SermonResults.matches(entry,query,""))queryMatches.add(id);
             if(hasCategory&&SermonResults.matches(entry,"",category))categoryMatches.add(id);
+            if(hasTopic&&SermonTopics.matches(topic,entry.title)&&!topicTitles.containsKey(id))topicTitles.put(id,entry);
             if(previous==null)merged.put(id,entry);
             else if((entry.source&MergedSermons.LOGOS)!=0&&(previous.source&MergedSermons.LOGOS)==0)
                 merged.put(id,entry.merge(previous));
@@ -78,6 +82,12 @@ final class SermonCatalog {
             String id=entry.identity();
             if(hasQuery&&!queryMatches.contains(id)&&!SermonResults.matches(entry,query,""))continue;
             if(hasCategory&&!categoryMatches.contains(id)&&!SermonResults.matches(entry,"",category))continue;
+            if(hasTopic){
+                MergedSermons.Entry titled=topicTitles.get(id);
+                if(titled==null)continue;
+                if(!SermonTopics.matches(topic,entry.title))entry=new MergedSermons.Entry(entry.id,titled.title,entry.date,
+                    entry.thumbnail,entry.streamUrl,entry.detailUrl,entry.source,entry.category);
+            }
             int found=MergedSermons.yearOf(entry.date);
             if(found>0)years.add(found);
             if(year==0||year==found)matches.add(entry);
