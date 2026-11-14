@@ -59,6 +59,8 @@ public final class MobileHomeActivity extends Activity {
 
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final ExecutorService workers=Executors.newFixedThreadPool(3);
+    private final ExecutorService imageWorkers=Executors.newFixedThreadPool(3);
+    private final ExecutorService savedLookup=Executors.newSingleThreadExecutor();
     private final LruCache<String,Bitmap> imageCache=new LruCache<String,Bitmap>(16);
     private LinearLayout page;
     private LinearLayout tabs;
@@ -351,6 +353,7 @@ public final class MobileHomeActivity extends Activity {
         if(visibleHome.get()==this)visibleHome.clear();
         generation++;
         workers.shutdownNow();
+        imageWorkers.shutdownNow();savedLookup.shutdownNow();
         if(publisherTask!=null)publisherTask.cancel(true);
         publisherWorker.shutdownNow();
         if(globalFeed!=null)globalFeed.close();
@@ -1871,7 +1874,7 @@ public final class MobileHomeActivity extends Activity {
     }
     private void playSavedOr(String content,String title,String alternate,String date,String url,Runnable fallback){
         final int job=generation;
-        workers.execute(()->{
+        savedLookup.execute(()->{
             OfflineStore.Item saved=OfflineStore.findSermon(this,content,title,alternate,date,url);
             handler.post(()->{
                 if(job!=generation||isFinishing())return;
@@ -2272,7 +2275,7 @@ public final class MobileHomeActivity extends Activity {
         if(url==null||(!url.startsWith("https://")&&!url.startsWith("http://")))return;
         Bitmap cached=imageCache.get(url);
         if(cached!=null){image.setImageBitmap(cached);return;}
-        workers.execute(()->{
+        imageWorkers.execute(()->{
             HttpURLConnection conn=null;
             try{
                 conn=(HttpURLConnection)new URL(url).openConnection();
