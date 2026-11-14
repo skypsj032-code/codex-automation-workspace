@@ -35,6 +35,17 @@ public final class YbsCatalogTest {
         check(YbsCatalog.listUrl(YbsCatalog.section("BS200"),2)
             .equals("https://www.ybstv.com/page/subp.html?cd=BS200&pg=A&sw=&pno=2"),
             "category pagination");
+        String navigation="<div class='page-nav '>"+
+            "<a href='?pno=1&amp;cd=BS106&amp;pg=A'><i class='fa-solid fa-angles-left'></i></a>"+
+            "<a href='?pno=5&amp;cd=BS106&amp;pg=A'>5</a>"+
+            "<a href='?pno=28&amp;cd=BS106&amp;mo=&amp;sw=&amp;pg=A' class='pn-item mb-pt-hide'>"+
+            "<i class='fa-solid fa-angles-right'></i></a></div>";
+        check(YbsCatalog.lastPage(navigation,"BS106")==28,"last-page link gives the archive's real page count");
+        check(YbsCatalog.lastPage(navigation,"BS101")==0,"another category's pagination cannot be used");
+        check(YbsCatalog.lastPage("<div class='page-nav'><a href='https://evil.example/?pno=5&amp;cd=BS106'>"+
+            "<i class='fa-angles-right'></i></a></div>","BS106")==0,"foreign pagination is rejected");
+        check(YbsCatalog.lastPage("<div class='page-nav'><a href='?pno=5&amp;cd=BS106'>5</a></div>","BS106")==0,
+            "a numbered page alone is not evidence of the last page");
         check(YbsCatalog.searchUrl("찬양 & 기도",2).equals(
             "https://www.ybstv.com/page/subp.html?cd=ybssr&pg=A&sw=%EC%B0%AC%EC%96%91+%26+%EA%B8%B0%EB%8F%84&pno=2"),
             "site-wide search and page encoding");

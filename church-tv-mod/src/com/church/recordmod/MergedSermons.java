@@ -19,6 +19,7 @@ import java.util.regex.Pattern;
 final class MergedSermons {
     static final int LOGOS=1,YBS=2;
     interface Source {List<Entry> load(int page)throws Exception;}
+    interface BoundedSource extends Source {int lastPage();void restoreLastPage(int page);}
     interface Progress {void update(int done,int total);}
     interface Cancel {boolean cancelled();}
     interface Filter {boolean accepts(Entry entry);}
@@ -46,10 +47,13 @@ final class MergedSermons {
         }
     }
     static final class Batch {
-        final List<Entry> entries;final boolean more,searching,initialPending,autoMore;final int failures;
-        Batch(List<Entry> entries,boolean more,boolean searching,int failures,boolean initialPending,boolean autoMore){
+        final List<Entry> entries;final boolean more,searching,initialPending,autoMore;
+        final int failures,pagesChecked,archivesChecked,archivesTotal;
+        Batch(List<Entry> entries,boolean more,boolean searching,int failures,boolean initialPending,boolean autoMore,
+              int pagesChecked,int archivesChecked,int archivesTotal){
             this.entries=entries;this.more=more;this.searching=searching;this.failures=failures;
-            this.initialPending=initialPending;this.autoMore=autoMore;
+            this.initialPending=initialPending;this.autoMore=autoMore;this.pagesChecked=pagesChecked;
+            this.archivesChecked=archivesChecked;this.archivesTotal=archivesTotal;
         }
     }
     private static final class Cursor {
@@ -101,7 +105,10 @@ final class MergedSermons {
         pool=Executors.newFixedThreadPool(Math.min(14,Math.max(2,cursors.size()+1)),r->{
             Thread worker=new Thread(r,"LogosboxSermonSource");worker.setDaemon(true);return worker;
         });
-        pagePool=Executors.newFixedThreadPool(Math.min(16,Math.max(4,cursors.size()+3)),r->{
+        boolean archive=false;for(Source source:sources)if(source instanceof ArchivePageOrder)archive=true;
+        int pageWorkers=archive?Math.min(24,Math.max(4,cursors.size()*2)):
+            Math.min(16,Math.max(4,cursors.size()+3));
+        pagePool=Executors.newFixedThreadPool(pageWorkers,r->{
             Thread worker=new Thread(r,"LogosboxSermonPage");worker.setDaemon(true);return worker;
         });
         completed=new ExecutorCompletionService<>(pool);
@@ -127,7 +134,7 @@ final class MergedSermons {
     synchronized Batch next(int maximum,Progress progress,Cancel cancel,boolean retryFailures)throws InterruptedException{
         if(maximum<1)throw new IllegalArgumentException("Invalid page size");
         List<Entry> result=new ArrayList<>();
-        if(closed)return new Batch(result,false,false,0,false,false);
+        if(closed)return new Batch(result,false,false,0,false,false,0,0,0);
         for(Cursor c:cursors){if(retryFailures)c.failed=false;c.deferred=false;}
         long deadline=System.nanoTime()+TimeUnit.MILLISECONDS.toNanos(500);
         long coalesceUntil=0;
@@ -169,8 +176,14 @@ final class MergedSermons {
             ready=completed.poll(Math.min(wait,TimeUnit.MILLISECONDS.toNanos(100)),TimeUnit.NANOSECONDS);
             if(ready!=null)consume(ready,progress);
         }
-        int failures=0;boolean more=false,searching=false,initialPending=false,autoMore=false;
+        int failures=0,pagesChecked=0,archivesChecked=0,archivesTotal=0;
+        boolean more=false,searching=false,initialPending=false,autoMore=false;
         for(Cursor c:cursors){
+            pagesChecked+=Math.max(0,c.page-1);
+            if(c.source instanceof ArchivePageOrder){
+                archivesTotal++;ArchivePageOrder archive=(ArchivePageOrder)c.source;
+                if(archive.oldestChecked()&&(c.page>2||(archive.singlePage()&&c.page>1))&&c.buffer.isEmpty())archivesChecked++;
+            }
             if(c.failed)failures++;
             if(c.deferred||c.pending)searching=true;
             if(c.pending&&c.page==1)initialPending=true;
@@ -178,7 +191,7 @@ final class MergedSermons {
             if(!c.failed&&(!c.ended||!c.buffer.isEmpty()))autoMore=true;
         }
         if(!more)close();
-        return new Batch(result,more,searching,failures,initialPending,autoMore);
+        return new Batch(result,more,searching,failures,initialPending,autoMore,pagesChecked,archivesChecked,archivesTotal);
     }
     private Cursor bestHead(boolean initialPending){
         Cursor best=null;
@@ -234,7 +247,8 @@ final class MergedSermons {
         c.activePage=page;
         Future<List<Entry>> future;
         synchronized(c){
-            int window=(year!=0||filteredSearch)&&page>1?2:1;
+            int window=page>1&&c.source instanceof ArchivePageOrder?4:
+                (year!=0||filteredSearch)&&page>1?2:1;
             for(int number=page;number<page+window;number++)if(!c.pages.containsKey(number)){
                 final int target=number;
                 c.pages.put(number,pagePool.submit(()->c.source.load(target)));
@@ -246,7 +260,13 @@ final class MergedSermons {
             synchronized(c){if(c.pages.get(page)==future)c.pages.remove(page);}
             return result;
         }catch(java.util.concurrent.ExecutionException error){
-            synchronized(c){if(c.pages.get(page)==future)c.pages.remove(page);}
+            synchronized(c){
+                if(c.pages.get(page)==future)c.pages.remove(page);
+                // Later pages may have been prefetched under a now-invalid
+                // archive ordering; retry them under the current ordering.
+                for(Future<List<Entry>> pendingPage:c.pages.values())pendingPage.cancel(true);
+                c.pages.clear();
+            }
             Throwable cause=error.getCause();
             if(cause instanceof Exception)throw (Exception)cause;
             throw new IllegalStateException("목록 페이지를 불러오지 못했습니다",cause);

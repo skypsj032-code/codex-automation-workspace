@@ -16,6 +16,16 @@ public final class SermonPageCacheTest {
     private static void check(boolean ok,String message){if(!ok)throw new AssertionError(message);}
     private static MergedSermons.Entry entry(String id){return new MergedSermons.Entry(id,"말씀 "+id,
         "2020-01-01","https://example.test/cover","https://example.test/video","",MergedSermons.LOGOS,"주일 예배");}
+    private static final class Bounded implements MergedSermons.BoundedSource{
+        final int serverBound;final String version;final boolean offline;int bound,calls;
+        Bounded(int serverBound,String version,boolean offline){this.serverBound=serverBound;this.version=version;this.offline=offline;}
+        public int lastPage(){return bound;}
+        public void restoreLastPage(int value){bound=value;}
+        public List<MergedSermons.Entry> load(int page)throws Exception{
+            calls++;if(offline)throw new java.io.IOException("offline");
+            bound=serverBound;return Collections.singletonList(entry(page+"-"+version));
+        }
+    }
     public static void main(String[] args)throws Exception{
         File directory=Files.createTempDirectory("sermon-page-cache").toFile();
         AtomicLong now=new AtomicLong(1_000_000L);AtomicInteger network=new AtomicInteger(),version=new AtomicInteger(1);
@@ -69,6 +79,31 @@ public final class SermonPageCacheTest {
                 "a stuck request must not prevent a later retry");
             releaseStuck.countDown();firstAttempt.get(1,TimeUnit.SECONDS);
         }finally{releaseStuck.countDown();retryThreads.shutdownNow();}
+        Bounded firstBound=new Bounded(5,"v1",false);
+        cache.load("ybs:bounded",1,firstBound);
+        Bounded restored=new Bounded(0,"unused",true);
+        restarted.load("ybs:bounded",1,restored);
+        check(restored.calls==0&&restored.lastPage()==5,"cached first page restores its matching last-page information");
+        now.addAndGet(6L*60*1000);
+        Bounded changed=new Bounded(8,"v2",false);
+        restarted.load("ybs:bounded",1,changed);
+        Bounded restoredChanged=new Bounded(0,"unused",true);
+        restarted.load("ybs:bounded",1,restoredChanged);
+        check(restoredChanged.calls==0&&restoredChanged.lastPage()==8,"changed first page replaces old archive bound");
+        now.addAndGet(6L*60*1000);
+        Bounded extraOldPage=new Bounded(9,"v2",false);
+        restarted.load("ybs:bounded",1,extraOldPage);
+        Bounded restoredExtra=new Bounded(0,"unused",true);
+        restarted.load("ybs:bounded",1,restoredExtra);
+        check(restoredExtra.calls==0&&restoredExtra.lastPage()==9,"a changed last page refreshes even when page one is unchanged");
+        cache.load("ybs:legacy",1,page->Collections.singletonList(entry("legacy")));
+        Bounded discover=new Bounded(9,"fresh",false);
+        restarted.load("ybs:legacy",1,discover);
+        check(discover.calls==1&&discover.lastPage()==9,"an older cache without a bound refreshes its first page");
+        cache.load("ybs:legacy-offline",1,page->Collections.singletonList(entry("legacy-offline")));
+        Bounded unavailable=new Bounded(0,"unused",true);
+        check(restarted.load("ybs:legacy-offline",1,unavailable).get(0).id.equals("legacy-offline")&&unavailable.lastPage()==0,
+            "offline legacy data remains usable with forward scanning");
         System.out.println("SERMON_PAGE_CACHE_PASS");
     }
 }

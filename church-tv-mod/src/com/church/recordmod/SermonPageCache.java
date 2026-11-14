@@ -30,7 +30,9 @@ final class SermonPageCache {
     List<MergedSermons.Entry> load(String sourceKey,int page,MergedSermons.Source source)throws Exception{
         if(page<1||sourceKey==null||sourceKey.isEmpty())return source.load(page);
         String hash=hash(sourceKey+"\n"+page);
-        File anchorFile=new File(directory,hash(sourceKey)+".anchor");
+        String sourceHash=hash(sourceKey);
+        File anchorFile=new File(directory,sourceHash+".anchor");
+        File boundFile=new File(directory,sourceHash+".bound");
         String lockKey=directory.getAbsolutePath()+"/"+hash;
         ReentrantLock newLock=new ReentrantLock();ReentrantLock existing=LOCKS.putIfAbsent(lockKey,newLock);
         ReentrantLock lock=existing==null?newLock:existing;
@@ -40,13 +42,35 @@ final class SermonPageCache {
             File target=new File(directory,hash+".page");
             String anchor=readAnchor(anchorFile);
             List<MergedSermons.Entry> cached=read(target,page,anchor);
-            if(cached!=null)return cached;
-            List<MergedSermons.Entry> result=source.load(page);
+            MergedSermons.BoundedSource bounded=page==1&&source instanceof MergedSermons.BoundedSource?
+                (MergedSermons.BoundedSource)source:null;
+            if(cached!=null){
+                if(bounded==null)return cached;
+                int bound=readBound(boundFile,anchor);
+                if(bound>0){bounded.restoreLastPage(bound);return cached;}
+            }
+            List<MergedSermons.Entry> result;
+            try{result=source.load(page);}
+            catch(Exception error){
+                if(cached!=null&&!(error instanceof InterruptedException)&&!Thread.currentThread().isInterrupted()){
+                    if(bounded!=null)bounded.restoreLastPage(0);
+                    return cached;
+                }
+                throw error;
+            }
+            if(cached!=null&&(result==null||result.isEmpty())){
+                if(bounded!=null)bounded.restoreLastPage(0);
+                return cached;
+            }
             // A parser failure can look like an empty page, so do not persist it.
             if(result!=null&&!result.isEmpty()&&result.size()<=MAX_ENTRIES){
                 if(page==1){
                     anchor=signature(result);
-                    if(writeAnchor(anchorFile,anchor))write(target,result,anchor);
+                    if(writeAnchor(anchorFile,anchor)){
+                        write(target,result,anchor);
+                        if(bounded!=null&&bounded.lastPage()>0&&bounded.lastPage()<=10000)
+                            writeBound(boundFile,anchor,bounded.lastPage());
+                    }
                 }else if(!anchor.isEmpty()&&anchor.equals(readAnchor(anchorFile)))write(target,result,anchor);
             }
             return result;
@@ -88,6 +112,25 @@ final class SermonPageCache {
         try(DataInputStream in=new DataInputStream(new BufferedInputStream(new FileInputStream(file)))){
             return in.readUTF();
         }catch(Exception ignored){return "";}
+    }
+    private int readBound(File file,String anchor){
+        if(anchor.isEmpty()||!file.isFile()||file.length()>512)return 0;
+        try(DataInputStream in=new DataInputStream(new BufferedInputStream(new FileInputStream(file)))){
+            if(!anchor.equals(in.readUTF()))return 0;
+            int bound=in.readInt();return bound>0&&bound<=10000?bound:0;
+        }catch(Exception ignored){return 0;}
+    }
+    private void writeBound(File target,String anchor,int page){
+        File temp=null;
+        try{
+            if(!directory.isDirectory()&&!directory.mkdirs())return;
+            temp=File.createTempFile("bound-", ".tmp",directory);
+            try(DataOutputStream out=new DataOutputStream(new BufferedOutputStream(new FileOutputStream(temp)))){
+                out.writeUTF(anchor);out.writeInt(page);
+            }
+            if(temp.renameTo(target))temp=null;
+        }catch(Exception ignored){}
+        finally{if(temp!=null)temp.delete();}
     }
     private boolean writeAnchor(File target,String value){
         File temp=null;

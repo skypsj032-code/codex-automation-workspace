@@ -17,6 +17,8 @@ final class YbsCatalog {
     private static final String BASE="https://www.ybstv.com";
     private static final Pattern ARTICLE=Pattern.compile("(?is)<article\\b([^>]*)>(.*?)</article\\s*>");
     private static final Pattern HEADING=Pattern.compile("(?is)<h3\\b[^>]*>\\s*<a\\b([^>]*)>(.*?)</a\\s*>");
+    private static final Pattern PAGE_NAV=Pattern.compile("(?is)<div\\b(?=[^>]*\\bclass\\s*=\\s*['\"][^'\"]*\\bpage-nav\\b[^'\"]*['\"])[^>]*>(.*?)</div\\s*>");
+    private static final Pattern LINK=Pattern.compile("(?is)<a\\b([^>]*)>(.*?)</a\\s*>");
     private static final Pattern IMG=Pattern.compile("(?is)<img\\b([^>]*)>");
     private static final Pattern DATE=Pattern.compile("\\b\\d{4}-\\d{2}-\\d{2}\\b");
     private static final Pattern MEDIA=Pattern.compile("(?is)<(video|audio)\\b([^>]*)>(.*?)</\\1\\s*>");
@@ -91,6 +93,34 @@ final class YbsCatalog {
         // The site's A display mode uses the same accessible list layout for
         // every category, even those whose own menu defaults to a grid or table.
         return BASE+"/page/subp.html?cd="+section.code+"&pg=A&sw=&pno="+page;
+    }
+    static int lastPage(String html,String category){
+        if(html==null||section(category)==null)return 0;
+        Matcher nav=PAGE_NAV.matcher(html);
+        while(nav.find()){
+            Matcher links=LINK.matcher(nav.group(1));
+            while(links.find()){
+                String body=links.group(2);
+                if(!body.contains("fa-angles-right")&&!body.contains("fa-angle-double-right"))continue;
+                String href=attribute(links.group(1),"href");
+                String url=href!=null&&href.startsWith("?")?BASE+"/page/subp.html"+href:resolve(href);
+                if(!isOfficialUrl(url))continue;
+                try{
+                    URI uri=URI.create(url);
+                    if(!"/page/subp.html".equals(uri.getPath())||uri.getRawQuery()==null)continue;
+                    String code="";int page=0;
+                    for(String part:uri.getRawQuery().split("&")){
+                        int equals=part.indexOf('=');if(equals<0)continue;
+                        String key=URLDecoder.decode(part.substring(0,equals),"UTF-8");
+                        String value=URLDecoder.decode(part.substring(equals+1),"UTF-8");
+                        if("cd".equals(key))code=value;
+                        else if("pno".equals(key))page=Integer.parseInt(value);
+                    }
+                    if(category.equals(code)&&page>0&&page<=10000)return page;
+                }catch(Exception ignored){}
+            }
+        }
+        return 0;
     }
     static String searchUrl(String query,int page){
         if(query==null||query.trim().isEmpty()||page<1)throw new IllegalArgumentException("Invalid search");
