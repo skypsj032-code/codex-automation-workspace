@@ -37,6 +37,7 @@ public final class AppSettings {
     public static final String AUDIO_RECORD="audio_record";
     public static final String VIDEO_FORMAT="video_format";
     public static final String WIFI_ONLY="wifi_only";
+    public static final String DOWNLOAD_WIFI_ONLY="download_wifi_only";
     public static final String LIVE_WAIT="live_wait";
     public static final String LIVE_INTERVAL="live_interval";
     public static final String LIVE_AUTO_RECORD="live_auto_record";
@@ -130,6 +131,12 @@ public final class AppSettings {
     }
     public static boolean wifiAllowed(Context c) {
         if(!enabled(c,WIFI_ONLY))return true;
+        return wifiConnected(c);
+    }
+    public static boolean downloadWifiAllowed(Context c){
+        return !enabled(c,DOWNLOAD_WIFI_ONLY)||wifiConnected(c);
+    }
+    private static boolean wifiConnected(Context c) {
         try{
             ConnectivityManager cm=(ConnectivityManager)c.getSystemService(Context.CONNECTIVITY_SERVICE);
             if(cm==null)return false;

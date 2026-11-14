@@ -14,9 +14,13 @@ import java.util.UUID;
 /** Completed downloads live in app-owned durable storage, not the evictable cache. */
 final class OfflineStore {
     static final class Item {
-        final String filename,title,mime,date;final long bytes,created;
+        final String filename,title,mime,date,identity;final long bytes,created,durationMs;
         Item(String filename,String title,String mime,String date,long bytes,long created){
+            this(filename,title,mime,date,bytes,created,0,"");
+        }
+        Item(String filename,String title,String mime,String date,long bytes,long created,long durationMs,String identity){
             this.filename=filename;this.title=title;this.mime=mime;this.date=date;this.bytes=bytes;this.created=created;
+            this.durationMs=durationMs;this.identity=identity==null?"":identity;
         }
         Uri uri(){return new Uri.Builder().scheme("content").authority(SavedPlaybackProvider.AUTHORITY)
             .appendPath("download").appendPath(filename).build();}
@@ -38,6 +42,10 @@ final class OfflineStore {
         return File.createTempFile("download_",suffix,directory(context));
     }
     static synchronized Item commit(Context context,File source,String title,String mime,String date,String extension)throws IOException{
+        return commit(context,source,title,mime,date,extension,0,"");
+    }
+    static synchronized Item commit(Context context,File source,String title,String mime,String date,String extension,
+                                    long durationMs,String identity)throws IOException{
         if(source==null||!source.isFile()||source.length()<512)throw new IOException("저장할 파일이 비어 있습니다");
         if(!extension.matches("\\.(mp4|m4a|m2ts|aac|mp3|ogg|webm)"))throw new IOException("지원하지 않는 파일 형식입니다");
         File dir=directory(context);
@@ -53,11 +61,12 @@ final class OfflineStore {
             JSONObject json=new JSONObject();
             json.put("filename",filename);json.put("title",name);json.put("mime",mime);
             json.put("date",date==null?"":date);json.put("created",created);json.put("bytes",target.length());
+            json.put("durationMs",Math.max(0,durationMs));json.put("identity",identity==null?"":identity);
             try(FileOutputStream out=new FileOutputStream(pending)){
                 out.write(json.toString().getBytes("UTF-8"));out.flush();out.getFD().sync();
             }
             if(!pending.renameTo(meta))throw new IOException("다운로드 정보를 저장하지 못했습니다");
-            return new Item(filename,name,mime,date==null?"":date,target.length(),created);
+            return new Item(filename,name,mime,date==null?"":date,target.length(),created,Math.max(0,durationMs),identity);
         }catch(Exception error){
             pending.delete();target.delete();
             if(error instanceof IOException)throw (IOException)error;
@@ -84,6 +93,18 @@ final class OfflineStore {
             return read(context,new File(directory(context),name+".json"));
         }catch(IOException error){return null;}
     }
+    static synchronized Item findSaved(Context context,String identity,String title,String date){
+        for(Item item:list(context)){
+            if(!item.identity.isEmpty()&&item.identity.equals(identity))return item;
+            if(item.identity.isEmpty()&&title!=null&&title.equals(item.title)&&date!=null&&
+               !date.isEmpty()&&date.equals(item.date))return item;
+        }
+        return null;
+    }
+    static File thumbnail(Context context,Item item)throws IOException{
+        if(item==null||!safeName(item.filename))throw new IOException("다운로드 파일을 찾지 못했습니다");
+        return new File(directory(context),item.filename+".thumb");
+    }
     static File file(Context context,Item item)throws IOException{
         if(item==null||!safeName(item.filename))throw new IOException("다운로드 파일을 찾지 못했습니다");
         File root=directory(context).getCanonicalFile();
@@ -97,6 +118,7 @@ final class OfflineStore {
         if(item==null)return false;
         File data=file(context,item);
         if(!data.delete())throw new IOException("다운로드 파일을 삭제하지 못했습니다");
+        thumbnail(context,item).delete();
         File meta=new File(directory(context),item.filename+".json");
         if(!meta.delete())android.util.Log.w("LogosboxOffline","Removed data but metadata remained");
         return true;
@@ -116,7 +138,8 @@ final class OfflineStore {
             String name=json.optString("filename","");
             if(!safeName(name)||!meta.getName().equals(name+".json"))return null;
             Item item=new Item(name,json.optString("title","저장한 영상"),json.optString("mime","video/mp4"),
-                json.optString("date",""),json.optLong("bytes",-1),json.optLong("created",0));
+                json.optString("date",""),json.optLong("bytes",-1),json.optLong("created",0),
+                json.optLong("durationMs",0),json.optString("identity",""));
             file(context,item);
             return item;
         }catch(Exception ignored){return null;}

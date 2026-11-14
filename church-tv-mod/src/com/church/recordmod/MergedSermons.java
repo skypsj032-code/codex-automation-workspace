@@ -20,13 +20,17 @@ final class MergedSermons {
     interface Source {List<Entry> load(int page)throws Exception;}
     interface Progress {void update(int done,int total);}
     interface Cancel {boolean cancelled();}
+    interface Filter {boolean accepts(Entry entry);}
     static final class Entry {
-        final String id,title,date,thumbnail,streamUrl,detailUrl;
+        final String id,title,date,thumbnail,streamUrl,detailUrl,category;
         final int source;
         Entry(String id,String title,String date,String thumbnail,String streamUrl,String detailUrl,int source){
+            this(id,title,date,thumbnail,streamUrl,detailUrl,source,"");
+        }
+        Entry(String id,String title,String date,String thumbnail,String streamUrl,String detailUrl,int source,String category){
             this.id=id==null?"":id;this.title=title==null?"":title;this.date=date==null?"":date;
             this.thumbnail=thumbnail==null?"":thumbnail;this.streamUrl=streamUrl==null?"":streamUrl;
-            this.detailUrl=detailUrl==null?"":detailUrl;this.source=source;
+            this.detailUrl=detailUrl==null?"":detailUrl;this.source=source;this.category=category==null?"":category;
         }
         String identity(){
             return id.matches("[0-9]+")?"seq:"+id:
@@ -36,7 +40,8 @@ final class MergedSermons {
             return new Entry(id.isEmpty()?other.id:id,title.isEmpty()?other.title:title,
                 date.isEmpty()?other.date:date,thumbnail.isEmpty()?other.thumbnail:thumbnail,
                 streamUrl.isEmpty()?other.streamUrl:streamUrl,
-                detailUrl.isEmpty()?other.detailUrl:detailUrl,source|other.source);
+                detailUrl.isEmpty()?other.detailUrl:detailUrl,source|other.source,
+                category.isEmpty()?other.category:category);
         }
     }
     static final class Batch {
@@ -60,9 +65,14 @@ final class MergedSermons {
     private final List<Cursor> cursors=new ArrayList<>();
     private final Set<String> seen=new HashSet<>();
     private final int year;
+    private final Filter filter;
     MergedSermons(List<Source> sources,int year){
-        this.year=year;for(Source s:sources)cursors.add(new Cursor(s));
+        this(sources,year,null);
     }
+    MergedSermons(List<Source> sources,int year,Filter filter){
+        this.year=year;this.filter=filter;for(Source s:sources)cursors.add(new Cursor(s));
+    }
+    static int compareNewest(Entry a,Entry b){return NEWEST.compare(a,b);}
     static int yearOf(String date){
         if(date==null)return 0;
         Matcher m=DATE.matcher(date);
@@ -133,7 +143,8 @@ final class MergedSermons {
             String signature=page.size()+"|"+page.get(0).identity()+"|"+page.get(page.size()-1).identity();
             if(signature.equals(c.lastPage))throw new IllegalStateException("Repeated source page");
             c.lastPage=signature;c.page++;
-            for(Entry entry:page)if(entry!=null&&(year==0||yearOf(entry.date)==year))c.buffer.add(entry);
+            for(Entry entry:page)if(entry!=null&&(year==0||yearOf(entry.date)==year)&&
+                (filter==null||filter.accepts(entry)))c.buffer.add(entry);
             Collections.sort(c.buffer,NEWEST);
             if(!c.buffer.isEmpty())return;
         }

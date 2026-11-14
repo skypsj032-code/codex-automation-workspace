@@ -169,7 +169,7 @@ public final class MobilePlayerActivity extends Activity {
         return l;
     }
     private void addSpacedButton(LinearLayout row,Button b){
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(47),1);
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(50),1);
         p.leftMargin=dp(4);p.rightMargin=dp(4);
         row.addView(b,p);
     }
@@ -269,7 +269,7 @@ public final class MobilePlayerActivity extends Activity {
 
         LinearLayout tools=row();
         recorderActions=tools;
-        recordAction=button(live?"● 라이브 녹화":"● 영상 저장");
+        recordAction=button(live?"● 라이브 녹화":"● 영상 녹화");
         AppleStyle.recordingAction(recordAction,false);
         recordAction.setOnClickListener(v->showRecordMenu());
         addSpacedButton(tools,recordAction);
@@ -286,9 +286,7 @@ public final class MobilePlayerActivity extends Activity {
         if(!live&&(uri.startsWith("https://")||uri.startsWith("http://"))){
             Button offline=button("↓ 오프라인 다운로드");
             offline.setOnClickListener(v->{
-                if(OfflineDownloadService.start(this,uri,title,sourceDate))
-                    toast("다운로드를 시작했어요. 완료 후 보관함에서 볼 수 있어요");
-                else toast(OfflineDownloadService.isActive()?"다른 다운로드가 진행 중이에요":"다운로드를 시작하지 못했어요");
+                toast(OfflineDownloadService.request(this,uri,title,sourceDate,""));
             });
             addSpacedButton(extra,offline);
         }
@@ -299,8 +297,8 @@ public final class MobilePlayerActivity extends Activity {
 
         TextView info=text((live?
             "이 화면의 녹화 메뉴는 지금 진행 중인 라이브 방송을 저장합니다.":
-            "재생 중인 영상의 저장 옵션은 녹화 메뉴에서 선택할 수 있어요.")+
-            " 방송 형식에 따라 TS/AAC로 저장될 수 있어요.",
+            "녹화·녹음은 재생을 기록하고, 다운로드는 영상을 미리 저장해요.")+
+            " 저장한 파일은 보관함에서 확인할 수 있어요.",
             12,AppleStyle.SECONDARY,false);
         hintView=info;
         info.setPadding(dp(4),dp(13),dp(4),dp(9));
@@ -536,11 +534,11 @@ public final class MobilePlayerActivity extends Activity {
         final boolean videoAllowed=AppSettings.enabled(this,AppSettings.VIDEO_RECORD);
         final boolean audioAllowed=AppSettings.enabled(this,AppSettings.AUDIO_RECORD);
         final String[] choices={
-            (live?"라이브 영상 녹화":"영상 저장")+" · MP4 우선",
-            (live?"라이브 음성 녹음":"음성만 추출")+" · M4A 우선"
+            (live?"라이브 영상 녹화":"영상 녹화")+" · MP4 우선",
+            (live?"라이브 음성 녹음":"음성 녹음")+" · M4A 우선"
         };
         new android.app.AlertDialog.Builder(this)
-            .setTitle(live?"라이브 녹화":"영상 저장")
+            .setTitle(live?"라이브 녹화":"영상 녹화·녹음")
             .setItems(choices,(dialog,which)->{
                 if(which==0&&videoAllowed)toggleRecord(false);
                 else if(which==1&&audioAllowed)toggleRecord(true);

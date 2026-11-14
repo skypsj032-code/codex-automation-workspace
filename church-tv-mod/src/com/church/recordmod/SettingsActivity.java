@@ -98,6 +98,8 @@ public class SettingsActivity extends Activity {
             "다른 앱으로 전환하거나 화면을 꺼도 녹화 서비스를 유지합니다.");
         toggle("Wi-Fi에서만 녹화 시작","wifi_only",false,
             "모바일 데이터 사용을 원하지 않을 때 켜 주세요.");
+        toggle("Wi-Fi에서만 다운로드","download_wifi_only",false,
+            "설정하면 Wi-Fi에서만 다운로드하고, 연결이 끊기면 다시 시도할 수 있어요.");
         toggle("녹화 알림에 진행상태 표시","notification_detail",true,
             "경과 시간, 저장 용량, 중지·저장 버튼을 표시합니다.");
         Button library=AppleStyle.button(this,"내 보관함 열기  ›",false);

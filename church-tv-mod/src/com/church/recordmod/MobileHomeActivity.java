@@ -89,11 +89,19 @@ public final class MobileHomeActivity extends Activity {
     private int currentPage=1;
     private volatile int generation=0;
     private int sermonYear=0,sermonCount=0;
+    private String sermonQuery="",sermonCategory="";
     private boolean sermonLoading;
     private MergedSermons sermonFeed;
+    private SermonResults sermonResults;
     private LinearLayout sermonItems;
     private TextView sermonStatus;
     private Button sermonMore;
+    private static final class DownloadBinding {
+        final Button button;final String title,date,url;
+        DownloadBinding(Button button,String title,String date,String url){this.button=button;this.title=title;this.date=date;this.url=url;}
+    }
+    private final java.util.List<DownloadBinding> downloadButtons=new java.util.ArrayList<>();
+    private boolean downloadRefreshPending;
     private String browseBack="more";
     private long lastHomeBackAt=0L;
     private boolean foreground=false;
@@ -108,6 +116,7 @@ public final class MobileHomeActivity extends Activity {
     private boolean liveFetching=false;
     private String lastLiveState="";
     private TextView quickRecordStatus;
+    private Button quickRecordStop;
     private boolean quickRecordChecking;
     private final Runnable recordingStatusPoll=new Runnable(){
         @Override public void run(){
@@ -115,6 +124,10 @@ public final class MobileHomeActivity extends Activity {
             if(quickRecordStatus!=null){
                 String state=RecordingService.publicStatus();
                 boolean active=RecordingService.activeNow;
+                if(quickRecordStop!=null){
+                    quickRecordStop.setVisibility(active?View.VISIBLE:View.GONE);
+                    if(!active)quickRecordStop.setEnabled(true);
+                }
                 if(!active&&RecordingNames.hasPending(MobileHomeActivity.this)){
                     quickRecordStatus.setText("✓ 녹화 저장 완료 · 눌러서 파일 이름 정하기  ›");
                     quickRecordStatus.setTextColor(AppleStyle.ACCENT);
@@ -127,7 +140,7 @@ public final class MobileHomeActivity extends Activity {
                     quickRecordStatus.setClickable(false);
                     quickRecordStatus.setOnClickListener(null);
                     if(state!=null && !state.isEmpty()){
-                        quickRecordStatus.setText((active?"● 라이브 녹화 · ":"최근 녹화 상태 · ")+state);
+                        quickRecordStatus.setText((active?(RecordingService.recordingAudioNow?"♫ 라이브 녹음 · ":"● 라이브 녹화 · "):"최근 저장 상태 · ")+state);
                         quickRecordStatus.setTextColor(active?AppleStyle.ACCENT:AppleStyle.SECONDARY);
                     }else if(!quickRecordChecking){
                         quickRecordStatus.setText(
@@ -135,6 +148,7 @@ public final class MobileHomeActivity extends Activity {
                     }
                 }
             }
+            refreshDownloadButtons();
             handler.postDelayed(this,1300);
         }
     };
@@ -159,6 +173,8 @@ public final class MobileHomeActivity extends Activity {
             state.getString("theme_home_tab",getIntent().getStringExtra("open_tab"));
         if(state!=null&&"sermons".equals(initial)){
             sermonYear=state.getInt("sermon_year",0);
+            sermonQuery=state.getString("sermon_query","");
+            sermonCategory=state.getString("sermon_category","");
             String parent=state.getString("theme_home_parent","more");
             choose("sermons");browseBack=parent;
         }else if(state!=null&&"ybs_search".equals(initial)){
@@ -186,6 +202,8 @@ public final class MobileHomeActivity extends Activity {
         out.putString("ybs_section",ybsSection);
         out.putString("ybs_search_query",ybsSearchQuery);
         out.putInt("sermon_year",sermonYear);
+        out.putString("sermon_query",sermonQuery);
+        out.putString("sermon_category",sermonCategory);
         super.onSaveInstanceState(out);
     }
     private static String categoryTitle(String key){
@@ -436,10 +454,11 @@ public final class MobileHomeActivity extends Activity {
         Button settings=button("⚙");
         settings.setContentDescription("설정 열기");
         settings.setOnClickListener(v->LogosMotion.start(this,new Intent(this,SettingsActivity.class)));
-        LinearLayout.LayoutParams settingsP=new LinearLayout.LayoutParams(dp(45),dp(42));
+        LinearLayout.LayoutParams settingsP=new LinearLayout.LayoutParams(dp(48),dp(48));
         settingsP.leftMargin=dp(8);
         head.addView(settings,settingsP);
-        all.addView(head,new LinearLayout.LayoutParams(-1,dp(77)));
+        head.setMinimumHeight(dp(77));
+        all.addView(head,new LinearLayout.LayoutParams(-1,-2));
         HorizontalScrollView hscroll=new HorizontalScrollView(this);
         categoryScroll=hscroll;
         hscroll.setHorizontalScrollBarEnabled(false);
@@ -503,7 +522,7 @@ public final class MobileHomeActivity extends Activity {
             });
     }
     private boolean categorySelected(String code){
-        return code.equals(current)||(("category".equals(current)||
+        return ("worship".equals(code)&&"sermons".equals(current))||code.equals(current)||(("category".equals(current)||
             "ybs_group".equals(current)||"ybs_list".equals(current))&&
             (("B139".equals(currentKey)&&"worship".equals(code))||
             ("B140".equals(currentKey)&&"praise".equals(code))||
@@ -518,7 +537,7 @@ public final class MobileHomeActivity extends Activity {
         Button b=AppleStyle.button(this,title,selected);
         b.setTextSize(13);
         if(!selected)b.setBackground(bg(AppleStyle.SURFACE,19));
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,dp(40));
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,dp(46));
         p.leftMargin=dp(4);p.rightMargin=dp(4);
         tabs.addView(b,p);
         b.setOnClickListener(v->choose(code));
@@ -560,6 +579,7 @@ public final class MobileHomeActivity extends Activity {
      */
     private void transitionContent(boolean forward){
         if(contentStage==null)return;
+        downloadButtons.clear();
         if(firstScene){
             android.util.Log.i("LogosboxMotion","TAB_FIRST_SCENE");
             firstScene=false;
@@ -616,6 +636,7 @@ public final class MobileHomeActivity extends Activity {
         return contentTarget==null?page:contentTarget;
     }
     private void choose(String mode){
+        if("worship".equals(mode))mode="sermons";
         // Remember whether the current browse page was reached from Home or
         // More, so the Android Back gesture returns to its actual parent.
         if(isBrowseMode(mode) && !isBrowseMode(current))
@@ -631,7 +652,6 @@ public final class MobileHomeActivity extends Activity {
         transitionContent(forward);
         rebuildTabs();
         if("home".equals(mode))loadHome();
-        else if("worship".equals(mode))loadCategory("예배","B139",false);
         else if("praise".equals(mode))loadCategory("찬양","B140",false);
         else if("replay".equals(mode))loadReplay();
         else if("news".equals(mode))loadCategory("뉴스","B141",false);
@@ -648,10 +668,9 @@ public final class MobileHomeActivity extends Activity {
     private void renderMore(){
         pageHeading("둘러보기","예배, 찬양, 기도음악과 지난 방송");
         LinearLayout browse=menuGroup();
-        addMenuAction(browse,"연도별 말씀 모아보기","sermons",null);
+        addMenuAction(browse,"말씀·예배 모아보기 · 연도별 검색","sermons",null);
         addMenuAction(browse,"YBSTV 전체 영상 분류","ybstv",null);
         addMenuAction(browse,"영상 검색","search",null);
-        addMenuAction(browse,"예배","worship",null);
         addMenuAction(browse,"찬양","praise",null);
         addMenuAction(browse,"기도음악","prayer",null);
         addMenuAction(browse,"다시보기","replay",null);
@@ -668,14 +687,54 @@ public final class MobileHomeActivity extends Activity {
         addMenuAction(menuGroup(),"설정",null,SettingsActivity.class);
     }
     private void renderSermons(){
+        downloadButtons.clear();
         sermonLoading=false;sermonCount=0;
-        sermonFeed=new MergedSermons(sermonSources(),sermonYear);
+        final String query=sermonQuery,category=sermonCategory;
+        sermonFeed=new MergedSermons(sermonSources(),sermonYear,
+            entry->SermonResults.matches(entry,query,category));
+        sermonResults=new SermonResults();
         page.removeAllViews();
-        pageHeading("말씀 모아보기","로고스박스와 YBSTV 예배를 한곳에 모았어요");
-        Button years=AppleStyle.button(this,sermonYear==0?"전체 연도  ▾":sermonYear+"년  ▾",false);
-        years.setContentDescription("말씀 연도 선택");
-        years.setOnClickListener(v->pickSermonYear());
-        page.addView(years,verticalSpace(2,10));
+        pageHeading("말씀·예배 모아보기","로고스박스와 YBSTV 예배를 한곳에서 찾아요");
+        TextView yearLabel=text("연도별로 보기 · "+(sermonYear==0?"전체":sermonYear+"년"),14,AppleStyle.INK,true);
+        page.addView(yearLabel,verticalSpace(2,6));
+        HorizontalScrollView years=new HorizontalScrollView(this);
+        years.setHorizontalScrollBarEnabled(false);
+        LinearLayout yearRow=row();
+        addSermonYearChip(yearRow,0,"전체");
+        int newest=java.util.Calendar.getInstance().get(java.util.Calendar.YEAR);
+        for(int y=newest;y>=Math.max(1985,newest-2);y--)addSermonYearChip(yearRow,y,y+"년");
+        Button moreYears=AppleStyle.button(this,"다른 연도 ▾",false);
+        moreYears.setContentDescription("다른 말씀 연도 선택, 현재 "+(sermonYear==0?"전체 연도":sermonYear+"년"));
+        moreYears.setOnClickListener(v->pickSermonYear());
+        LinearLayout.LayoutParams moreYearSize=new LinearLayout.LayoutParams(-2,dp(48));
+        moreYearSize.leftMargin=dp(4);yearRow.addView(moreYears,moreYearSize);
+        years.addView(yearRow);page.addView(years,verticalSpace(0,9));
+        Button categoryButton=AppleStyle.button(this,
+            sermonCategory.isEmpty()?"예배 종류 · 전체 ▾":"예배 종류 · "+sermonCategory+" ▾",false);
+        categoryButton.setOnClickListener(v->pickSermonCategory());
+        page.addView(categoryButton,verticalSpace(0,8));
+        LinearLayout searchRow=row();
+        EditText search=new EditText(this);
+        search.setSingleLine(true);search.setTextSize(16);search.setTextColor(AppleStyle.INK);
+        search.setHintTextColor(AppleStyle.SECONDARY);search.setHint("말씀 제목 검색");
+        search.setText(sermonQuery);search.setPadding(dp(12),0,dp(12),0);
+        search.setBackground(bg(AppleStyle.SURFACE,10));search.setImeOptions(3);
+        searchRow.addView(search,new LinearLayout.LayoutParams(0,dp(50),1));
+        Button submit=button("검색");
+        LinearLayout.LayoutParams submitSize=new LinearLayout.LayoutParams(dp(76),dp(50));
+        submitSize.leftMargin=dp(7);searchRow.addView(submit,submitSize);
+        Runnable doSearch=()->{
+            String value=search.getText().toString().trim();
+            ((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(search.getWindowToken(),0);
+            if(!value.equals(sermonQuery)){sermonQuery=value;generation++;renderSermons();}
+        };
+        submit.setOnClickListener(v->doSearch.run());
+        search.setOnEditorActionListener((v,action,event)->{doSearch.run();return true;});
+        page.addView(searchRow,verticalSpace(0,7));
+        if(!sermonCategory.isEmpty()){
+            TextView filterHelp=text("예배 분류 또는 제목에 표시된 종류를 기준으로 찾아요.",12,AppleStyle.SECONDARY,false);
+            page.addView(filterHelp,verticalSpace(0,5));
+        }
         sermonStatus=text("양쪽 예배 목록을 확인하고 있어요…",13,AppleStyle.SECONDARY,false);
         sermonStatus.setPadding(dp(3),dp(2),dp(3),dp(9));
         page.addView(sermonStatus);
@@ -685,6 +744,27 @@ public final class MobileHomeActivity extends Activity {
         sermonMore.setOnClickListener(v->loadMoreSermons());
         page.addView(sermonMore,verticalSpace(5,14));
         loadMoreSermons();
+    }
+    private void addSermonYearChip(LinearLayout row,int year,String label){
+        Button chip=AppleStyle.button(this,label,year==sermonYear);
+        chip.setTextSize(13);chip.setContentDescription("말씀 연도 "+label+(year==sermonYear?" 선택됨":""));
+        chip.setOnClickListener(v->{if(year!=sermonYear){sermonYear=year;generation++;renderSermons();}});
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,dp(48));
+        p.rightMargin=dp(5);row.addView(chip,p);
+    }
+    private void pickSermonCategory(){
+        java.util.List<YbsCatalog.Section> sections=YbsCatalog.group("B139").sections;
+        String[] labels=new String[sections.size()+1];labels[0]="전체 예배";
+        int selected=0;
+        for(int i=0;i<sections.size();i++){
+            labels[i+1]=sections.get(i).title;
+            if(labels[i+1].equals(sermonCategory))selected=i+1;
+        }
+        new android.app.AlertDialog.Builder(this).setTitle("예배 종류 선택")
+            .setSingleChoiceItems(labels,selected,(dialog,which)->{
+                String chosen=which==0?"":labels[which];dialog.dismiss();
+                if(!chosen.equals(sermonCategory)){sermonCategory=chosen;generation++;renderSermons();}
+            }).setNegativeButton("닫기",null).show();
     }
     private void pickSermonYear(){
         final int newest=Math.max(1985,Math.min(2100,
@@ -716,15 +796,18 @@ public final class MobileHomeActivity extends Activity {
             return found;
         });
         YbsCatalog.Group worship=YbsCatalog.group("B139");
-        for(YbsCatalog.Section section:worship.sections)sources.add(number->{
+        for(YbsCatalog.Section section:worship.sections){
+            if(!sermonCategory.isEmpty()&&!sermonCategory.equals(section.title))continue;
+            sources.add(number->{
             String html=requestYbs(YbsCatalog.listUrl(section,number));
             java.util.List<YbsCatalog.Video> videos=YbsCatalog.parseList(html,section.code);
             java.util.List<MergedSermons.Entry> found=new java.util.ArrayList<>();
             for(YbsCatalog.Video video:videos)
                 found.add(new MergedSermons.Entry(YbsCatalog.sequence(video.pageUrl),video.title,
-                    video.date,video.thumbnail,"",video.pageUrl,MergedSermons.YBS));
+                    video.date,video.thumbnail,"",video.pageUrl,MergedSermons.YBS,section.title));
             return found;
-        });
+            });
+        }
         return sources;
     }
     private void loadMoreSermons(){
@@ -751,20 +834,38 @@ public final class MobileHomeActivity extends Activity {
                     sermonMore.setText("다시 시도");sermonMore.setVisibility(View.VISIBLE);
                     return;
                 }
+                View anchor=null;int anchorTop=0;
+                if(scroll.getScrollY()>0){
+                    int visibleTop=scroll.getScrollY()-sermonItems.getTop();
+                    for(int i=0;i<sermonItems.getChildCount();i++){
+                        View child=sermonItems.getChildAt(i);
+                        if(child.getBottom()>visibleTop){anchor=child;anchorTop=child.getTop();break;}
+                    }
+                }
+                final View preserved=anchor;final int preservedTop=anchorTop;
                 contentTarget=sermonItems;
-                try{for(MergedSermons.Entry entry:batch.entries)addMergedSermon(entry);}
+                try{for(MergedSermons.Entry entry:batch.entries){
+                    int index=sermonResults.add(entry);
+                    addMergedSermon(entry);
+                    int last=sermonItems.getChildCount()-1;
+                    if(index<last){View card=sermonItems.getChildAt(last);sermonItems.removeViewAt(last);sermonItems.addView(card,index);}
+                }}
                 finally{contentTarget=null;}
+                if(preserved!=null)scroll.post(()->{
+                    if(job==generation&&preserved.getParent()==sermonItems)
+                        scroll.scrollBy(0,preserved.getTop()-preservedTop);
+                });
                 sermonCount+=batch.entries.size();
                 if(sermonCount==0&&batch.failures==0&&!batch.more)
                     sermonStatus.setText(sermonYear==0?"등록된 예배가 없어요.":sermonYear+"년 예배가 없어요.");
                 else sermonStatus.setText("말씀 "+sermonCount+"개 · 로고스박스 + YBSTV"+
                     (batch.failures>0?"\n일부 예배 목록을 불러오지 못했어요. 다시 시도할 수 있어요.":
-                     batch.searching?"\n이전 예배 목록도 계속 찾을 수 있어요.":""));
+                     batch.searching?"\n다른 예배 목록도 계속 찾는 중이에요.":""));
                 sermonMore.setText(batch.failures>0?"더 불러오기 · 연결 다시 시도":
                     batch.searching?"이 연도 더 찾아보기":"말씀 더 불러오기");
                 sermonMore.setVisibility(batch.more?View.VISIBLE:View.GONE);
-                if(batch.searching&&sermonCount==0&&batch.failures==0){
-                    sermonStatus.setText(sermonYear+"년 말씀을 계속 찾고 있어요…");
+                if(batch.searching&&batch.more&&batch.failures==0){
+                    sermonStatus.setText("말씀 "+sermonCount+"개 · 다른 예배도 계속 찾는 중…");
                     handler.postDelayed(()->{if(job==generation)loadMoreSermons();},250);
                 }
                 if(batch.entries.isEmpty()&&sermonCount>0&&!batch.more)
@@ -779,12 +880,13 @@ public final class MobileHomeActivity extends Activity {
             String source=entry.source==(MergedSermons.LOGOS|MergedSermons.YBS)?"양쪽":
                 entry.source==MergedSermons.LOGOS?"로고스박스":"YBSTV";
             JSONObject item=new JSONObject();
-            item.put("title",entry.title);item.put("date",entry.date+" · "+source);
+            item.put("title",entry.title);item.put("date",entry.date+(entry.category.isEmpty()?"":" · "+entry.category)+" · "+source);
+            item.put("offline_date",entry.date);
             item.put("thumbnail",entry.thumbnail);item.put("url",url);
             YbsCatalog.Video website=new YbsCatalog.Video(entry.title,entry.detailUrl,entry.thumbnail,entry.date);
             Runnable play=()->{if(!entry.streamUrl.isEmpty())openStream(entry.streamUrl,entry.title,entry.date);
                 else openYbsVideo(website,false);};
-            Runnable save=()->{if(!entry.streamUrl.isEmpty())startOfflineDownload(entry.streamUrl,entry.title,entry.date);
+            Runnable save=()->{if(!entry.streamUrl.isEmpty())startOfflineDownload(entry.streamUrl,entry.title,entry.date,entry.thumbnail);
                 else openYbsVideo(website,true);};
             addVideo(item,"B139",play,save);
         }catch(Exception error){android.util.Log.w("LogosboxSermons","Cannot render sermon",error);}
@@ -985,10 +1087,11 @@ public final class MobileHomeActivity extends Activity {
             handler.post(()->{
                 ybsOpening=false;
                 if(job!=generation||isFinishing())return;
-                if(result!=null){if(download)startOfflineDownload(result,video.title,video.date);
+                if(result!=null){if(download)startOfflineDownload(result,video.title,video.date,video.thumbnail);
                     else openStream(result,video.title,video.date);}
-                else new android.app.AlertDialog.Builder(this).setTitle("영상 열기")
-                    .setMessage("이 영상은 YBSTV 화면에서 확인할 수 있어요.")
+                else new android.app.AlertDialog.Builder(this).setTitle(download?"다운로드할 수 없어요":"영상 열기")
+                    .setMessage(download?"이 영상의 다운로드 주소를 확인하지 못했어요. YBSTV에서 시청할 수 있어요.":
+                        "이 영상은 YBSTV 화면에서 확인할 수 있어요.")
                     .setNegativeButton("취소",null)
                     .setPositiveButton("YBSTV 열기",(dialog,which)->openWebsite(video.pageUrl))
                     .show();
@@ -1039,13 +1142,13 @@ public final class MobileHomeActivity extends Activity {
         card.addView(description);
         Button watch=AppleStyle.button(this,"라이브 화면 열기",true);
         watch.setOnClickListener(v->choose("live"));
-        card.addView(watch,new LinearLayout.LayoutParams(-1,dp(46)));
+        card.addView(watch,new LinearLayout.LayoutParams(-1,dp(48)));
         LinearLayout recordButtons=row();
         Button videoRecord=quick(recordButtons,"● 라이브 녹화",false,()->quickRecord(false));
         Button audioRecord=quick(recordButtons,"♫ 라이브 녹음",false,()->quickRecord(true));
         AppleStyle.recordingAction(videoRecord,false);
         AppleStyle.recordingAction(audioRecord,true);
-        LinearLayout.LayoutParams recordButtonSpace=new LinearLayout.LayoutParams(-1,dp(46));
+        LinearLayout.LayoutParams recordButtonSpace=new LinearLayout.LayoutParams(-1,dp(48));
         recordButtonSpace.topMargin=dp(8);
         card.addView(recordButtons,recordButtonSpace);
         TextView recordStatus=text(RecordingService.activeNow?
@@ -1054,6 +1157,16 @@ public final class MobileHomeActivity extends Activity {
         recordStatus.setPadding(0,dp(12),0,0);
         quickRecordStatus=recordStatus;
         card.addView(recordStatus);
+        Button stop=AppleStyle.button(this,"■ 중지하고 저장",true);
+        stop.setVisibility(RecordingService.activeNow?View.VISIBLE:View.GONE);
+        stop.setOnClickListener(v->{
+            if(!RecordingService.activeNow)return;
+            Intent command=new Intent(this,RecordingService.class).setAction(RecordingService.ACTION_STOP);
+            startService(command);
+            stop.setEnabled(false);recordStatus.setText("저장 준비 중이에요…");
+        });
+        quickRecordStop=stop;
+        card.addView(stop,verticalSpace(9,0));
         page.addView(card,verticalSpace(0,11));
         final int job=generation;
         workers.execute(()->{
@@ -1141,7 +1254,7 @@ public final class MobileHomeActivity extends Activity {
         Button b=AppleStyle.button(this,label,primary);
         b.setTextSize(13);
         b.setOnClickListener(v->action.run());
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(46),1);
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(48),1);
         p.leftMargin=dp(3);p.rightMargin=dp(3);
         parent.addView(b,p);
         return b;
@@ -1336,10 +1449,10 @@ public final class MobileHomeActivity extends Activity {
      * the network feed loads. Only the feed itself fades in after data arrives.
      */
     private void loadHome(){
-        renderHomeLiveCard();
-        Button sermons=AppleStyle.button(this,"말씀 모아보기 · 연도별 검색   ›",true);
+        Button sermons=AppleStyle.button(this,"말씀·예배 모아보기  ·  연도별 검색   ›",true);
         sermons.setOnClickListener(v->choose("sermons"));
-        page.addView(sermons,verticalSpace(4,15));
+        page.addView(sermons,verticalSpace(0,12));
+        renderHomeLiveCard();
         pageHeading("최근 예배 · 찬양","최근 영상부터 편하게 이어서 볼 수 있어요");
         final LinearLayout feed=column();
         TextView loading=text("최근 영상 불러오는 중…",13,AppleStyle.SECONDARY,false);
@@ -1379,7 +1492,8 @@ public final class MobileHomeActivity extends Activity {
                             if(videos.length()==0)continue;
                             sectionHeader(title,()->{
                                 String go=key.isEmpty()?keyForTitle(title):key;
-                                if("R000".equals(go))choose("replay");
+                                if("B139".equals(go))choose("sermons");
+                                else if("R000".equals(go))choose("replay");
                                 else loadCategory(title,go,true);
                             });
                             for(int n=0;n<Math.min(5,videos.length());n++){
@@ -1498,11 +1612,18 @@ public final class MobileHomeActivity extends Activity {
         if(customDownload!=null||url.startsWith("https://")||url.startsWith("http://")){
             Button download=button("↓ 다운로드");download.setTextSize(12);
             download.setContentDescription(name+" 오프라인 다운로드");
-            LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-2,dp(42));
+            LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-2,dp(48));
             size.topMargin=dp(5);info.addView(download,size);
+            String offlineDate=item.optString("offline_date",item.optString("date",""));
+            DownloadBinding binding=new DownloadBinding(download,name,offlineDate,url);
+            downloadButtons.add(binding);
             download.setOnClickListener(v->{
+                String id=OfflineJobs.key(name,offlineDate,url);
+                if(OfflineStore.findSaved(this,id,name,offlineDate)!=null){
+                    LogosNavigation.go(this,"library");return;
+                }
                 if(customDownload!=null)customDownload.run();
-                else startOfflineDownload(url,name,item.optString("date",""));
+                else startOfflineDownload(url,name,offlineDate,item.optString("thumbnail",""));
             });
         }
         card.addView(info,new LinearLayout.LayoutParams(0,-2,1));
@@ -1510,10 +1631,47 @@ public final class MobileHomeActivity extends Activity {
         card.setOnClickListener(v->{if(customAction!=null)customAction.run();else openVideo(item,key);});
     }
     private void startOfflineDownload(String url,String title,String date){
-        boolean started=OfflineDownloadService.start(this,url,title,date);
-        Toast.makeText(this,started?"다운로드를 시작했어요. 완료 후 보관함에서 볼 수 있어요":
-            OfflineDownloadService.isActive()?"다른 다운로드가 진행 중이에요":"다운로드를 시작하지 못했어요",
-            Toast.LENGTH_LONG).show();
+        startOfflineDownload(url,title,date,"");
+    }
+    private void startOfflineDownload(String url,String title,String date,String thumbnail){
+        Toast.makeText(this,OfflineDownloadService.request(this,url,title,date,thumbnail),Toast.LENGTH_LONG).show();
+        refreshDownloadButtons();
+    }
+    private void refreshDownloadButtons(){
+        if(downloadButtons.isEmpty()||downloadRefreshPending)return;
+        downloadRefreshPending=true;
+        final int pageGeneration=generation;
+        final java.util.List<DownloadBinding> bindings=new java.util.ArrayList<>(downloadButtons);
+        workers.execute(()->{
+            java.util.List<String> labels=new java.util.ArrayList<>();
+            try{
+                java.util.List<OfflineQueue.Job> jobs=OfflineJobs.list(this);
+                java.util.List<OfflineStore.Item> saved=OfflineStore.list(this);
+                for(DownloadBinding binding:bindings){
+                    String key=OfflineJobs.key(binding.title,binding.date,binding.url);
+                    String label="↓ 다운로드";
+                    for(OfflineStore.Item item:saved){
+                        if((!item.identity.isEmpty()&&item.identity.equals(key))||
+                           (item.identity.isEmpty()&&!binding.date.isEmpty()&&item.title.equals(binding.title)&&item.date.equals(binding.date))){
+                            label="✓ 저장됨";break;
+                        }
+                    }
+                    if(!label.equals("✓ 저장됨"))for(OfflineQueue.Job job:jobs)if(job.id.equals(key)){
+                        label="downloading".equals(job.state)?"↓ 저장 중":
+                            "waiting".equals(job.state)?"◷ 대기 중":"↻ 다시 시도";break;
+                    }
+                    labels.add(label);
+                }
+            }catch(Exception error){android.util.Log.w("LogosboxOffline","Cannot refresh download states",error);}
+            handler.post(()->{
+                downloadRefreshPending=false;
+                if(pageGeneration!=generation||isFinishing())return;
+                for(int i=0;i<Math.min(bindings.size(),labels.size());i++){
+                    DownloadBinding binding=bindings.get(i);String label=labels.get(i);
+                    binding.button.setText(label);binding.button.setContentDescription(binding.title+" "+label);
+                }
+            });
+        });
     }
     private void loadCategory(String title,String key,boolean fromHome){
         // choose("worship"/"praise"/etc.) has already created the new page.

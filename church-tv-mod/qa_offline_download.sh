@@ -8,10 +8,15 @@ if command -v javac >/dev/null; then compiler=(javac); else compiler=(java com.s
 "${compiler[@]}" --add-modules jdk.httpserver -encoding UTF-8 -d "$tmp/classes" \
   "$root/src/com/church/recordmod/OfflineTransfer.java" \
   "$root/src/com/church/recordmod/MergedSermons.java" \
+  "$root/src/com/church/recordmod/SermonResults.java" \
+  "$root/src/com/church/recordmod/OfflineQueue.java" \
   "$root/tests/OfflineTransferTest.java" "$root/tests/OfflineTransferSmoke.java" \
-  "$root/tests/MergedSermonsTest.java"
+  "$root/tests/MergedSermonsTest.java" "$root/tests/SermonResultsTest.java" \
+  "$root/tests/OfflineQueueTest.java"
 java --add-modules jdk.httpserver -cp "$tmp/classes" com.church.recordmod.OfflineTransferTest
 java -cp "$tmp/classes" com.church.recordmod.MergedSermonsTest
+java -cp "$tmp/classes" com.church.recordmod.SermonResultsTest
+java -cp "$tmp/classes" com.church.recordmod.OfflineQueueTest
 for type in ts fmp4; do
   args=()
   if [[ "$type" == fmp4 ]]; then

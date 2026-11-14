@@ -17,6 +17,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.widget.ImageView;
 import java.io.File;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -31,25 +32,31 @@ public final class RecordingLibraryActivity extends Activity {
     private boolean renderedDark;
     private static final int DELETE_REQUEST=781;
     private static final class Entry {
-        final Uri uri;final String name,mime,sourceDate;final long bytes,date,durationMs;final boolean offline;
+        final Uri uri;final String name,mime,sourceDate,thumbnailPath;final long bytes,date,durationMs;final boolean offline;
         Entry(Uri uri,String name,String mime,long bytes,long date,long durationMs){
             this(uri,name,mime,bytes,date,durationMs,false,"");
         }
         Entry(Uri uri,String name,String mime,long bytes,long date,long durationMs,boolean offline,String sourceDate){
+            this(uri,name,mime,bytes,date,durationMs,offline,sourceDate,"");
+        }
+        Entry(Uri uri,String name,String mime,long bytes,long date,long durationMs,boolean offline,String sourceDate,String thumbnailPath){
             this.uri=uri;this.name=name;this.mime=mime;
             this.bytes=bytes;this.date=date;this.durationMs=durationMs;this.offline=offline;
             this.sourceDate=sourceDate==null?"":sourceDate;
+            this.thumbnailPath=thumbnailPath==null?"":thumbnailPath;
         }
         boolean isAudio(){return mime.startsWith("audio/");}
     }
     private final List<Entry> files=new ArrayList<Entry>();
     private final SimpleDateFormat dates=new SimpleDateFormat("yyyy.MM.dd HH:mm",Locale.KOREA);
     private LinearLayout list;
+    private ScrollView listScroll;
     private String filter="all";
     private int resumeCount=0;
     private String lastFingerprint="";
     private boolean lastPendingNaming=false;
     private String lastRecoveryFingerprint="";
+    private String lastQueueFingerprint="";
     private final android.os.Handler offlineUi=new android.os.Handler(android.os.Looper.getMainLooper());
     private TextView offlineProgress;
     private boolean wasDownloading;
@@ -57,10 +64,11 @@ public final class RecordingLibraryActivity extends Activity {
         @Override public void run(){
             boolean active=OfflineDownloadService.isActive();
             if(active&&offlineProgress!=null)offlineProgress.setText("↓ "+OfflineDownloadService.status());
-            if(wasDownloading&&!active){
+            boolean finished=wasDownloading&&!active;
+            if(finished||!queueFingerprint().equals(lastQueueFingerprint)){
                 String status=OfflineDownloadService.status();
                 show();
-                if(status!=null&&!status.isEmpty())Toast.makeText(RecordingLibraryActivity.this,status,Toast.LENGTH_LONG).show();
+                if(finished&&status!=null&&!status.isEmpty())Toast.makeText(RecordingLibraryActivity.this,status,Toast.LENGTH_LONG).show();
             }
             wasDownloading=active;
             offlineUi.postDelayed(this,1500);
@@ -121,6 +129,12 @@ public final class RecordingLibraryActivity extends Activity {
             result.append(f.getName()).append(':').append(f.length()).append(';');
         return result.toString();
     }
+    private String queueFingerprint(){
+        StringBuilder result=new StringBuilder();
+        for(OfflineQueue.Job j:OfflineJobs.list(this))
+            result.append(j.id).append(':').append(j.state).append(':').append(j.message).append(';');
+        return result.toString();
+    }
     private String fingerprint(){
         java.util.ArrayList<String> items=new java.util.ArrayList<String>();
         for(Entry e:files){
@@ -164,6 +178,7 @@ public final class RecordingLibraryActivity extends Activity {
         }catch(Exception ex){android.util.Log.w("Logosbox","Recordings query failed",ex);}
     }
     private void show(){
+        int previousScroll=listScroll==null?0:listScroll.getScrollY();
         AppleStyle.window(this);
         files.clear();
         query(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,"연세중앙교회 녹화");
@@ -176,13 +191,16 @@ public final class RecordingLibraryActivity extends Activity {
         lastFingerprint=fingerprint();
         lastPendingNaming=RecordingNames.hasPending(this);
         lastRecoveryFingerprint=recoveryFingerprint();
+        lastQueueFingerprint=queueFingerprint();
         LinearLayout whole=col();
         whole.setBackgroundColor(AppleStyle.CANVAS);
         setContentView(whole);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);
+        listScroll=scroll;
         scroll.setVerticalScrollBarEnabled(false);
         list=col();list.setPadding(dp(16),dp(19),dp(16),dp(27));
         scroll.addView(list,new ScrollView.LayoutParams(-1,-2));
+        if(previousScroll>0)scroll.post(()->scroll.scrollTo(0,previousScroll));
         whole.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
 
         LinearLayout header=row();
@@ -207,6 +225,7 @@ public final class RecordingLibraryActivity extends Activity {
             offlineProgress.setBackground(AppleStyle.rounded(this,AppleStyle.SOFT_RED,12));
             list.addView(offlineProgress,block(0,10));
         }
+        for(OfflineQueue.Job job:OfflineJobs.list(this))addDownloadJob(job);
 
         final List<File> recoverable=RecordingRecovery.pending(this);
         if(!recoverable.isEmpty()){
@@ -224,14 +243,14 @@ public final class RecordingLibraryActivity extends Activity {
         }
         LinearLayout filters=row();
         addFilter(filters,"전체","all");
-        addFilter(filters,"영상","video");
-        addFilter(filters,"음성","audio");
         addFilter(filters,"다운로드","offline");
+        addFilter(filters,"녹화","video");
+        addFilter(filters,"녹음","audio");
         list.addView(filters,block(0,12));
         int visible=0;
         for(Entry e:files){
-            if(("audio".equals(filter)&&!e.isAudio())||
-               ("video".equals(filter)&&e.isAudio())||
+            if(("audio".equals(filter)&&(!e.isAudio()||e.offline))||
+               ("video".equals(filter)&&(e.isAudio()||e.offline))||
                ("offline".equals(filter)&&!e.offline))continue;
             item(e);visible++;
         }
@@ -249,7 +268,7 @@ public final class RecordingLibraryActivity extends Activity {
             list.addView(empty,block(6,12));
         }
         TextView note=AppleStyle.label(this,
-            "파일을 누르면 재생합니다. 편집·이름 변경·공유·삭제는 ⋮ 메뉴에서 사용할 수 있어요.",
+            "파일을 누르면 재생합니다. 편집·이름 변경·공유·삭제는 ⋮ 메뉴에서 사용할 수 있어요.\n다운로드 영상은 앱을 삭제하면 함께 삭제됩니다.",
             12,AppleStyle.TERTIARY,false);
         list.addView(note,block(12,0));
 
@@ -258,8 +277,34 @@ public final class RecordingLibraryActivity extends Activity {
         if(resumeCount>1)LogosMotion.reveal(list);
     }
     private void queryOffline(){
-        for(OfflineStore.Item item:OfflineStore.list(this))
-            files.add(new Entry(item.uri(),item.title,item.mime,item.bytes,item.created,0,true,item.date));
+        for(OfflineStore.Item item:OfflineStore.list(this)){
+            String thumbnail="";try{thumbnail=OfflineStore.thumbnail(this,item).getAbsolutePath();}catch(Exception ignored){}
+            files.add(new Entry(item.uri(),item.title,item.mime,item.bytes,item.created,item.durationMs,true,item.date,thumbnail));
+        }
+    }
+    private void addDownloadJob(OfflineQueue.Job job){
+        LinearLayout box=col();box.setPadding(dp(12),dp(10),dp(12),dp(10));
+        box.setBackground(AppleStyle.bordered(this,AppleStyle.SURFACE,14));
+        TextView name=AppleStyle.label(this,job.title,14,AppleStyle.INK,true);
+        name.setMaxLines(2);box.addView(name);
+        String status="failed".equals(job.state)?job.message:
+            "downloading".equals(job.state)?"다운로드 중":"다운로드 대기 중";
+        TextView detail=AppleStyle.label(this,status,12,AppleStyle.SECONDARY,false);
+        detail.setPadding(0,dp(5),0,dp(6));box.addView(detail);
+        LinearLayout actions=row();
+        if("failed".equals(job.state)||("waiting".equals(job.state)&&!OfflineDownloadService.isActive())){
+            Button retry=AppleStyle.button(this,"failed".equals(job.state)?"다시 시도":"다운로드 시작",true);
+            retry.setOnClickListener(v->{
+                String message="failed".equals(job.state)?OfflineDownloadService.retry(this,job.id):OfflineDownloadService.resume(this);
+                Toast.makeText(this,message,Toast.LENGTH_LONG).show();show();
+            });
+            actions.addView(retry,new LinearLayout.LayoutParams(0,dp(48),1));
+        }
+        Button cancel=AppleStyle.button(this,"failed".equals(job.state)?"목록에서 삭제":"취소",false);
+        cancel.setOnClickListener(v->{OfflineDownloadService.cancel(this,job.id);show();});
+        LinearLayout.LayoutParams cancelSize=new LinearLayout.LayoutParams(0,dp(48),1);
+        cancelSize.leftMargin=dp(6);actions.addView(cancel,cancelSize);
+        box.addView(actions);list.addView(box,block(0,9));
     }
     private void showRecoveryList(){
         final List<File> files=RecordingRecovery.pending(this);
@@ -322,7 +367,7 @@ public final class RecordingLibraryActivity extends Activity {
     private void addFilter(LinearLayout parent,String name,String id){
         Button button=AppleStyle.button(this,name,id.equals(filter));
         button.setTextSize(13);
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(41),1);
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(48),1);
         p.leftMargin=dp(3);p.rightMargin=dp(3);parent.addView(button,p);
         button.setOnClickListener(v->{filter=id;show();});
     }
@@ -338,11 +383,23 @@ public final class RecordingLibraryActivity extends Activity {
         line.setClickable(true);
         line.setFocusable(true);
         line.setContentDescription(entry.name+" 재생");
-        TextView symbol=AppleStyle.label(this,entry.isAudio()?"♫":"▶",20,
-            AppleStyle.ACCENT,true);
-        symbol.setGravity(Gravity.CENTER);
-        symbol.setBackground(AppleStyle.rounded(this,AppleStyle.SOFT_RED,11));
-        line.addView(symbol,new LinearLayout.LayoutParams(dp(46),dp(46)));
+        android.graphics.Bitmap thumbnail=null;
+        if(!entry.thumbnailPath.isEmpty())try{
+            android.graphics.BitmapFactory.Options bounds=new android.graphics.BitmapFactory.Options();bounds.inJustDecodeBounds=true;
+            android.graphics.BitmapFactory.decodeFile(entry.thumbnailPath,bounds);
+            android.graphics.BitmapFactory.Options scaled=new android.graphics.BitmapFactory.Options();
+            scaled.inSampleSize=1;
+            while(bounds.outWidth/scaled.inSampleSize>256||bounds.outHeight/scaled.inSampleSize>256)scaled.inSampleSize*=2;
+            thumbnail=android.graphics.BitmapFactory.decodeFile(entry.thumbnailPath,scaled);
+        }catch(Exception ignored){}
+        if(thumbnail!=null){
+            ImageView image=new ImageView(this);image.setImageBitmap(thumbnail);image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            line.addView(image,new LinearLayout.LayoutParams(dp(72),dp(52)));
+        }else{
+            TextView symbol=AppleStyle.label(this,entry.isAudio()?"♫":"▶",20,AppleStyle.ACCENT,true);
+            symbol.setGravity(Gravity.CENTER);symbol.setBackground(AppleStyle.rounded(this,AppleStyle.SOFT_RED,11));
+            line.addView(symbol,new LinearLayout.LayoutParams(dp(46),dp(46)));
+        }
 
         LinearLayout info=col();info.setPadding(dp(11),0,dp(4),0);
         TextView title=AppleStyle.label(this,entry.name,14,AppleStyle.INK,true);

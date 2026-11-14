@@ -26,21 +26,64 @@ public final class OfflineDownloadService extends Service {
     private static volatile boolean active;
     private static volatile String publicStatus="";
     private volatile boolean cancelled;
+    private volatile boolean shuttingDown;
     private volatile Thread task;
     private volatile long lastNotice;
     private volatile String notificationTitle="";
     private volatile int latestStartId;
+    private static volatile String activeJobId="";
     static boolean isActive(){return active;}
     static String status(){return publicStatus;}
-    static synchronized boolean start(Context context,String url,String title,String date){
-        if(active||url==null||!(url.startsWith("https://")||url.startsWith("http://")))return false;
+    static synchronized String request(Context context,String url,String title,String date,String thumbnail){
+        if(url==null||!(url.startsWith("https://")||url.startsWith("http://")))return "다운로드 주소를 확인하지 못했어요";
+        if(!AppSettings.downloadWifiAllowed(context))return "Wi-Fi에 연결한 뒤 다운로드해 주세요";
+        String id=OfflineJobs.key(title,date,url);
+        if(OfflineStore.findSaved(context,id,title,date)!=null)return "이미 보관함에 저장된 영상이에요";
+        OfflineQueue.Job existing=OfflineJobs.find(context,id);
+        if(existing!=null){
+            if(!"failed".equals(existing.state))
+                return "downloading".equals(existing.state)?"이미 다운로드 중인 영상이에요":"이미 다운로드 대기 중인 영상이에요";
+            // A newly resolved website stream can have fresher access details.
+            OfflineJobs.remove(context,id);
+        }
+        OfflineJobs.add(context,new OfflineQueue.Job(id,url,title==null?"영상":title,
+            date==null?"":date,thumbnail==null?"":thumbnail));
+        boolean wasActive=active;
+        if(!wasActive&&!startQueue(context)){
+            OfflineJobs.fail(context,id,"다운로드를 시작하지 못했어요. 다시 시도해 주세요.");
+            return "다운로드를 시작하지 못했어요";
+        }
+        return wasActive?"다운로드 대기열에 추가했어요":"다운로드를 시작했어요. 완료 후 보관함에서 볼 수 있어요";
+    }
+    static synchronized String retry(Context context,String id){
+        if(!AppSettings.downloadWifiAllowed(context))return "Wi-Fi에 연결한 뒤 다시 시도해 주세요";
+        if(!OfflineJobs.retry(context,id))return "다시 시도할 다운로드를 찾지 못했어요";
+        boolean wasActive=active;
+        if(!wasActive&&!startQueue(context)){
+            OfflineJobs.fail(context,id,"다운로드를 시작하지 못했어요. 다시 시도해 주세요.");
+            return "다운로드를 시작하지 못했어요";
+        }
+        return wasActive?"다운로드 대기열에 추가했어요":"다운로드를 다시 시작했어요";
+    }
+    static synchronized String resume(Context context){
+        if(!AppSettings.downloadWifiAllowed(context))return "Wi-Fi에 연결한 뒤 다시 시작해 주세요";
+        if(active)return "다운로드가 진행 중이에요";
+        return startQueue(context)?"대기 중인 다운로드를 시작했어요":"다운로드를 시작하지 못했어요";
+    }
+    private static boolean startQueue(Context context){
         active=true;publicStatus="다운로드 준비 중";
         try{
             Intent i=new Intent(context,OfflineDownloadService.class).setAction(START);
-            i.putExtra("url",url);i.putExtra("title",title);i.putExtra("date",date);
             if(Build.VERSION.SDK_INT>=26)context.startForegroundService(i);else context.startService(i);
             return true;
         }catch(Exception error){active=false;return false;}
+    }
+    static synchronized void cancel(Context context,String id){
+        if(id==null||id.isEmpty())return;
+        if(id.equals(activeJobId)){
+            try{context.startService(new Intent(context,OfflineDownloadService.class).setAction(CANCEL).putExtra("job_id",id));}
+            catch(Exception ignored){}
+        }else OfflineJobs.remove(context,id);
     }
     @Override public void onCreate(){
         super.onCreate();
@@ -54,36 +97,57 @@ public final class OfflineDownloadService extends Service {
         latestStartId=startId;
         if(intent==null){active=false;stopSelf();return START_NOT_STICKY;}
         if(CANCEL.equals(intent.getAction())){
-            cancelled=true;Thread running=task;if(running!=null)running.interrupt();else{active=false;stopSelf();}
+            String id=intent.getStringExtra("job_id");
+            if(id!=null&&id.equals(activeJobId)){
+                cancelled=true;Thread running=task;if(running!=null)running.interrupt();
+            }else if(id!=null)OfflineJobs.remove(this,id);
+            if(task==null){active=false;stopSelfResult(startId);}
             return START_NOT_STICKY;
         }
         if(!START.equals(intent.getAction())||task!=null)return START_NOT_STICKY;
-        String url=intent.getStringExtra("url"),title=intent.getStringExtra("title"),date=intent.getStringExtra("date");
-        if(url==null||!(url.startsWith("http://")||url.startsWith("https://"))){active=false;stopSelf();return START_NOT_STICKY;}
-        active=true;cancelled=false;
-        notificationTitle=title==null||title.trim().isEmpty()?"영상":title;
+        active=true;cancelled=false;shuttingDown=false;
+        notificationTitle="말씀 다운로드";
         publicStatus="다운로드 준비 중";
         startForeground(ID,notification("다운로드 준비 중",true));
-        task=new Thread(()->download(url,notificationTitle,date),"LogosboxOfflineDownload");
+        task=new Thread(this::runQueue,"LogosboxOfflineDownload");
         task.start();
         return START_NOT_STICKY;
     }
-    private void download(String url,String title,String date){
+    private void runQueue(){
+        while(true){
+            OfflineQueue.Job job;
+            synchronized(OfflineDownloadService.class){
+                job=shuttingDown?null:OfflineJobs.claim(this);
+                if(job==null){
+                    activeJobId="";
+                    if(Build.VERSION.SDK_INT>=24)stopForeground(STOP_FOREGROUND_REMOVE);else stopForeground(true);
+                    active=false;task=null;stopSelfResult(latestStartId);return;
+                }
+                activeJobId=job.id;cancelled=false;Thread.interrupted();
+            }
+            notificationTitle=job.title;lastNotice=0;update("다운로드 준비 중");
+            download(job);
+        }
+    }
+    private void download(OfflineQueue.Job job){
         File raw=null,converted=null;
         PowerManager.WakeLock wake=null;
         String result="다운로드를 완료하지 못했습니다";
+        boolean success=false;
         try{
+            if(!AppSettings.downloadWifiAllowed(this))throw new IOException("Wi-Fi에 연결한 뒤 다시 시도해 주세요");
             PowerManager power=(PowerManager)getSystemService(POWER_SERVICE);
             if(power!=null){wake=power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"Logosbox:OfflineDownload");wake.acquire(6L*60*60*1000);}
             raw=OfflineStore.temporary(this,".part");
             final File work=raw;
-            OfflineTransfer.Result transfer=OfflineTransfer.download(url,raw,(finished,total,bytes)->{
+            OfflineTransfer.Result transfer=OfflineTransfer.download(job.url,raw,(finished,total,bytes)->{
+                if(!AppSettings.downloadWifiAllowed(this))throw new IOException("Wi-Fi 연결이 끊겼어요. 연결 후 다시 시도해 주세요");
                 if(work.getParentFile().getUsableSpace()<96L*1024L*1024L)
                     throw new IOException("저장 공간이 부족합니다");
                 long now=System.currentTimeMillis();
                 if(now-lastNotice>1200){
                     lastNotice=now;
-                    String count=total>0?finished+"/"+total+" 조각 · ":"";
+                    String count=total>0?Math.min(100,finished*100/total)+"% (예상) · ":"";
                     update(count+String.format(Locale.KOREA,"%.1f MB",bytes/1048576d)+" 받는 중");
                 }
             },()->cancelled);
@@ -125,25 +189,46 @@ public final class OfflineDownloadService extends Service {
                savedTracks.durationMs+5000<transfer.durationMs*0.9)
                 throw new IOException("저장한 영상 길이가 원본과 달라 완료하지 않았습니다");
             if(cancelled)throw new IOException("다운로드가 취소되었습니다");
-            OfflineStore.Item saved=OfflineStore.commit(this,finished,title,mime,date,ext);
+            OfflineStore.Item saved=OfflineStore.commit(this,finished,job.title,mime,job.date,ext,savedTracks.durationMs,job.id);
             if(finished==raw)raw=null;else if(finished==converted)converted=null;
+            success=true;
+            OfflineJobs.complete(this,job.id);
+            try{saveThumbnail(job.thumbnail,OfflineStore.thumbnail(this,saved));}catch(Exception ignored){}
             result="저장 완료 · 보관함에서 오프라인 재생";
             android.util.Log.i("LogosboxOffline","DOWNLOAD_COMPLETE "+saved.filename);
         }catch(Exception error){
             String reason=error.getMessage();
-            result=cancelled?"다운로드 취소됨":"다운로드 실패 · "+(reason==null?"다시 시도해 주세요":reason);
+            if(error instanceof java.net.UnknownHostException||error instanceof java.net.SocketTimeoutException||
+               reason==null||reason.trim().isEmpty())reason="인터넷 연결을 확인하고 다시 시도해 주세요";
+            result=cancelled&&!shuttingDown?"다운로드 취소됨":shuttingDown?
+                "다운로드가 중단됐어요. 다시 시도해 주세요.":"다운로드 실패 · "+reason;
             android.util.Log.w("LogosboxOffline","Download did not complete",error);
         }finally{
             if(raw!=null)raw.delete();if(converted!=null)converted.delete();
             if(wake!=null&&wake.isHeld())wake.release();
+            if(success||(cancelled&&!shuttingDown))OfflineJobs.complete(this,job.id);
+            else OfflineJobs.fail(this,job.id,result);
             publicStatus=result;
             try{NotificationManager manager=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
                 manager.notify(ID+1,notification(result,false));}catch(Exception ignored){}
-            if(Build.VERSION.SDK_INT>=24)stopForeground(STOP_FOREGROUND_REMOVE);else stopForeground(true);
-            int finishedId;
-            synchronized(OfflineDownloadService.class){active=false;task=null;finishedId=latestStartId;}
-            stopSelfResult(finishedId);
         }
+    }
+    private void saveThumbnail(String address,File destination){
+        if(!AppSettings.downloadWifiAllowed(this)||address==null||!(address.startsWith("https://")||address.startsWith("http://")))return;
+        java.net.HttpURLConnection connection=null;
+        try{
+            connection=(java.net.HttpURLConnection)new java.net.URL(address).openConnection();
+            connection.setConnectTimeout(5000);connection.setReadTimeout(5000);
+            if(connection.getResponseCode()<200||connection.getResponseCode()>=300)return;
+            try(java.io.InputStream in=connection.getInputStream();java.io.FileOutputStream out=new java.io.FileOutputStream(destination)){
+                byte[] buf=new byte[8192];int n;long bytes=0;
+                while((n=in.read(buf))>0){
+                    if(!AppSettings.downloadWifiAllowed(this))throw new IOException("Wi-Fi disconnected");
+                    bytes+=n;if(bytes>2L*1024*1024)throw new IOException("thumbnail too large");out.write(buf,0,n);
+                }
+            }
+        }catch(Exception ignored){destination.delete();}
+        finally{if(connection!=null)connection.disconnect();}
     }
     private static final class Tracks {boolean video,audio;long durationMs;}
     private Tracks tracks(File file)throws IOException{
@@ -203,15 +288,22 @@ public final class OfflineDownloadService extends Service {
         int flags=PendingIntent.FLAG_UPDATE_CURRENT|(Build.VERSION.SDK_INT>=23?PendingIntent.FLAG_IMMUTABLE:0);
         PendingIntent target=PendingIntent.getActivity(this,ID,open,flags);
         Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,CHANNEL):new Notification.Builder(this);
-        b.setSmallIcon(ongoing?android.R.drawable.stat_sys_download:android.R.drawable.stat_sys_download_done)
+        b.setSmallIcon(ongoing?android.R.drawable.stat_sys_download:
+                status.startsWith("저장 완료")?android.R.drawable.stat_sys_download_done:android.R.drawable.stat_notify_error)
             .setContentTitle(notificationTitle).setContentText(status).setStyle(new Notification.BigTextStyle().bigText(status))
             .setContentIntent(target).setOngoing(ongoing).setOnlyAlertOnce(true);
         if(ongoing){
-            Intent cancel=new Intent(this,OfflineDownloadService.class).setAction(CANCEL);
-            b.addAction(android.R.drawable.ic_delete,"취소",PendingIntent.getService(this,ID+2,cancel,flags));
+            if(!activeJobId.isEmpty()){
+                Intent cancel=new Intent(this,OfflineDownloadService.class).setAction(CANCEL).putExtra("job_id",activeJobId);
+                b.addAction(android.R.drawable.ic_delete,"취소",PendingIntent.getService(this,ID+2,cancel,flags));
+            }
         }else b.setAutoCancel(true);
         return b.build();
     }
-    @Override public void onDestroy(){cancelled=true;Thread running=task;if(running!=null)running.interrupt();super.onDestroy();}
+    @Override public void onDestroy(){
+        shuttingDown=true;cancelled=true;Thread running=task;
+        if(running!=null)running.interrupt();else active=false;
+        super.onDestroy();
+    }
     @Override public IBinder onBind(Intent intent){return null;}
 }
