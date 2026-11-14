@@ -37,10 +37,15 @@ final class SermonCatalog {
     private final Map<String,SourceData> sources=new HashMap<>();
     private boolean complete;private long fullAt,headAt,revision;
     SermonCatalog(File file){this.file=file;read();}
-    synchronized void ensureSource(String source){if(source!=null&&!source.isEmpty())sources.computeIfAbsent(source,k->new SourceData());}
+    private SourceData sourceData(String source){
+        SourceData data=sources.get(source);
+        if(data==null){data=new SourceData();sources.put(source,data);}
+        return data;
+    }
+    synchronized void ensureSource(String source){if(source!=null&&!source.isEmpty())sourceData(source);}
     synchronized void recordEntries(String source,List<MergedSermons.Entry> entries){
         if(source==null||source.isEmpty()||entries==null)return;
-        SourceData data=sources.computeIfAbsent(source,k->new SourceData());boolean changed=false;
+        SourceData data=sourceData(source);boolean changed=false;
         for(MergedSermons.Entry entry:entries){
             if(entry==null||entry.source==0||entry.title.isEmpty()||(entry.streamUrl.isEmpty()&&entry.detailUrl.isEmpty()))continue;
             String identity=entry.identity();MergedSermons.Entry previous=data.entries.get(identity);
@@ -51,7 +56,7 @@ final class SermonCatalog {
     }
     synchronized void recordHead(String source,List<MergedSermons.Entry> entries){
         if(source==null||source.isEmpty()||entries==null)return;
-        sources.computeIfAbsent(source,k->new SourceData()).head=signature(entries);
+        sourceData(source).head=signature(entries);
     }
     Snapshot snapshot(String query,String category,int year){
         List<MergedSermons.Entry> copy=new ArrayList<>();long captured;
@@ -77,7 +82,7 @@ final class SermonCatalog {
             if(found>0)years.add(found);
             if(year==0||year==found)matches.add(entry);
         }
-        matches.sort(MergedSermons::compareNewest);
+        Collections.sort(matches,MergedSermons::compareNewest);
         return new Snapshot(matches,new ArrayList<>(years),captured);
     }
     private synchronized Map<String,SourceData> copySources(Set<String> keys){
