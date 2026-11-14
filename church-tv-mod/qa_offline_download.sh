@@ -25,7 +25,8 @@ if command -v javac >/dev/null; then compiler=(javac); else compiler=(java com.s
   "$root/tests/SermonResultsScaleTest.java" "$root/tests/ArchivePageOrderTest.java" \
   "$root/tests/SermonCatalogTest.java" "$root/tests/SermonCatalogSyncTest.java" "$root/tests/SermonTopicsTest.java" \
   "$root/tests/OfflineQueueTest.java" "$root/tests/SermonPublisherTest.java" \
-  "$root/tests/PublisherCatalogTest.java" "$root/tests/OfflineIdentityTest.java"
+  "$root/tests/PublisherCatalogTest.java" "$root/tests/OfflineIdentityTest.java" \
+  "$root/tests/SermonTopicPraiseTest.java"
 java --add-modules jdk.httpserver -cp "$tmp/classes" com.church.recordmod.OfflineTransferTest
 java -cp "$tmp/classes" com.church.recordmod.MergedSermonsTest
 java -cp "$tmp/classes" com.church.recordmod.MergedSermonsLatencyTest
@@ -36,6 +37,7 @@ java -cp "$tmp/classes" com.church.recordmod.SermonResultsScaleTest
 java -cp "$tmp/classes" com.church.recordmod.SermonCatalogTest
 java -cp "$tmp/classes" com.church.recordmod.SermonCatalogSyncTest
 java -cp "$tmp/classes" com.church.recordmod.SermonTopicsTest
+java -cp "$tmp/classes" com.church.recordmod.SermonTopicPraiseTest
 java -cp "$tmp/classes" com.church.recordmod.SermonPublisherTest
 java -cp "$tmp/classes" com.church.recordmod.PublisherCatalogTest
 java -cp "$tmp/classes" com.church.recordmod.OfflineIdentityTest

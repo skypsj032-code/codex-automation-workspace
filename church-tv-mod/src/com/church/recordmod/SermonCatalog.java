@@ -71,10 +71,12 @@ final class SermonCatalog {
         Map<String,Integer> topicKinds=new HashMap<>();Set<String> publisherKeys=new HashSet<>();
         if(publisherTitles!=null)for(String title:publisherTitles){String key=SermonPublisher.titleKey(title);if(!key.isEmpty())publisherKeys.add(key);}
         Set<String> queryMatches=new HashSet<>(),categoryMatches=new HashSet<>();
+        Set<String> praiseIds=new HashSet<>();
         boolean hasQuery=query!=null&&!query.isEmpty(),hasCategory=category!=null&&!category.isEmpty(),
             hasTopic=topic!=null&&!topic.isEmpty();
         for(MergedSermons.Entry entry:copy){
             String id=entry.identity();MergedSermons.Entry previous=merged.get(id);
+            if(hasTopic&&SermonTopics.isPraise(entry))praiseIds.add(id);
             if(hasQuery&&SermonResults.matches(entry,query,""))queryMatches.add(id);
             if(hasCategory&&SermonResults.matches(entry,"",category))categoryMatches.add(id);
             if(hasTopic){
@@ -92,6 +94,7 @@ final class SermonCatalog {
         List<MergedSermons.Entry> matches=new ArrayList<>();TreeSet<Integer> years=new TreeSet<>(Collections.reverseOrder());
         for(MergedSermons.Entry entry:merged.values()){
             String id=entry.identity();
+            if(hasTopic&&praiseIds.contains(id))continue;
             if(hasQuery&&!queryMatches.contains(id)&&!SermonResults.matches(entry,query,""))continue;
             if(hasCategory&&!categoryMatches.contains(id)&&!SermonResults.matches(entry,"",category))continue;
             if(hasTopic&&!topicKinds.containsKey(id))continue;
@@ -100,6 +103,7 @@ final class SermonCatalog {
             if(year==0||year==found)matches.add(entry);
         }
         Collections.sort(matches,MergedSermons::compareNewest);
+        topicKinds.keySet().removeAll(praiseIds);
         return new Snapshot(matches,new ArrayList<>(years),captured,topicKinds);
     }
     private synchronized Map<String,SourceData> copySources(Set<String> keys){

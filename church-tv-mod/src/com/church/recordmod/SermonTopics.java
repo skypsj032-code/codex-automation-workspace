@@ -35,6 +35,10 @@ final class SermonTopics {
     };
     private static final String PUBLISHER="https://www.yonseibooks.com/shop/list.php?ca_id=";
     private static final Pattern PRAYER=Pattern.compile("(?<![가-힣A-Za-z0-9])기도|(?:금요|새벽|철야|중보|통성|합심|주일)기도");
+    private static final Pattern PRAISE_SECTION=Pattern.compile("(?i)(?:[?&])cd=(?:BS111|BS20[0-4]|BS601)(?:&|$)");
+    private static final Pattern PRAISE_TITLE=Pattern.compile(
+        "^\\s*[\\[(]\\s*(?:주(?:일)?\\s*5(?:부)?\\s*예배|주(?:일)?\\s*[1-5](?:부)?\\s*예배\\s*찬양|"+
+        "금요\\s*찬양|찬양|예배\\s*찬양|찬양대|찬송|특송|성가대)\\s*[\\])]");
     static List<String> labels(){
         List<String> labels=new ArrayList<>();for(Topic topic:TOPICS)labels.add(topic.label);
         return Collections.unmodifiableList(labels);
@@ -52,6 +56,16 @@ final class SermonTopics {
             return false;
         }
         return false;
+    }
+    /** Music-only sections and explicit music labels, without excluding sermons about praise. */
+    static boolean isPraise(MergedSermons.Entry entry){
+        String category=entry.category.replace(" ","");
+        if(category.equals("주일5부감사찬양기도")||category.equals("금요찬양모임")||
+           category.equals("찬양대")||category.equals("예배찬양")||
+           category.equals("예배특송·찬양")||category.equals("예배특송·연주")||
+           category.equals("찬양·워십댄스"))return true;
+        return PRAISE_SECTION.matcher(entry.detailUrl).find()||
+            PRAISE_TITLE.matcher(entry.title).find()||PRAISE_TITLE.matcher(entry.alternateTitle).find();
     }
     static String publisherUrl(String topic){
         for(Topic item:TOPICS)if(item.label.equals(topic))return PUBLISHER+item.code;
