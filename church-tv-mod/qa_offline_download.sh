@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root="$(cd -- "$(dirname -- "$0")" && pwd)"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp/classes" "$tmp/media"
+if command -v javac >/dev/null; then compiler=(javac); else compiler=(java com.sun.tools.javac.Main); fi
+"${compiler[@]}" --add-modules jdk.httpserver -encoding UTF-8 -d "$tmp/classes" \
+  "$root/src/com/church/recordmod/OfflineTransfer.java" \
+  "$root/src/com/church/recordmod/MergedSermons.java" \
+  "$root/tests/OfflineTransferTest.java" "$root/tests/OfflineTransferSmoke.java" \
+  "$root/tests/MergedSermonsTest.java"
+java --add-modules jdk.httpserver -cp "$tmp/classes" com.church.recordmod.OfflineTransferTest
+java -cp "$tmp/classes" com.church.recordmod.MergedSermonsTest
+for type in ts fmp4; do
+  args=()
+  if [[ "$type" == fmp4 ]]; then
+    args=(-hls_segment_type fmp4 -hls_fmp4_init_filename init.mp4)
+    playlist="$tmp/media/test-fmp4.m3u8"
+    segments="$tmp/media/frag%03d.m4s"
+  else
+    playlist="$tmp/media/test.m3u8"
+    segments="$tmp/media/seg%03d.ts"
+  fi
+  ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=320x180:rate=15 \
+    -f lavfi -i sine=frequency=500:sample_rate=44100 -t 6 -c:v libx264 -threads 1 \
+    -pix_fmt yuv420p -g 30 -keyint_min 30 -sc_threshold 0 -c:a aac -b:a 64k \
+    -hls_time 2 -hls_playlist_type vod "${args[@]}" -hls_segment_filename "$segments" -f hls "$playlist"
+done
+java --add-modules jdk.httpserver -cp "$tmp/classes" com.church.recordmod.OfflineTransferSmoke "$tmp/media"
+# The fixture HTTP server has stopped. Both streams must decode locally.
+python3 - "$tmp/media" <<'PY'
+import json,subprocess,sys
+from pathlib import Path
+for name in ("offline.ts","offline.mp4"):
+    path=Path(sys.argv[1])/name
+    info=json.loads(subprocess.check_output(["ffprobe","-v","error","-show_entries",
+        "stream=codec_type:format=duration","-of","json",str(path)]))
+    assert {"audio","video"} <= {s["codec_type"] for s in info["streams"]}
+    assert 5.8 <= float(info["format"]["duration"]) <= 6.3
+    subprocess.run(["ffmpeg","-v","error","-i",str(path),"-f","null","-"],check=True)
+    print("OFFLINE_DECODE_PASS",name)
+PY

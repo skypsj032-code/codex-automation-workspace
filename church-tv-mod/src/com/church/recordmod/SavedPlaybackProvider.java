@@ -31,11 +31,13 @@ public final class SavedPlaybackProvider extends ContentProvider {
     }
     @Override public boolean onCreate(){return true;}
     private File resolve(Uri uri)throws FileNotFoundException {
-        if(uri==null||!AUTHORITY.equals(uri.getAuthority()) ||
-           uri.getPathSegments().size()!=2 ||
-           !"temp".equals(uri.getPathSegments().get(0)))
+        if(uri==null||!AUTHORITY.equals(uri.getAuthority()) ||uri.getPathSegments().size()!=2)
             throw new FileNotFoundException("허용되지 않은 경로");
         try {
+            if("download".equals(uri.getPathSegments().get(0)))
+                return OfflineStore.file(getContext(),OfflineStore.find(getContext(),uri));
+            if(!"temp".equals(uri.getPathSegments().get(0)))
+                throw new FileNotFoundException("허용되지 않은 경로");
             File root=recoveryDirectory(getContext()).getCanonicalFile();
             File file=new File(root,uri.getLastPathSegment()).getCanonicalFile();
             if(!root.equals(file.getParentFile())||!file.isFile())
@@ -51,12 +53,24 @@ public final class SavedPlaybackProvider extends ContentProvider {
         return ParcelFileDescriptor.open(resolve(uri),ParcelFileDescriptor.MODE_READ_ONLY);
     }
     @Override public String getType(Uri uri){
+        OfflineStore.Item item=OfflineStore.find(getContext(),uri);
+        if(item!=null)return item.mime;
         String name=uri==null?"":uri.getLastPathSegment();
         return name!=null&&(name.endsWith(".ts")||name.endsWith(".m2ts"))?
             "video/mp2t":"video/mp4";
     }
     @Override public Cursor query(Uri u,String[] p,String s,String[] a,String sort){
-        return null;
+        OfflineStore.Item item=OfflineStore.find(getContext(),u);
+        if(item==null)return null;
+        String[] cols=p==null?new String[]{android.provider.OpenableColumns.DISPLAY_NAME,
+            android.provider.OpenableColumns.SIZE}:p;
+        android.database.MatrixCursor cursor=new android.database.MatrixCursor(cols,1);
+        Object[] row=new Object[cols.length];
+        for(int i=0;i<cols.length;i++){
+            if(android.provider.OpenableColumns.DISPLAY_NAME.equals(cols[i]))row[i]=item.displayName();
+            else if(android.provider.OpenableColumns.SIZE.equals(cols[i]))row[i]=item.bytes;
+        }
+        cursor.addRow(row);return cursor;
     }
     @Override public Uri insert(Uri u,ContentValues v){
         throw new UnsupportedOperationException("읽기 전용");

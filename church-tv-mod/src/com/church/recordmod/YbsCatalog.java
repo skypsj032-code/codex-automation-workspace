@@ -107,6 +107,21 @@ final class YbsCatalog {
                 ("www.ybstv.com".equalsIgnoreCase(host)||"ybstv.com".equalsIgnoreCase(host));
         }catch(IllegalArgumentException ignored){return false;}
     }
+    static String sequence(String value){
+        if(!isOfficialUrl(value))return "";
+        try{
+            String query=URI.create(value).getRawQuery();
+            if(query==null)return "";
+            for(String pair:query.split("&")){
+                int eq=pair.indexOf('=');
+                if(eq>0&&"seq".equals(pair.substring(0,eq))){
+                    String id=URLDecoder.decode(pair.substring(eq+1),"UTF-8");
+                    return id.matches("[0-9]+")?id:"";
+                }
+            }
+        }catch(Exception ignored){}
+        return "";
+    }
     static List<Video> parseList(String html,String category){
         List<Video> result=new ArrayList<>();
         if(html==null||(category!=null&&section(category)==null))return result;

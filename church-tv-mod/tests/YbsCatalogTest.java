@@ -55,6 +55,7 @@ public final class YbsCatalogTest {
         YbsCatalog.Video video=videos.get(0);
         check(video.title.equals("온 세상 & 위하여 '사명'"),"HTML title entities");
         check(video.pageUrl.equals("https://www.ybstv.com/page/subp.html?cd=BS200&mo=_view&seq=65902&pno=1"),"detail URL");
+        check(YbsCatalog.sequence(video.pageUrl).equals("65902"),"shared video identity");
         check(video.thumbnail.equals("https://cms.yonsei.or.kr/cover.jpg"),"thumbnail");
         check(video.date.equals("2026-10-23"),"video date");
         String detail="<video id='my-video'><source type='application/x-mpegURL' "+

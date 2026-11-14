@@ -87,7 +87,13 @@ public final class MobileHomeActivity extends Activity {
     private String ybsSearchQuery="";
     private boolean ybsOpening;
     private int currentPage=1;
-    private int generation=0;
+    private volatile int generation=0;
+    private int sermonYear=0,sermonCount=0;
+    private boolean sermonLoading;
+    private MergedSermons sermonFeed;
+    private LinearLayout sermonItems;
+    private TextView sermonStatus;
+    private Button sermonMore;
     private String browseBack="more";
     private long lastHomeBackAt=0L;
     private boolean foreground=false;
@@ -151,7 +157,11 @@ public final class MobileHomeActivity extends Activity {
         buildFrame();
         String initial=state==null?getIntent().getStringExtra("open_tab"):
             state.getString("theme_home_tab",getIntent().getStringExtra("open_tab"));
-        if(state!=null&&"ybs_search".equals(initial)){
+        if(state!=null&&"sermons".equals(initial)){
+            sermonYear=state.getInt("sermon_year",0);
+            String parent=state.getString("theme_home_parent","more");
+            choose("sermons");browseBack=parent;
+        }else if(state!=null&&"ybs_search".equals(initial)){
             browseBack=state.getString("theme_home_parent","more");
             showYbsSearch(state.getString("ybs_search_query",""));
         }else if(state!=null&&"ybs_group".equals(initial)){
@@ -175,6 +185,7 @@ public final class MobileHomeActivity extends Activity {
         out.putString("theme_home_parent",browseBack);
         out.putString("ybs_section",ybsSection);
         out.putString("ybs_search_query",ybsSearchQuery);
+        out.putInt("sermon_year",sermonYear);
         super.onSaveInstanceState(out);
     }
     private static String categoryTitle(String key){
@@ -228,7 +239,7 @@ public final class MobileHomeActivity extends Activity {
             "culture".equals(mode)||"special".equals(mode)||
             "kids".equals(mode)||"search".equals(mode)||
             "ybstv".equals(mode)||"ybs_group".equals(mode)||"ybs_list".equals(mode)||
-            "ybs_search".equals(mode);
+            "ybs_search".equals(mode)||"sermons".equals(mode);
     }
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);
@@ -630,12 +641,14 @@ public final class MobileHomeActivity extends Activity {
         else if("prayer".equals(mode))loadCategory("기도음악","P000",false);
         else if("live".equals(mode))renderLiveWelcome();
         else if("search".equals(mode))renderSearch();
+        else if("sermons".equals(mode))renderSermons();
         else if("ybstv".equals(mode))renderYbsIndex();
         else if("more".equals(mode))renderMore();
     }
     private void renderMore(){
         pageHeading("둘러보기","예배, 찬양, 기도음악과 지난 방송");
         LinearLayout browse=menuGroup();
+        addMenuAction(browse,"연도별 말씀 모아보기","sermons",null);
         addMenuAction(browse,"YBSTV 전체 영상 분류","ybstv",null);
         addMenuAction(browse,"영상 검색","search",null);
         addMenuAction(browse,"예배","worship",null);
@@ -653,6 +666,128 @@ public final class MobileHomeActivity extends Activity {
         addMenuAction(tools,"NotebookLM으로 음악 보내기",null,NotebookShareActivity.class);
         pageHeading("앱 관리",null);
         addMenuAction(menuGroup(),"설정",null,SettingsActivity.class);
+    }
+    private void renderSermons(){
+        sermonLoading=false;sermonCount=0;
+        sermonFeed=new MergedSermons(sermonSources(),sermonYear);
+        page.removeAllViews();
+        pageHeading("말씀 모아보기","로고스박스와 YBSTV 예배를 한곳에 모았어요");
+        Button years=AppleStyle.button(this,sermonYear==0?"전체 연도  ▾":sermonYear+"년  ▾",false);
+        years.setContentDescription("말씀 연도 선택");
+        years.setOnClickListener(v->pickSermonYear());
+        page.addView(years,verticalSpace(2,10));
+        sermonStatus=text("양쪽 예배 목록을 확인하고 있어요…",13,AppleStyle.SECONDARY,false);
+        sermonStatus.setPadding(dp(3),dp(2),dp(3),dp(9));
+        page.addView(sermonStatus);
+        sermonItems=column();page.addView(sermonItems,verticalSpace(0,4));
+        sermonMore=button("말씀 더 불러오기");
+        sermonMore.setVisibility(View.GONE);
+        sermonMore.setOnClickListener(v->loadMoreSermons());
+        page.addView(sermonMore,verticalSpace(5,14));
+        loadMoreSermons();
+    }
+    private void pickSermonYear(){
+        final int newest=Math.max(1985,Math.min(2100,
+            java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)));
+        String[] labels=new String[newest-1985+2];labels[0]="전체 연도";
+        for(int i=1;i<labels.length;i++)labels[i]=(newest-i+1)+"년";
+        int current=sermonYear==0?0:newest-sermonYear+1;
+        if(current<0||current>=labels.length)current=0;
+        new android.app.AlertDialog.Builder(this).setTitle("말씀 연도 선택")
+            .setSingleChoiceItems(labels,current,(dialog,which)->{
+                int chosen=which==0?0:newest-which+1;
+                dialog.dismiss();
+                if(chosen!=sermonYear){sermonYear=chosen;generation++;renderSermons();}
+            }).setNegativeButton("닫기",null).show();
+    }
+    private java.util.List<MergedSermons.Source> sermonSources(){
+        java.util.List<MergedSermons.Source> sources=new java.util.ArrayList<>();
+        sources.add(number->{
+            String endpoint="tv_list.php?mt="+encoded(userId)+"&pg="+number+"&key=B139&list_qty=50";
+            JSONArray items=new JSONArray(request(endpoint));
+            java.util.List<MergedSermons.Entry> found=new java.util.ArrayList<>();
+            for(int i=0;i<items.length();i++){
+                JSONObject item=items.optJSONObject(i);if(item==null)continue;
+                String url=item.optString("url",""),title=item.optString("title","");
+                if(url.isEmpty()||title.isEmpty())continue;
+                found.add(new MergedSermons.Entry(item.optString("seq",""),title,
+                    item.optString("date",""),item.optString("thumbnail",""),url,"",MergedSermons.LOGOS));
+            }
+            return found;
+        });
+        YbsCatalog.Group worship=YbsCatalog.group("B139");
+        for(YbsCatalog.Section section:worship.sections)sources.add(number->{
+            String html=requestYbs(YbsCatalog.listUrl(section,number));
+            java.util.List<YbsCatalog.Video> videos=YbsCatalog.parseList(html,section.code);
+            java.util.List<MergedSermons.Entry> found=new java.util.ArrayList<>();
+            for(YbsCatalog.Video video:videos)
+                found.add(new MergedSermons.Entry(YbsCatalog.sequence(video.pageUrl),video.title,
+                    video.date,video.thumbnail,"",video.pageUrl,MergedSermons.YBS));
+            return found;
+        });
+        return sources;
+    }
+    private void loadMoreSermons(){
+        if(sermonLoading||sermonFeed==null)return;
+        sermonLoading=true;sermonMore.setEnabled(false);
+        sermonStatus.setText(sermonYear==0?"양쪽 예배 목록을 확인하고 있어요…":
+            sermonYear+"년 말씀을 각 예배에서 찾고 있어요…");
+        final int job=generation;final MergedSermons feed=sermonFeed;
+        workers.execute(()->{
+            MergedSermons.Batch result=null;String failure=null;
+            try{
+                result=feed.next(20,(done,total)->handler.post(()->{
+                    if(job==generation&&sermonStatus!=null)
+                        sermonStatus.setText((sermonYear==0?"예배 목록 확인 중 · ":
+                            sermonYear+"년 말씀 찾는 중 · ")+done+"/"+total);
+                }),()->job!=generation);
+            }catch(Exception error){failure=error.getMessage();}
+            final MergedSermons.Batch batch=result;final String reason=failure;
+            handler.post(()->{
+                if(job!=generation||isFinishing())return;
+                sermonLoading=false;sermonMore.setEnabled(true);
+                if(batch==null){
+                    sermonStatus.setText("말씀 목록을 불러오지 못했어요.");
+                    sermonMore.setText("다시 시도");sermonMore.setVisibility(View.VISIBLE);
+                    return;
+                }
+                contentTarget=sermonItems;
+                try{for(MergedSermons.Entry entry:batch.entries)addMergedSermon(entry);}
+                finally{contentTarget=null;}
+                sermonCount+=batch.entries.size();
+                if(sermonCount==0&&batch.failures==0&&!batch.more)
+                    sermonStatus.setText(sermonYear==0?"등록된 예배가 없어요.":sermonYear+"년 예배가 없어요.");
+                else sermonStatus.setText("말씀 "+sermonCount+"개 · 로고스박스 + YBSTV"+
+                    (batch.failures>0?"\n일부 예배 목록을 불러오지 못했어요. 다시 시도할 수 있어요.":
+                     batch.searching?"\n이전 예배 목록도 계속 찾을 수 있어요.":""));
+                sermonMore.setText(batch.failures>0?"더 불러오기 · 연결 다시 시도":
+                    batch.searching?"이 연도 더 찾아보기":"말씀 더 불러오기");
+                sermonMore.setVisibility(batch.more?View.VISIBLE:View.GONE);
+                if(batch.searching&&sermonCount==0&&batch.failures==0){
+                    sermonStatus.setText(sermonYear+"년 말씀을 계속 찾고 있어요…");
+                    handler.postDelayed(()->{if(job==generation)loadMoreSermons();},250);
+                }
+                if(batch.entries.isEmpty()&&sermonCount>0&&!batch.more)
+                    Toast.makeText(this,"마지막 말씀까지 불러왔어요",Toast.LENGTH_SHORT).show();
+            });
+        });
+    }
+    private void addMergedSermon(MergedSermons.Entry entry){
+        try{
+            String url=entry.streamUrl.isEmpty()?entry.detailUrl:entry.streamUrl;
+            if(url.isEmpty())return;
+            String source=entry.source==(MergedSermons.LOGOS|MergedSermons.YBS)?"양쪽":
+                entry.source==MergedSermons.LOGOS?"로고스박스":"YBSTV";
+            JSONObject item=new JSONObject();
+            item.put("title",entry.title);item.put("date",entry.date+" · "+source);
+            item.put("thumbnail",entry.thumbnail);item.put("url",url);
+            YbsCatalog.Video website=new YbsCatalog.Video(entry.title,entry.detailUrl,entry.thumbnail,entry.date);
+            Runnable play=()->{if(!entry.streamUrl.isEmpty())openStream(entry.streamUrl,entry.title,entry.date);
+                else openYbsVideo(website,false);};
+            Runnable save=()->{if(!entry.streamUrl.isEmpty())startOfflineDownload(entry.streamUrl,entry.title,entry.date);
+                else openYbsVideo(website,true);};
+            addVideo(item,"B139",play,save);
+        }catch(Exception error){android.util.Log.w("LogosboxSermons","Cannot render sermon",error);}
     }
     private void renderYbsIndex(){
         pageHeading("YBSTV 영상","원하는 분야를 선택해 방송 사이트의 세부 영상을 찾아보세요");
@@ -834,14 +969,15 @@ public final class MobileHomeActivity extends Activity {
             JSONObject item=new JSONObject();
             item.put("title",video.title);item.put("url",video.pageUrl);
             item.put("date",video.date);item.put("thumbnail",video.thumbnail);
-            addVideo(item,"",()->openYbsVideo(video));
+            addVideo(item,"",()->openYbsVideo(video,false),()->openYbsVideo(video,true));
         }catch(Exception ignored){}
     }
-    private void openYbsVideo(YbsCatalog.Video video){
+    private void openYbsVideo(YbsCatalog.Video video){openYbsVideo(video,false);}
+    private void openYbsVideo(YbsCatalog.Video video,boolean download){
         if(ybsOpening)return;
         ybsOpening=true;
         final int job=generation;
-        Toast.makeText(this,"영상을 연결하고 있어요",Toast.LENGTH_SHORT).show();
+        Toast.makeText(this,download?"다운로드할 영상을 확인하고 있어요":"영상을 연결하고 있어요",Toast.LENGTH_SHORT).show();
         workers.execute(()->{
             String stream=null;
             try{stream=YbsCatalog.streamUrl(requestYbs(video.pageUrl));}catch(Exception ignored){}
@@ -849,7 +985,8 @@ public final class MobileHomeActivity extends Activity {
             handler.post(()->{
                 ybsOpening=false;
                 if(job!=generation||isFinishing())return;
-                if(result!=null)openStream(result,video.title);
+                if(result!=null){if(download)startOfflineDownload(result,video.title,video.date);
+                    else openStream(result,video.title,video.date);}
                 else new android.app.AlertDialog.Builder(this).setTitle("영상 열기")
                     .setMessage("이 영상은 YBSTV 화면에서 확인할 수 있어요.")
                     .setNegativeButton("취소",null)
@@ -1200,6 +1337,9 @@ public final class MobileHomeActivity extends Activity {
      */
     private void loadHome(){
         renderHomeLiveCard();
+        Button sermons=AppleStyle.button(this,"말씀 모아보기 · 연도별 검색   ›",true);
+        sermons.setOnClickListener(v->choose("sermons"));
+        page.addView(sermons,verticalSpace(4,15));
         pageHeading("최근 예배 · 찬양","최근 영상부터 편하게 이어서 볼 수 있어요");
         final LinearLayout feed=column();
         TextView loading=text("최근 영상 불러오는 중…",13,AppleStyle.SECONDARY,false);
@@ -1328,8 +1468,11 @@ public final class MobileHomeActivity extends Activity {
         }
         resultsParent().addView(bar,verticalSpace(13,7));
     }
-    private void addVideo(final JSONObject item,String key){addVideo(item,key,null);}
+    private void addVideo(final JSONObject item,String key){addVideo(item,key,null,null);}
     private void addVideo(final JSONObject item,String key,Runnable customAction){
+        addVideo(item,key,customAction,null);
+    }
+    private void addVideo(final JSONObject item,String key,Runnable customAction,Runnable customDownload){
         final String url=item.optString("url","");
         final String name=item.optString("title","영상");
         if(url.isEmpty())return;
@@ -1352,9 +1495,25 @@ public final class MobileHomeActivity extends Activity {
         TextView date=text(item.optString("date","")+"   ▶ 재생",12,AppleStyle.SECONDARY,false);
         date.setPadding(0,dp(8),0,0);
         info.addView(date,new LinearLayout.LayoutParams(-1,-2));
+        if(customDownload!=null||url.startsWith("https://")||url.startsWith("http://")){
+            Button download=button("↓ 다운로드");download.setTextSize(12);
+            download.setContentDescription(name+" 오프라인 다운로드");
+            LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-2,dp(42));
+            size.topMargin=dp(5);info.addView(download,size);
+            download.setOnClickListener(v->{
+                if(customDownload!=null)customDownload.run();
+                else startOfflineDownload(url,name,item.optString("date",""));
+            });
+        }
         card.addView(info,new LinearLayout.LayoutParams(0,-2,1));
         resultsParent().addView(card,verticalSpace(2,8));
         card.setOnClickListener(v->{if(customAction!=null)customAction.run();else openVideo(item,key);});
+    }
+    private void startOfflineDownload(String url,String title,String date){
+        boolean started=OfflineDownloadService.start(this,url,title,date);
+        Toast.makeText(this,started?"다운로드를 시작했어요. 완료 후 보관함에서 볼 수 있어요":
+            OfflineDownloadService.isActive()?"다른 다운로드가 진행 중이에요":"다운로드를 시작하지 못했어요",
+            Toast.LENGTH_LONG).show();
     }
     private void loadCategory(String title,String key,boolean fromHome){
         // choose("worship"/"praise"/etc.) has already created the new page.
@@ -1589,12 +1748,14 @@ public final class MobileHomeActivity extends Activity {
                 PlaybackSessionService.command(this,PlaybackSessionService.ACTION_STOP);
         }catch(Exception e){Toast.makeText(this,"라이브 재생 오류: "+e.getMessage(),Toast.LENGTH_LONG).show();}
     }
-    private void openStream(String url){openStream(url,null);}
-    private void openStream(String url,String title){
+    private void openStream(String url){openStream(url,null,null);}
+    private void openStream(String url,String title){openStream(url,title,null);}
+    private void openStream(String url,String title,String date){
         try{
             Intent intent=new Intent(this,Class.forName(playbackActivityName()));
             intent.putExtra("bannerUrl",url);
             if(title!=null&&!title.isEmpty())intent.putExtra("session_title",title);
+            if(date!=null&&!date.isEmpty())intent.putExtra("session_date",date);
             // Mobile player now lives in the same Android task as Home:
             // no NEW_TASK jump, and system Back can reveal the catalog.
             LogosMotion.start(this,intent);

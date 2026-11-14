@@ -279,6 +279,8 @@ services='''
                   android:label="자동 예약 녹화" />
         <service android:name="com.church.recordmod.RecordingService"
                  android:exported="false" android:foregroundServiceType="dataSync" />
+        <service android:name="com.church.recordmod.OfflineDownloadService"
+                 android:exported="false" android:foregroundServiceType="dataSync" />
         <service android:name="com.church.recordmod.BackgroundAudioService"
                  android:exported="false" android:foregroundServiceType="mediaPlayback" />
 '''
@@ -378,9 +380,9 @@ manifest.write_text(s,encoding='utf8')
 # Bump version metadata saved in apktool.yml.
 meta=root/'apktool.yml'
 y=meta.read_text(encoding='utf8')
-y,n=re.subn(r'(?m)^(\s*versionCode:\s*)[^\n]+$',lambda m:m.group(1)+"10840",y,count=1)
+y,n=re.subn(r'(?m)^(\s*versionCode:\s*)[^\n]+$',lambda m:m.group(1)+"10841",y,count=1)
 if n!=1:raise SystemExit('apktool.yml versionCode not found')
-y,n=re.subn(r'(?m)^(\s*versionName:\s*)[^\n]+$',lambda m:m.group(1)+"5.12.0-YBSTV",y,count=1)
+y,n=re.subn(r'(?m)^(\s*versionName:\s*)[^\n]+$',lambda m:m.group(1)+"5.13.0-Offline",y,count=1)
 if n!=1:raise SystemExit('apktool.yml versionName not found')
 meta.write_text(y,encoding='utf8')
 

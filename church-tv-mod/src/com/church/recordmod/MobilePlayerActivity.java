@@ -64,6 +64,7 @@ public final class MobilePlayerActivity extends Activity {
     private Button recordAction;
     private String uri="";
     private String title="연세중앙교회 영상";
+    private String sourceDate="";
     private boolean live;
     private boolean prepared=false;
     private boolean audioOnly=false;
@@ -112,6 +113,8 @@ public final class MobilePlayerActivity extends Activity {
 
     private void identifyVideo(){
         Intent i=getIntent();
+        String passedDate=i.getStringExtra("session_date");
+        sourceDate=passedDate==null?"":passedDate;
         String saved=i.getStringExtra("savedVideoUrl");
         if(PlaybackSource.isSaved(saved)){
             uri=saved;live=false;
@@ -137,6 +140,10 @@ public final class MobilePlayerActivity extends Activity {
                 Method getTitle=item.getClass().getMethod("getTitle");
                 Object text=getTitle.invoke(item);
                 if(text!=null)title=String.valueOf(text);
+                try{
+                    Object date=item.getClass().getMethod("getDate").invoke(item);
+                    if(date!=null)sourceDate=String.valueOf(date);
+                }catch(Exception ignored){}
             }
         }catch(Exception ignored){}
     }
@@ -276,6 +283,15 @@ public final class MobilePlayerActivity extends Activity {
         addRow(root,tools,9);
         LinearLayout extra=row();
         additionalActions=extra;
+        if(!live&&(uri.startsWith("https://")||uri.startsWith("http://"))){
+            Button offline=button("↓ 오프라인 다운로드");
+            offline.setOnClickListener(v->{
+                if(OfflineDownloadService.start(this,uri,title,sourceDate))
+                    toast("다운로드를 시작했어요. 완료 후 보관함에서 볼 수 있어요");
+                else toast(OfflineDownloadService.isActive()?"다른 다운로드가 진행 중이에요":"다운로드를 시작하지 못했어요");
+            });
+            addSpacedButton(extra,offline);
+        }
         Button more=button("⋯ 재생 옵션");
         more.setOnClickListener(v->showPlayerMenu());
         addSpacedButton(extra,more);
