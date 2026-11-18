@@ -10,18 +10,22 @@ import android.view.animation.DecelerateInterpolator;
  * One navigation motion contract for all Logosbox screens.
  * In-page tab transitions are handled by MobileHomeActivity's two-scroll
  * cross-slide; Activity navigation uses a subtle system cross-fade.
- * Never animate the video SurfaceView itself: that can detach the decoder.
+ * Playback drags move the existing container through PlaybackDragMotion.
  */
 public final class LogosMotion {
     private LogosMotion(){}
     public static void start(Activity activity,Intent intent){
+        start(activity,intent,true);
+    }
+    static void start(Activity activity,Intent intent,boolean fade){
         if(activity instanceof MobileHomeActivity && intent.getComponent()!=null&&
             activity.getPackageName().equals(intent.getComponent().getPackageName()))
             ((MobileHomeActivity)activity).prepareInternalNavigation();
-        android.util.Log.i("LogosboxMotion","ACTIVITY_FADE "+activity.getClass().getSimpleName()+
+        android.util.Log.i("LogosboxMotion",(fade?"ACTIVITY_FADE ":"ACTIVITY_OPEN ")+activity.getClass().getSimpleName()+
             " -> "+(intent.getComponent()==null?"external":intent.getComponent().getShortClassName()));
         activity.startActivity(intent);
-        forward(activity);
+        if(fade)forward(activity);
+        else activity.overridePendingTransition(0,0);
     }
     public static void forward(Activity activity){
         // Built-in native resources avoid device-dependent emoji icon fades

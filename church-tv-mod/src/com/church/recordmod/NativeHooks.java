@@ -55,33 +55,40 @@ public final class NativeHooks {
         second.setOrientation(LinearLayout.HORIZONTAL);
         controls.addView(second);
 
-        Button pip=button(activity,"▣ 작은창");
+        Button pip=button(activity,"작은창");
+        LogosIcons.start(pip,LogosIcons.Icon.PIP);
         pip.setOnClickListener(new View.OnClickListener(){
             @Override public void onClick(View v){enterPip(activity);}
         });
         if(AppSettings.enabled(activity,AppSettings.PIP_BUTTON)&&
              AppSettings.enabled(activity,AppSettings.SHOW_CONTROLS))first.addView(pip);
 
-        final Button audio=button(activity,"♫ 음성만");
+        final Button audio=button(activity,"음성만");
+        LogosIcons.start(audio,LogosIcons.Icon.HEADPHONES);
         audio.setOnClickListener(new View.OnClickListener(){
             @Override public void onClick(View v){
                 if(manualAudio){
                     stopAudio(activity);manualAudio=false;playGlue(activity);
-                    audio.setText("♫ 음성만");return;
+                    audio.setText("음성만");
+                    LogosIcons.start(audio,LogosIcons.Icon.HEADPHONES);
+                    return;
                 }
                 String url=resolveCurrentUrl(activity);
                 if(url==null){toast(activity,"영상 재생 후 눌러 주세요");return;}
                 manualAudio=true;int pos=getPosition(activity);
                 pauseGlue(activity);startAudio(activity,url,pos);
-                audio.setText("■ 음성종료");
+                audio.setText("음성종료");
+                LogosIcons.start(audio,LogosIcons.Icon.STOP);
             }
         });
         if(AppSettings.enabled(activity,AppSettings.SHOW_CONTROLS))first.addView(audio);
 
         final Button rec=button(activity,
                 RecordingService.activeNow&&!RecordingService.recordingAudioNow?
-                "■ MP4 중지":"● MP4 녹화");
+                "MP4 중지":"MP4 녹화");
         rec.setTextColor(Color.rgb(250,140,140));
+        LogosIcons.start(rec,RecordingService.activeNow&&!RecordingService.recordingAudioNow?
+            LogosIcons.Icon.STOP:LogosIcons.Icon.RECORD);
         rec.setOnClickListener(new View.OnClickListener(){
             @Override public void onClick(View v){
                 if(RecordingService.activeNow) {
@@ -89,13 +96,15 @@ public final class NativeHooks {
                         toast(activity,"음성 녹음 중입니다. 알림창에서 먼저 중지해 주세요");
                         return;
                     }
-                    stopRecording(activity);rec.setText("● MP4 녹화");
+                    stopRecording(activity);rec.setText("MP4 녹화");
+                    LogosIcons.start(rec,LogosIcons.Icon.RECORD);
                     return;
                 }
                 String url=resolveCurrentUrl(activity);
                 if(url==null){toast(activity,"영상 주소를 찾지 못했습니다");return;}
                 if(startRecording(activity,url,false)){
-                    rec.setText("■ MP4 중지");
+                    rec.setText("MP4 중지");
+                    LogosIcons.start(rec,LogosIcons.Icon.STOP);
                     toast(activity,"영상 녹화 연결 요청 중 · 알림에서 상태를 확인해 주세요");
                 }
             }
@@ -105,8 +114,10 @@ public final class NativeHooks {
 
         final Button voice=button(activity,
                 RecordingService.activeNow&&RecordingService.recordingAudioNow?
-                "■ M4A 중지":"♪ 음성 녹음");
+                "M4A 중지":"음성 녹음");
         voice.setTextColor(Color.rgb(155,225,255));
+        LogosIcons.start(voice,RecordingService.activeNow&&RecordingService.recordingAudioNow?
+            LogosIcons.Icon.STOP:LogosIcons.Icon.MIC);
         voice.setOnClickListener(new View.OnClickListener(){
             @Override public void onClick(View v){
                 if(RecordingService.activeNow){
@@ -114,13 +125,15 @@ public final class NativeHooks {
                         toast(activity,"영상 녹화 중입니다. 알림창에서 먼저 중지해 주세요");
                         return;
                     }
-                    stopRecording(activity);voice.setText("♪ 음성 녹음");
+                    stopRecording(activity);voice.setText("음성 녹음");
+                    LogosIcons.start(voice,LogosIcons.Icon.MIC);
                     return;
                 }
                 String url=resolveCurrentUrl(activity);
                 if(url==null){toast(activity,"방송 영상 재생 후 눌러 주세요");return;}
                 if(startRecording(activity,url,true)){
-                    voice.setText("■ M4A 중지");
+                    voice.setText("M4A 중지");
+                    LogosIcons.start(voice,LogosIcons.Icon.STOP);
                     toast(activity,"음성 녹음 연결 요청 중 · 알림에서 상태를 확인해 주세요");
                 }
             }
@@ -128,13 +141,14 @@ public final class NativeHooks {
         if(AppSettings.enabled(activity,AppSettings.SHOW_CONTROLS)&&
             AppSettings.enabled(activity,AppSettings.AUDIO_RECORD))second.addView(voice);
 
-        Button rotate=button(activity,"↕ 세로/가로");
+        Button rotate=button(activity,"세로/가로");
         rotate.setOnClickListener(new View.OnClickListener(){
             @Override public void onClick(View v){AppSettings.switchOrientation(activity);}
         });
         if(AppSettings.enabled(activity,AppSettings.SHOW_CONTROLS))second.addView(rotate);
-        Button settings=button(activity,"⚙ 설정");
+        Button settings=button(activity,"설정");
         settings.setTextColor(Color.rgb(165,222,255));
+        LogosIcons.start(settings,LogosIcons.Icon.SETTINGS);
         settings.setOnClickListener(new View.OnClickListener(){
             @Override public void onClick(View v){
                 openingSettings=true;

@@ -50,6 +50,12 @@ public final class OfflineTransferTest {
             check(hls.segments==2&&hls.durationMs==5000,"complete segment count and duration");
             OfflineTransfer.Result mixed=OfflineTransfer.download(base+"/mixed.m3u8",data,null,null);
             check(mixed.segments==2,"video variant preferred over audio-only variant");
+            OfflineTransfer.Result audio=OfflineTransfer.download(base+"/mixed.m3u8",data,null,null,true);
+            check(audio.segments==1,"audio download uses an audio-only variant when the server offers one");
+            OfflineTransfer.Result separate=OfflineTransfer.download(base+"/separate.m3u8",data,null,null,true);
+            check(separate.segments==1,"audio download follows the separate audio group");
+            check(OfflineTransfer.download(base+"/master.m3u8",data,null,null,true).segments==2,
+                "a combined stream is still usable for audio extraction");
             OfflineTransfer.Result mp4=OfflineTransfer.download(base+"/fragment.m3u8",data,null,null);
             check(mp4.kind==OfflineTransfer.Kind.HLS_FMP4,"fMP4 HLS selected");
             check("INITFRAGMENT".equals(new String(Files.readAllBytes(data.toPath()),StandardCharsets.UTF_8)),"initialization segment saved");

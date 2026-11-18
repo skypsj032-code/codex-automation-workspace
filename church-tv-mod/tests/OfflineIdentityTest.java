@@ -18,6 +18,23 @@ public final class OfflineIdentityTest {
             "seq:123","기존 말씀","","2024-01-01",""),"another stable sermon identity does not match by title alone");
         check(OfflineIdentity.matches("","기존 말씀","2024-01-01","seq:123","기존 말씀","","2024-01-01",""),
             "very old downloads without identity are found by exact title and date");
+        String audio=OfflineIdentity.key("seq:123","기존 말씀","2024-01-01","",true);
+        check(!audio.equals(first),"a sermon can have both a video and an audio download");
+        check(OfflineIdentity.matches(audio,"기존 말씀","2024-01-01","seq:123","다른 제목","","2024-01-01","",true),
+            "a renamed audio download keeps its identity");
+        check(!OfflineIdentity.matches(audio,"기존 말씀","2024-01-01","seq:123","기존 말씀","","2024-01-01",""),
+            "audio downloads do not appear as saved video");
+        check(!OfflineIdentity.matches("","기존 말씀","2024-01-01","seq:123","기존 말씀","","2024-01-01","",true),
+            "old records without an identity cannot satisfy a new audio request");
+        OfflineQueue queue=new OfflineQueue();
+        check(queue.add(new OfflineQueue.Job(first,"https://example.test/a","기존 말씀","2024-01-01",""))&&
+              queue.add(new OfflineQueue.Job(audio,"https://example.test/a","기존 말씀","2024-01-01","")),
+              "the same source can queue both formats independently");
+        check(!queue.claim().audioOnly(),"the video request stays a video request");
+        queue.completed(first);
+        check(queue.claim().audioOnly(),"the audio request stays audio when it starts");
+        check(queue.recoverInterrupted()&&queue.retry(audio)&&queue.claim().audioOnly(),
+            "audio mode survives interruption and retry");
         System.out.println("OFFLINE_IDENTITY_PASS");
     }
 }

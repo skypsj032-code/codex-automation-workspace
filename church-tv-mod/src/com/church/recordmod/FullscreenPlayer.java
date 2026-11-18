@@ -23,6 +23,7 @@ import android.view.WindowManager;
 import android.view.accessibility.AccessibilityManager;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.MediaController;
 import android.widget.SeekBar;
@@ -51,8 +52,10 @@ final class FullscreenPlayer {
 
     private static final String PREFS="logos_fullscreen_player";
     static void resetPreferences(Context context){context.getSharedPreferences(PREFS,0).edit().clear().apply();}
+    static boolean gesturesEnabled(Context context){return context.getSharedPreferences(PREFS,0).getBoolean("gestures",true);}
     private final Activity activity;
     private final FrameLayout root;
+    private final PlaybackDragMotion sizeMotion;
     private final View normalUi,video;
     private final Host host;
     private final Handler handler=new Handler(Looper.getMainLooper());
@@ -60,7 +63,8 @@ final class FullscreenPlayer {
     private final FrameLayout layer;
     private final View gestureArea;
     private LinearLayout top,bottom,center;
-    private Button play,rewind,forward,unlock,recordVideo,recordAudio;
+    private ImageButton play;
+    private Button rewind,forward,unlock,recordVideo,recordAudio,recordDiscard;
     private TextView title,time,label,feedback;
     private SeekBar seek;
     private boolean active,pip,locked,visible=true,crop,draggingSeek;
@@ -82,8 +86,9 @@ final class FullscreenPlayer {
 
     FullscreenPlayer(Activity activity,FrameLayout root,View normalUi,View video,Host host){
         this.activity=activity;this.root=root;this.normalUi=normalUi;this.video=video;this.host=host;
+        sizeMotion=new PlaybackDragMotion(root);
         audio=(AudioManager)activity.getSystemService(Context.AUDIO_SERVICE);
-        gesturesEnabled=activity.getSharedPreferences(PREFS,0).getBoolean("gestures",true);
+        gesturesEnabled=gesturesEnabled(activity);
         layer=new FrameLayout(activity);
         layer.setVisibility(View.GONE);
         gestureArea=new View(activity);
@@ -98,6 +103,7 @@ final class FullscreenPlayer {
         setupGestures();
     }
     boolean isActive(){return active;}
+    PlaybackDragMotion sizeMotion(){return sizeMotion;}
     private int dp(float n){return (int)(activity.getResources().getDisplayMetrics().density*n+.5f);}
     private GradientDrawable background(int color,int radius){
         GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;
@@ -107,8 +113,18 @@ final class FullscreenPlayer {
         b.setTextColor(Color.WHITE);b.setMinWidth(0);b.setMinimumWidth(0);
         b.setMinHeight(dp(48));b.setMinimumHeight(dp(48));
         b.setPadding(dp(7),0,dp(7),0);
-        b.setBackground(background(0x99000000,12));
+        b.setBackground(controlBackground());
         b.setContentDescription(description);return b;
+    }
+    private android.graphics.drawable.Drawable controlBackground(){
+        return new android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(0x40ffffff), background(0x99000000,12), null);
+    }
+    private ImageButton iconButton(LogosIcons.Icon icon,String description){
+        ImageButton b=LogosIcons.button(activity,icon,description);
+        b.setImageTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
+        b.setBackground(controlBackground());
+        return b;
     }
     private TextView text(String s,int size){
         TextView t=new TextView(activity);t.setText(s);t.setTextColor(Color.WHITE);
@@ -118,30 +134,31 @@ final class FullscreenPlayer {
         LinearLayout r=new LinearLayout(activity);r.setOrientation(LinearLayout.HORIZONTAL);
         r.setGravity(Gravity.CENTER_VERTICAL);return r;
     }
-    private void addButton(LinearLayout row,Button b,int width){
+    private void addButton(LinearLayout row,View b,int width){
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(width<0?0:dp(width),dp(48),width<0?1:0);
         p.leftMargin=dp(3);p.rightMargin=dp(3);row.addView(b,p);
     }
     private void buildControls(){
         top=row();top.setPadding(dp(18),dp(7),dp(18),0);
         top.setBackgroundColor(0x77000000);
-        Button close=button("‹", "전체화면 나가기");close.setTextSize(24);
+        ImageButton close=iconButton(LogosIcons.Icon.BACK, "전체화면 나가기");
         close.setOnClickListener(v->exit());addButton(top,close,50);
         title=text("",15);title.setTypeface(null,Typeface.BOLD);title.setMaxLines(1);
         title.setPadding(dp(9),0,dp(9),0);
         top.addView(title,new LinearLayout.LayoutParams(0,dp(48),1));
-        Button lock=button("🔒", "화면 잠금");lock.setOnClickListener(v->{locked=true;showControls(false);});
+        ImageButton lock=iconButton(LogosIcons.Icon.LOCK, "화면 잠금");
+        lock.setOnClickListener(v->{locked=true;showControls(false);});
         addButton(top,lock,55);
         FrameLayout.LayoutParams tp=new FrameLayout.LayoutParams(-1,dp(60),Gravity.TOP);
         layer.addView(top,tp);
 
         center=row();center.setGravity(Gravity.CENTER);
-        rewind=button("↶ 10초","10초 뒤로");
+        rewind=button("10초 뒤로","10초 뒤로");
         rewind.setOnClickListener(v->skip(-10000));addButton(center,rewind,90);
-        play=button("▶","재생 또는 일시정지");play.setTextSize(22);
+        play=iconButton(LogosIcons.Icon.PLAY,"재생");
         play.setOnClickListener(v->{host.togglePlayback();updateControls();scheduleHide();});
         addButton(center,play,72);
-        forward=button("10초 ↷","10초 앞으로");
+        forward=button("10초 앞으로","10초 앞으로");
         forward.setOnClickListener(v->skip(10000));addButton(center,forward,90);
         layer.addView(center,new FrameLayout.LayoutParams(-2,dp(55),Gravity.CENTER));
 
@@ -165,33 +182,45 @@ final class FullscreenPlayer {
                 draggingSeek=false;updateControls();scheduleHide();
             }
         });
-        bottom.addView(timeline,new LinearLayout.LayoutParams(-1,dp(48)));
+        if(!host.isLive())bottom.addView(timeline,new LinearLayout.LayoutParams(-1,dp(48)));
         LinearLayout actions=row();
         if(host.hasRecordingActions()){
-            recordVideo=button("● 녹화","녹화 시작 또는 중지");
+            recordVideo=button("녹화","녹화 시작 또는 중지");
+            LogosIcons.start(recordVideo,LogosIcons.Icon.RECORD);
             recordVideo.setOnClickListener(v->{host.recordVideo();scheduleHide();});addButton(actions,recordVideo,-1);
-            recordAudio=button("♫ 녹음","음성 녹음 시작 또는 중지");
+            recordAudio=button("녹음","음성 녹음 시작 또는 중지");
+            LogosIcons.start(recordAudio,LogosIcons.Icon.MIC);
             recordAudio.setOnClickListener(v->{host.recordAudio();scheduleHide();});addButton(actions,recordAudio,-1);
+            recordDiscard=button(RecordingDiscardActivity.LABEL,RecordingDiscardActivity.LABEL);
+            recordDiscard.setVisibility(View.GONE);
+            recordDiscard.setOnClickListener(v->{
+                RecordingDiscardActivity.confirm(activity,RecordingService.captureToken());
+                scheduleHide();
+            });addButton(actions,recordDiscard,-1);
             Button listen=button("듣기", "듣기 모드로 전환");
             listen.setOnClickListener(v->{exit();host.toggleListening();});addButton(actions,listen,-1);
         }
-        Button small=button("PIP", "작은 화면으로 보기");
+        Button small=button("작은창", "작은 화면으로 보기");
+        LogosIcons.start(small,LogosIcons.Icon.PIP);
         small.setOnClickListener(v->host.openPip());addButton(actions,small,-1);
-        Button settings=button("⋯ 설정", "전체화면 재생 설정");
+        Button settings=button("설정", "전체화면 재생 설정");
+        LogosIcons.start(settings,LogosIcons.Icon.SETTINGS);
         settings.setOnClickListener(v->showMenu());addButton(actions,settings,-1);
         bottom.addView(actions,new LinearLayout.LayoutParams(-1,dp(48)));
-        layer.addView(bottom,new FrameLayout.LayoutParams(-1,dp(106),Gravity.BOTTOM));
+        layer.addView(bottom,new FrameLayout.LayoutParams(-1,dp(host.isLive()?58:106),Gravity.BOTTOM));
         feedback=text("",17);feedback.setGravity(Gravity.CENTER);feedback.setTypeface(null,Typeface.BOLD);
         feedback.setPadding(dp(18),dp(8),dp(18),dp(8));
         feedback.setBackground(background(0xcc16181d,12));feedback.setVisibility(View.GONE);
         layer.addView(feedback,new FrameLayout.LayoutParams(-2,dp(52),Gravity.CENTER));
-        unlock=button("🔒 잠금 해제","화면 잠금 해제");
+        unlock=button("잠금 해제","화면 잠금 해제");
+        LogosIcons.start(unlock,LogosIcons.Icon.UNLOCK);
         unlock.setOnClickListener(v->{locked=false;showControls(true);});
         FrameLayout.LayoutParams up=new FrameLayout.LayoutParams(dp(120),dp(48),Gravity.LEFT|Gravity.CENTER_VERTICAL);
         up.leftMargin=dp(24);layer.addView(unlock,up);unlock.setVisibility(View.GONE);
     }
     void enter(){
         if(active||pip)return;
+        sizeMotion.cancel();
         active=true;locked=false;crop=false;selectedSpeed=1f;lastVideoWidth=-1;lastVideoHeight=-1;
         if(Build.VERSION.SDK_INT>=23)try{
             if(host.mediaPlayer()!=null)selectedSpeed=host.mediaPlayer().getPlaybackParams().getSpeed();
@@ -206,11 +235,12 @@ final class FullscreenPlayer {
         handler.removeCallbacks(refresh);handler.post(refresh);
         if(!activity.getSharedPreferences(PREFS,0).getBoolean("guided",false)){
             activity.getSharedPreferences(PREFS,0).edit().putBoolean("guided",true).apply();
-            layer.post(this::showGuide);
+            layer.post(()->message("한 번 누르면 재생 버튼 · 가운데를 아래로 끌면 축소"));
         }
     }
     void exit(){
         if(!active)return;
+        sizeMotion.cancel();
         restoreTemporarySpeed();active=false;locked=false;
         handler.removeCallbacks(refresh);handler.removeCallbacks(hide);handler.removeCallbacks(clearFeedback);
         layer.setVisibility(View.GONE);feedback.setVisibility(View.GONE);normalUi.setVisibility(pip?View.GONE:View.VISIBLE);
@@ -227,12 +257,14 @@ final class FullscreenPlayer {
     }
     void onPictureInPicture(boolean inPip){
         pip=inPip;
+        if(pip)sizeMotion.cancel();
         if(!active)return;
         if(pip){restoreTemporarySpeed();layer.setVisibility(View.GONE);}
         else{normalUi.setVisibility(View.GONE);layer.setVisibility(View.VISIBLE);immersive();layoutVideo();layer.post(this::layoutVideo);showControls(true);}
     }
     void onConfigurationChanged(){if(active&&!pip)layer.post(this::layoutVideo);}
     void destroy(){
+        sizeMotion.cancel();
         restoreTemporarySpeed();handler.removeCallbacksAndMessages(null);
         if(active){
             WindowManager.LayoutParams attrs=activity.getWindow().getAttributes();
@@ -274,18 +306,31 @@ final class FullscreenPlayer {
             MediaPlayer m=host.mediaPlayer();
             if(m!=null&&(m.getVideoWidth()!=lastVideoWidth||m.getVideoHeight()!=lastVideoHeight))layoutVideo();
         }catch(Exception ignored){}
-        title.setText((host.isLive()?"● LIVE   ":"")+host.title());
+        title.setText(host.title());
         boolean can=canSeek();seek.setEnabled(can);seek.setVisibility(host.isLive()?View.INVISIBLE:View.VISIBLE);
         rewind.setVisibility(can?View.VISIBLE:View.INVISIBLE);forward.setVisibility(can?View.VISIBLE:View.INVISIBLE);
         boolean playing=false;try{playing=host.player()!=null&&host.player().isPlaying();}catch(Exception ignored){}
-        play.setText(playing?"❚❚":"▶");play.setContentDescription(playing?"일시정지":"재생");
+        LogosIcons.show(play,playing?LogosIcons.Icon.PAUSE:LogosIcons.Icon.PLAY);
+        play.setContentDescription(playing?"일시정지":"재생");
         if(host.isLive()){time.setText("LIVE");label.setText("");}
         else if(!draggingSeek){
             int d=duration(),p=position();time.setText(format(p));label.setText(d>0?format(d):"--:--");
             seek.setProgress(d>0?(int)Math.min(1000,1000L*p/d):0);
         }
-        if(recordVideo!=null)recordVideo.setText(RecordingService.activeNow&&!RecordingService.recordingAudioNow?"■ 녹화 중":"● 녹화");
-        if(recordAudio!=null)recordAudio.setText(RecordingService.activeNow&&RecordingService.recordingAudioNow?"■ 녹음 중":"♫ 녹음");
+        if(recordVideo!=null&&recordAudio!=null){
+            boolean active=RecordingService.activeNow,voice=RecordingService.recordingAudioNow;
+            boolean saving=active&&RecordingService.finishingNow;
+            recordVideo.setVisibility(active&&voice?View.GONE:View.VISIBLE);
+            recordAudio.setVisibility(active&&!voice?View.GONE:View.VISIBLE);
+            recordDiscard.setVisibility(active&&!saving?View.VISIBLE:View.GONE);
+            recordVideo.setEnabled(!saving);recordAudio.setEnabled(!saving);
+            recordVideo.setText(active?(saving?RecordingService.finishingLabel():"중지·저장"):"녹화");
+            recordAudio.setText(active?(saving?RecordingService.finishingLabel():"중지·저장"):"녹음");
+            recordVideo.setContentDescription(active?"녹화 중지하고 저장":"녹화 시작");
+            recordAudio.setContentDescription(active?"녹음 중지하고 저장":"음성 녹음 시작");
+            LogosIcons.start(recordVideo,active?LogosIcons.Icon.STOP:LogosIcons.Icon.RECORD);
+            LogosIcons.start(recordAudio,active?LogosIcons.Icon.STOP:LogosIcons.Icon.MIC);
+        }
     }
     private void skip(int amount){
         if(!canSeek()){message(host.isLive()?"실시간 방송은 이동할 수 없어요":"이 영상은 이동을 지원하지 않아요");return;}
@@ -315,7 +360,7 @@ final class FullscreenPlayer {
         if(!active||pip||activity.isFinishing())return;
         handler.removeCallbacks(hide);
         new AlertDialog.Builder(activity).setTitle("전체화면 조작법")
-            .setMessage("한 번 누르면 재생 버튼이 보여요.\n\n왼쪽 위·아래: 밝기\n오른쪽 위·아래: 소리\n좌우 두 번 누르기: 10초 이동\n좌우로 밀기: 재생 위치 이동\n두 손가락: 영상 크기 변경\n길게 누르기: 잠시 2배속\n\n라이브나 일부 영상은 이동과 배속이 제한됩니다.")
+            .setMessage("화면을 한 번 누르면 버튼이 보여요.\n\n왼쪽을 위아래로 밀면 밝기, 오른쪽은 소리를 조절해요.\n왼쪽을 두 번 누르면 10초 뒤로, 오른쪽은 10초 앞으로 가요.\n좌우로 밀면 재생 위치를 옮겨요.\n두 손가락을 벌리거나 오므리면 영상 크기가 바뀌어요.\n길게 누르는 동안 두 배로 재생해요.\n\n라이브와 일부 영상에서는 이동이나 속도 조절이 어려울 수 있어요.")
             .setPositiveButton("확인",(d,w)->scheduleHide())
             .setOnCancelListener(d->scheduleHide()).show();
     }
@@ -323,7 +368,7 @@ final class FullscreenPlayer {
         handler.removeCallbacks(hide);
         String[] options={"재생 속도",crop?"영상 크기: 화면에 맞추기":"영상 크기: 화면 채우기",
             "화면 밝기 조절","소리 조절",gesturesEnabled?"제스처 끄기":"제스처 켜기",
-            "조작법 보기","기존 재생·파일 옵션"};
+            "조작법 보기","재생·파일 메뉴"};
         new AlertDialog.Builder(activity).setTitle("전체화면 설정").setItems(options,(dialog,which)->{
             if(which==0)chooseSpeed();
             else if(which==1){crop=!crop;layoutVideo();message(crop?"화면 채우기 · 가장자리 잘림":"화면에 맞추기");scheduleHide();}
@@ -340,7 +385,7 @@ final class FullscreenPlayer {
         int max=screenBrightness?100:audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
         bar.setMax(Math.max(1,max));
         bar.setProgress(screenBrightness?Math.round(brightness()*100):audio.getStreamVolume(AudioManager.STREAM_MUSIC));
-        bar.setContentDescription(screenBrightness?"화면 밝기":"미디어 소리");
+        bar.setContentDescription(screenBrightness?"화면 밝기":"영상 소리");
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onProgressChanged(SeekBar b,int value,boolean user){
                 if(!user)return;
@@ -352,22 +397,22 @@ final class FullscreenPlayer {
             public void onStartTrackingTouch(SeekBar b){}
             public void onStopTrackingTouch(SeekBar b){}
         });
-        new AlertDialog.Builder(activity).setTitle(screenBrightness?"화면 밝기":"미디어 소리")
+        new AlertDialog.Builder(activity).setTitle(screenBrightness?"화면 밝기":"영상 소리")
             .setView(bar).setPositiveButton("완료",(d,w)->scheduleHide())
             .setOnCancelListener(d->scheduleHide()).show();
     }
     private void chooseSpeed(){
-        if(host.isLive()||Build.VERSION.SDK_INT<23||host.mediaPlayer()==null){message("이 영상에서는 배속을 지원하지 않아요");scheduleHide();return;}
+        if(host.isLive()||Build.VERSION.SDK_INT<23||host.mediaPlayer()==null){message("이 영상은 재생 속도를 바꿀 수 없어요");scheduleHide();return;}
         try{
             if(!host.mediaPlayer().isPlaying()){
-                message("재생 중일 때 배속을 바꿀 수 있어요");scheduleHide();return;
+                message("영상을 재생한 뒤 속도를 바꿔 주세요");scheduleHide();return;
             }
         }catch(Exception ignored){message("재생 연결 중입니다");scheduleHide();return;}
         String[] choices={"1배속","1.25배속","1.5배속","2배속"};
         float[] speeds={1f,1.25f,1.5f,2f};
         new AlertDialog.Builder(activity).setTitle("재생 속도").setItems(choices,(d,index)->{
             if(applySpeed(speeds[index])){selectedSpeed=speeds[index];message(choices[index]);}
-            else message("이 영상에서는 배속을 바꿀 수 없어요");scheduleHide();
+            else message("이 영상은 재생 속도를 바꿀 수 없어요");scheduleHide();
         }).setNegativeButton("닫기",(d,w)->scheduleHide()).setOnCancelListener(d->scheduleHide()).show();
     }
     private boolean applySpeed(float speed){
@@ -424,17 +469,20 @@ final class FullscreenPlayer {
             }
         });
         gestureArea.setOnTouchListener(new View.OnTouchListener(){
-            float downX,downY,initialBrightness;int initialVolume,mode,initialPosition,target;boolean multi;
+            float downX,rawX,rawY,initialBrightness;int initialVolume,mode,initialPosition,target;boolean multi;
             final int slop=ViewConfiguration.get(activity).getScaledTouchSlop()*2;
             @Override public boolean onTouch(View view,MotionEvent event){
                 if(!active||pip)return false;
+                if(sizeMotion.isCommitting())return true;
                 int action=event.getActionMasked();
                 if(action==MotionEvent.ACTION_DOWN){
-                    downX=event.getX();downY=event.getY();mode=0;multi=false;
+                    downX=event.getX();rawX=event.getRawX();rawY=event.getRawY();mode=0;multi=false;
+                    sizeMotion.begin();
                     initialPosition=position();target=initialPosition;initialBrightness=brightness();
                     initialVolume=audio==null?0:audio.getStreamVolume(AudioManager.STREAM_MUSIC);
                 }
                 if(action==MotionEvent.ACTION_POINTER_DOWN){
+                    sizeMotion.settle();
                     multi=true;mode=0;restoreTemporarySpeed();
                     MotionEvent cancel=MotionEvent.obtain(event);cancel.setAction(MotionEvent.ACTION_CANCEL);
                     tap.onTouchEvent(cancel);cancel.recycle();
@@ -442,7 +490,7 @@ final class FullscreenPlayer {
                 if(!locked&&gesturesEnabled)scale.onTouchEvent(event);
                 if(!multi&&mode==0)tap.onTouchEvent(event);
                 if(action==MotionEvent.ACTION_MOVE&&!multi&&!locked&&gesturesEnabled&&!temporarySpeed){
-                    float dx=event.getX()-downX,dy=event.getY()-downY;
+                    float dx=event.getRawX()-rawX,dy=event.getRawY()-rawY;
                     if(mode==0){
                         mode=FullscreenGesturePolicy.drag(dx,dy,downX,view.getWidth(),slop,
                             host.isLive(),canSeek(),gesturesEnabled);
@@ -454,11 +502,24 @@ final class FullscreenPlayer {
                     if(mode==1)changeBrightness(initialBrightness,dy,view.getHeight());
                     else if(mode==2)changeVolume(initialVolume,dy,view.getHeight());
                     else if(mode==3){target=FullscreenGesturePolicy.seekTarget(initialPosition,duration(),dx,view.getWidth());message("이동  "+format(target));}
+                    else if(mode==FullscreenGesturePolicy.SHRINK)sizeMotion.follow(Math.max(0,dy));
                 }
                 if(action==MotionEvent.ACTION_UP){
+                    if(mode==FullscreenGesturePolicy.SHRINK &&
+                       FullscreenGesturePolicy.resizeDirection(event.getRawX()-rawX,event.getRawY()-rawY,dp(48))>0){
+                        sizeMotion.commit(1,()->{
+                            exit();
+                            sizeMotion.arrive(1);
+                        });
+                        return true;
+                    }
+                    sizeMotion.settle();
                     if(mode==3&&canSeek())host.player().seekTo(target);
                     restoreTemporarySpeed();if(mode!=0)updateControls();
-                }else if(action==MotionEvent.ACTION_CANCEL)restoreTemporarySpeed();
+                }else if(action==MotionEvent.ACTION_CANCEL){
+                    sizeMotion.settle();
+                    restoreTemporarySpeed();
+                }
                 return true;
             }
         });

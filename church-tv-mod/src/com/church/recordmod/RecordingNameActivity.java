@@ -33,8 +33,9 @@ public final class RecordingNameActivity extends Activity {
     public static final String EXTRA_DIRECT_URI="rename_uri";
     public static final String EXTRA_DIRECT_NAME="rename_name";
     public static final String EXTRA_DIRECT_MIME="rename_mime";
+    static final String EXTRA_SHOW_RESULT="show_saved_result";
     private JSONObject item;
-    private boolean fromQueue;
+    private boolean fromQueue,editingName;
     private EditText input;
     private String mime;
     static void maybeLaunch(Activity activity){
@@ -42,7 +43,15 @@ public final class RecordingNameActivity extends Activity {
         // Playback and background recording must never be interrupted.
     }
     @Override public void onBackPressed(){
+        if(showsResult()&&editingName){
+            editingName=false;
+            draw();
+            return;
+        }
         LogosNavigation.backOrHome(this);
+    }
+    private boolean showsResult(){
+        return fromQueue||getIntent().getBooleanExtra(EXTRA_SHOW_RESULT,false);
     }
     @Override public void onCreate(Bundle state){
         renderedDark=AppleStyle.prepare(this);
@@ -64,13 +73,15 @@ public final class RecordingNameActivity extends Activity {
             mime=item==null?"video/mp4":item.optString("mime","video/mp4");
         }
         if(item==null){LogosNavigation.go(this,"library");finish();return;}
+        editingName=state!=null&&state.getBoolean("editing_name");
         draw();
-        if(state!=null&&state.containsKey("theme_name_input")){
+        if(input!=null&&state!=null&&state.containsKey("theme_name_input")){
             input.setText(state.getString("theme_name_input",""));
             input.setSelection(input.length());
         }
     }
     @Override protected void onSaveInstanceState(Bundle out){
+        out.putBoolean("editing_name",editingName);
         if(input!=null)out.putString("theme_name_input",input.getText().toString());
         super.onSaveInstanceState(out);
     }
@@ -80,6 +91,11 @@ public final class RecordingNameActivity extends Activity {
         final String filename=item.optString("name","녹화 파일.mp4");
         final String extension=RecordingNames.extension(filename);
         final String base=filename.substring(0,Math.max(0,filename.length()-extension.length()));
+        if(showsResult()&&!editingName){
+            input=null;
+            drawSaved(uri,filename,base,extension);
+            return;
+        }
 
         android.widget.ScrollView scrolling=new android.widget.ScrollView(this);
         scrolling.setFillViewport(true);
@@ -92,18 +108,17 @@ public final class RecordingNameActivity extends Activity {
         setContentView(scrolling);
         LinearLayout toolbar=new LinearLayout(this);
         toolbar.setGravity(Gravity.CENTER_VERTICAL);
-        Button back=AppleStyle.button(this,"‹ 뒤로",false);
-        back.setOnClickListener(v->LogosNavigation.backOrHome(this));
+        Button back=AppleStyle.button(this,"뒤로",false);
+        LogosIcons.start(back, LogosIcons.Icon.BACK);
+        back.setOnClickListener(v->onBackPressed());
         toolbar.addView(back,new LinearLayout.LayoutParams(dp(82),dp(44)));
         screen.addView(toolbar);
-        TextView title=AppleStyle.label(this,
-            fromQueue?"파일 저장 완료":"파일 이름 변경",24,AppleStyle.INK,true);
+        TextView title=AppleStyle.label(this,"파일 이름 변경",24,AppleStyle.INK,true);
         LinearLayout.LayoutParams titleP=new LinearLayout.LayoutParams(-1,-2);
         titleP.topMargin=dp(21);
         screen.addView(title,titleP);
         TextView help=AppleStyle.label(this,
-            fromQueue?"파일이 저장됐어요. 이름을 변경하거나 그대로 재생할 수 있습니다.":
-                "파일 형식과 원본 내용은 바뀌지 않고 이름만 변경됩니다.",
+            "파일 형식과 원본 내용은 그대로 유지돼요.",
             14,AppleStyle.SECONDARY,false);
         LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);
         hp.topMargin=dp(8);hp.bottomMargin=dp(24);
@@ -134,14 +149,18 @@ public final class RecordingNameActivity extends Activity {
             try{
                 String renamed=RecordingNames.rename(this,item,input.getText().toString());
                 Toast.makeText(this,"이름 변경 완료",Toast.LENGTH_SHORT).show();
-                showResult(renamed,uri);
+                if(showsResult()){
+                    item.put("name",renamed);
+                    editingName=false;
+                    draw();
+                }else showResult(renamed,uri);
             }catch(Exception error){
                 input.setError(error.getMessage()==null?
                     "이름을 확인해 주세요":error.getMessage());
             }
         });
         screen.addView(save,new LinearLayout.LayoutParams(-1,dp(49)));
-        Button play=AppleStyle.button(this,fromQueue?"이름 그대로 사용하고 재생":"▶ 파일 재생",false);
+        Button play=AppleStyle.button(this,fromQueue?"이름 그대로 사용하고 재생":"파일 재생",false);
         LinearLayout.LayoutParams playP=new LinearLayout.LayoutParams(-1,dp(48));
         playP.topMargin=dp(10);
         screen.addView(play,playP);
@@ -158,17 +177,93 @@ public final class RecordingNameActivity extends Activity {
             finish();
         });
         TextView note=AppleStyle.label(this,
-            "녹화파일 이름을 나중에 변경하려면 보관함의 ⋮ 메뉴를 이용하세요.",
+            "녹화파일 이름을 나중에 변경하려면 보관함의 파일 옵션를 이용하세요.",
             12,AppleStyle.TERTIARY,false);
         LinearLayout.LayoutParams n=new LinearLayout.LayoutParams(-1,-2);
         n.topMargin=dp(17);
         screen.addView(note,n);
     }
+    private void drawSaved(String uri,String filename,String base,String extension){
+        LinearLayout screen=new LinearLayout(this);
+        screen.setOrientation(LinearLayout.VERTICAL);
+        screen.setBackgroundColor(AppleStyle.CANVAS);
+        screen.setPadding(dp(17),dp(6),dp(17),dp(15));
+        setContentView(screen);
+        screen.addView(AppleStyle.screenHeader(this,"저장 완료"));
+        android.widget.ScrollView scroll=new android.widget.ScrollView(this);
+        LinearLayout body=new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(0,dp(15),0,dp(12));
+        scroll.addView(body);
+        screen.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        TextView status=AppleStyle.label(this,"보관함에 저장됨",14,AppleStyle.GREEN,true);
+        body.addView(status);
+        String format=extension.replace(".","").toUpperCase(Locale.ROOT);
+        java.util.regex.Matcher automatic=RecordingNamePolicy.AUTO_FILE.matcher(
+            filename.replaceFirst("_편집_[0-9]+(?=\\.)",""));
+        boolean generated=automatic.matches();
+        String heading=generated?automatic.group(1):base;
+        TextView title=AppleStyle.label(this,heading,27,AppleStyle.INK,true);
+        title.setPadding(0,dp(6),0,dp(5));
+        body.addView(title);
+        String recorded=generated?automatic.group(3)+"."+automatic.group(4)+"."+automatic.group(5)+" "+
+            automatic.group(6)+":"+automatic.group(7):"";
+        TextView details=AppleStyle.label(this,format,13,AppleStyle.SECONDARY,false);
+        body.addView(details);
+        if(!recorded.isEmpty())body.addView(AppleStyle.label(this,recorded+" 녹화·녹음 시작",13,AppleStyle.SECONDARY,false));
+        new Thread(()->{
+            long duration=0;
+            android.media.MediaMetadataRetriever metadata=new android.media.MediaMetadataRetriever();
+            try{
+                metadata.setDataSource(this,Uri.parse(uri));
+                duration=Long.parseLong(metadata.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION))/1000;
+            }catch(Exception ignored){
+                // The file may be on an unavailable volume.
+            }finally{
+                try{metadata.release();}catch(Exception ignored){}
+            }
+            if(duration<=0)return;
+            String time=String.format(Locale.US,"%d:%02d",duration/60,duration%60);
+            runOnUiThread(()->{if(!isFinishing()&&details.isAttachedToWindow())details.setText(time+" · "+format);});
+        },"LogosboxSavedMetadata").start();
+
+        LinearLayout fileCard=new LinearLayout(this);
+        fileCard.setOrientation(LinearLayout.VERTICAL);
+        fileCard.setPadding(dp(14),dp(11),dp(14),dp(9));
+        fileCard.setBackground(AppleStyle.bordered(this,AppleStyle.SURFACE,16));
+        fileCard.addView(AppleStyle.label(this,"파일 이름",13,AppleStyle.INK,true));
+        fileCard.addView(AppleStyle.label(this,filename,14,AppleStyle.SECONDARY,false));
+        Button rename=AppleStyle.button(this,"이름 변경",false);
+        AppleStyle.quietAction(rename,false);
+        rename.setTextColor(AppleStyle.ACCENT);
+        rename.setOnClickListener(v->{editingName=true;draw();});
+        fileCard.addView(rename,new LinearLayout.LayoutParams(-2,dp(48)));
+        LinearLayout.LayoutParams fileSpace=new LinearLayout.LayoutParams(-1,-2);
+        fileSpace.topMargin=dp(19);
+        body.addView(fileCard,fileSpace);
+
+        LinearLayout actions=new LinearLayout(this);
+        actions.setPadding(0,dp(8),0,0);
+        Button playButton=AppleStyle.button(this,"재생",true);
+        LogosIcons.start(playButton,LogosIcons.Icon.PLAY);
+        playButton.setOnClickListener(v->{if(fromQueue)RecordingNames.complete(this,uri);play(uri,filename);});
+        actions.addView(playButton,new LinearLayout.LayoutParams(0,-2,1));
+        Button library=AppleStyle.button(this,"보관함에서 보기",false);
+        library.setOnClickListener(v->{
+            if(fromQueue)RecordingNames.complete(this,uri);
+            LogosNavigation.go(this,"library");finish();
+        });
+        LinearLayout.LayoutParams right=new LinearLayout.LayoutParams(0,-2,1);
+        right.setMarginStart(dp(8));
+        actions.addView(library,right);
+        screen.addView(actions);
+    }
+
     private void showResult(String name,String uri){
         new AlertDialog.Builder(this)
             .setTitle("파일 이름 저장 완료")
             .setMessage(name)
-            .setPositiveButton("▶ 재생",(d,w)->play(uri,name))
+            .setPositiveButton("재생",(d,w)->play(uri,name))
             .setNegativeButton("보관함",(d,w)->{
                 LogosNavigation.go(this,"library");
                 finish();

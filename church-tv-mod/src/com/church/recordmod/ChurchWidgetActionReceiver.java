@@ -16,7 +16,7 @@ public final class ChurchWidgetActionReceiver extends BroadcastReceiver {
            ChurchQuickWidget.ACTION_AUDIO.equals(action)||
            ChurchQuickWidget.ACTION_STOP.equals(action)||
            ChurchQuickWidget.ACTION_REFRESH.equals(action)){
-            ChurchQuickWidget.handleQuickAction(context,action);
+            ChurchQuickWidget.handleQuickAction(context,intent);
         }
     }
 }

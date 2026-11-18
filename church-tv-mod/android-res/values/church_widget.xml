@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="church_widget_surface">#FAF6F0</color>
+    <color name="church_widget_control">#F0E7E1</color>
+    <color name="church_widget_footer_surface">#F0E7E1</color>
+    <color name="church_widget_divider">#DCCFC7</color>
+    <color name="church_widget_text">#30252A</color>
+    <color name="church_widget_secondary">#6F565C</color>
+    <color name="church_widget_accent">#7E294C</color>
+    <color name="church_widget_accent_surface">#F1DAE5</color>
+    <color name="church_widget_live_highlight">#82405A</color>
+    <color name="church_widget_live_shadow">#502238</color>
+    <color name="church_widget_on_live">#FFF8F3</color>
+    <color name="church_widget_on_live_secondary">#F3CFDB</color>
+    <color name="church_widget_press">#181C1C21</color>
+    <string name="church_widget_live_label">라이브</string>
+    <style name="ChurchWidgetShell">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:padding">8dp</item>
+        <item name="android:background">@drawable/church_widget_bg</item>
+    </style>
+    <style name="ChurchWidget">
+        <item name="android:background">@drawable/church_widget_button</item>
+        <item name="android:gravity">center</item>
+        <item name="android:paddingStart">4dp</item>
+        <item name="android:paddingEnd">4dp</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:maxLines">2</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">8sp</item>
+        <item name="android:autoSizeMaxTextSize">13sp</item>
+        <item name="android:autoSizeStepGranularity">1sp</item>
+        <item name="android:textColor">@color/church_widget_text</item>
+    </style>
+    <style name="ChurchWidget.Utility">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:autoSizeMaxTextSize">12sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">@color/church_widget_secondary</item>
+        <item name="android:background">@drawable/church_widget_utility</item>
+    </style>
+    <style name="ChurchWidget.WatchCheck" parent="ChurchWidget">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:background">@null</item>
+        <item name="android:paddingStart">0dp</item>
+        <item name="android:paddingEnd">0dp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:autoSizeMinTextSize">7sp</item>
+        <item name="android:autoSizeMaxTextSize">11sp</item>
+        <item name="android:textColor">@color/church_widget_on_live</item>
+        <item name="android:importantForAccessibility">no</item>
+    </style>
+    <style name="ChurchWidget.Action">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="ChurchWidget.Primary" parent="ChurchWidget.Action">
+        <item name="android:background">@drawable/church_widget_tinted</item>
+        <item name="android:textColor">@color/church_widget_accent</item>
+    </style>
+    <style name="ChurchWidget.GroupAction" parent="ChurchWidget.Action">
+        <item name="android:orientation">vertical</item>
+    </style>
+    <style name="ChurchWidget.QuickAction" parent="ChurchWidget.GroupAction">
+        <item name="android:background">@drawable/church_widget_utility</item>
+    </style>
+    <style name="ChurchWidgetDivider">
+        <item name="android:layout_width">1dp</item>
+        <item name="android:layout_height">18dp</item>
+        <item name="android:background">@color/church_widget_divider</item>
+        <item name="android:importantForAccessibility">no</item>
+    </style>
+    <style name="ChurchWidget.LiveTitle" parent="ChurchWidget.ActionLabel">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_marginStart">6dp</item>
+        <item name="android:layout_marginTop">0dp</item>
+        <item name="android:gravity">start|center_vertical</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:autoSizeMinTextSize">10sp</item>
+        <item name="android:autoSizeMaxTextSize">16sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/church_widget_on_live</item>
+    </style>
+    <style name="ChurchWidget.ActionLabel" parent="ChurchWidget">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">19dp</item>
+        <item name="android:layout_marginTop">1dp</item>
+        <item name="android:background">@null</item>
+        <item name="android:paddingStart">0dp</item>
+        <item name="android:paddingEnd">0dp</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:autoSizeMaxTextSize">12sp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">@color/church_widget_text</item>
+        <item name="android:importantForAccessibility">no</item>
+    </style>
+    <style name="ChurchWidgetIcon">
+        <item name="android:layout_width">24dp</item>
+        <item name="android:layout_height">24dp</item>
+        <item name="android:tint">@color/church_widget_text</item>
+        <item name="android:importantForAccessibility">no</item>
+    </style>
+    <style name="ChurchWidget.QuickIcon" parent="ChurchWidgetIcon">
+        <item name="android:layout_width">22dp</item>
+        <item name="android:layout_height">22dp</item>
+        <item name="android:padding">2dp</item>
+    </style>
+    <style name="ChurchWidget.PlayIcon" parent="ChurchWidgetIcon">
+        <item name="android:layout_width">28dp</item>
+        <item name="android:layout_height">28dp</item>
+        <item name="android:padding">5dp</item>
+        <item name="android:background">@drawable/church_widget_play_disc</item>
+        <item name="android:tint">@color/church_widget_on_live</item>
+    </style>
+    <style name="ChurchWidget.CaptureIcon" parent="ChurchWidgetIcon">
+        <item name="android:layout_width">32dp</item>
+        <item name="android:layout_height">32dp</item>
+        <item name="android:padding">5dp</item>
+        <item name="android:background">@drawable/church_widget_capture_disc</item>
+        <item name="android:tint">@color/church_widget_accent</item>
+    </style>
+    <style name="ChurchWidgetHeader">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:paddingStart">8dp</item>
+        <item name="android:paddingEnd">6dp</item>
+        <item name="android:background">@drawable/church_widget_utility</item>
+        <item name="android:contentDescription">로고스박스 홈 열기</item>
+    </style>
+    <style name="ChurchWidget.Heading" parent="ChurchWidget">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:gravity">center</item>
+        <item name="android:background">@null</item>
+        <item name="android:paddingStart">0dp</item>
+        <item name="android:paddingEnd">0dp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:autoSizeMaxTextSize">12sp</item>
+        <item name="android:textColor">@color/church_widget_secondary</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:importantForAccessibility">no</item>
+    </style>
+    <style name="ChurchWidget.Status" parent="ChurchWidget.Heading">
+        <item name="android:gravity">start|center_vertical</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:autoSizeMaxTextSize">15sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/church_widget_accent</item>
+        <item name="android:visibility">gone</item>
+    </style>
+</resources>

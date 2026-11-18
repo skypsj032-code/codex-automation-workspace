@@ -12,6 +12,8 @@ import android.os.Build;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
@@ -41,8 +43,9 @@ public final class AppleStyle {
     /** Call before super.onCreate so dialogs use the same light/dark theme. */
     public static boolean prepare(Activity activity){
         boolean dark=usesDarkMode(activity);
+        int ivory=activity.getResources().getIdentifier("LogosIvoryTheme","style",activity.getPackageName());
         activity.setTheme(dark?android.R.style.Theme_Material_NoActionBar:
-            android.R.style.Theme_Material_Light_NoActionBar);
+            ivory!=0?ivory:android.R.style.Theme_Material_Light_NoActionBar);
         usePalette(dark);
         return dark;
     }
@@ -101,14 +104,16 @@ public final class AppleStyle {
         else text.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));
         return text;
     }
-    private static android.graphics.drawable.Drawable buttonBackground(Context c,boolean primary){
-        GradientDrawable shape=rounded(c,primary?ThemePalette.BRAND:CONTROL,12);
+    static int primaryFill(){return darkMode?ThemePalette.BRAND:ThemePalette.LIGHT_ACCENT;}
+    static int accentSurface(){return darkMode?CONTROL:0xffe7ecfb;}
+    static android.graphics.drawable.Drawable buttonBackground(Context c,boolean primary){
+        GradientDrawable shape=rounded(c,primary?primaryFill():CONTROL,12);
         if(!primary)shape.setStroke(dp(c,1),CONTROL_BORDER);
         return new RippleDrawable(ColorStateList.valueOf(
             primary||darkMode?Color.argb(46,255,255,255):Color.argb(24,20,45,75)),
             shape,null);
     }
-    private static ColorStateList buttonText(boolean primary){
+    static ColorStateList buttonText(boolean primary){
         return new ColorStateList(
             new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},
             new int[]{primary?Color.argb(130,255,255,255):TERTIARY,primary?Color.WHITE:INK});
@@ -135,6 +140,98 @@ public final class AppleStyle {
         b.setStateListAnimator(null);
         b.setElevation(0);
     }
+    static void quietAction(View action,boolean filled){
+        Context context=action.getContext();
+        GradientDrawable mask=rounded(context,Color.WHITE,12);
+        action.setBackground(new RippleDrawable(
+            ColorStateList.valueOf(darkMode?0x2effffff:0x1a142d4b),
+            filled?rounded(context,CANVAS,12):null,mask));
+    }
+    static View screenHeader(Activity activity,String title){
+        return screenHeader(activity,title,null);
+    }
+    static View screenHeader(Activity activity,String title,View trailing){
+        FrameLayout header=new FrameLayout(activity);
+        TextView heading=label(activity,title,18,INK,true);
+        heading.setGravity(Gravity.CENTER);
+        heading.setMinHeight(dp(activity,48));
+        FrameLayout.LayoutParams centered=new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER);
+        centered.setMarginStart(dp(activity,52));
+        centered.setMarginEnd(dp(activity,52));
+        header.addView(heading,centered);
+        View back=LogosIcons.button(activity,LogosIcons.Icon.BACK,"뒤로");
+        quietAction(back,false);
+        back.setOnClickListener(v->LogosNavigation.backOrHome(activity));
+        header.addView(back,new FrameLayout.LayoutParams(dp(activity,48),dp(activity,48),
+            Gravity.START|Gravity.CENTER_VERTICAL));
+        if(trailing!=null){
+            quietAction(trailing,false);
+            header.addView(trailing,new FrameLayout.LayoutParams(dp(activity,48),dp(activity,48),
+                Gravity.END|Gravity.CENTER_VERTICAL));
+        }
+        return header;
+    }
+    interface StepAction { void changed(int index); }
+    static final class Stepper extends LinearLayout {
+        private final View minus,plus;
+        private final TextView value;
+        private final String[] choices;
+        private int selected;
+
+        Stepper(Context context,String description,String[] choices,int selected,StepAction action){
+            super(context);
+            this.choices=choices;
+            setGravity(Gravity.CENTER_VERTICAL);
+            minus=LogosIcons.button(context,LogosIcons.Icon.MINUS,description+" 줄이기");
+            plus=LogosIcons.button(context,LogosIcons.Icon.PLUS,description+" 늘리기");
+            quietAction(minus,false);
+            quietAction(plus,false);
+            value=label(context,"",13,INK,true);
+            value.setGravity(Gravity.CENTER);
+            value.setMinWidth(dp(context,48));
+            value.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            addView(minus,new LayoutParams(dp(context,48),dp(context,48)));
+            addView(value,new LayoutParams(-2,-2));
+            addView(plus,new LayoutParams(dp(context,48),dp(context,48)));
+            setStep(selected);
+            minus.setOnClickListener(v->{
+                setStep(this.selected-1);
+                action.changed(this.selected);
+            });
+            plus.setOnClickListener(v->{
+                setStep(this.selected+1);
+                action.changed(this.selected);
+            });
+        }
+        void setStep(int index){
+            selected=index;
+            value.setText(choices[selected]);
+            minus.setEnabled(selected>0);
+            plus.setEnabled(selected<choices.length-1);
+        }
+    }
+    static void segmentBar(LinearLayout bar){
+        Context context=bar.getContext();
+        bar.setPadding(dp(context,3),dp(context,3),dp(context,3),dp(context,3));
+        bar.setBackground(rounded(context,accentSurface(),13));
+    }
+    static Button segment(LinearLayout bar,String title,boolean selected){
+        Context context=bar.getContext();
+        Button choice=button(context,title,false);
+        choice.setTextSize(14);
+        choice.setTextColor(selected?INK:SECONDARY);
+        choice.setSelected(selected);
+        choice.setGravity(Gravity.CENTER);
+        choice.setMinWidth(0);
+        choice.setMinimumWidth(0);
+        choice.setMinimumHeight(dp(context,48));
+        choice.setPadding(dp(context,4),dp(context,5),dp(context,4),dp(context,5));
+        GradientDrawable shape=rounded(context,SURFACE,10);
+        choice.setBackground(new RippleDrawable(ColorStateList.valueOf(
+            darkMode?0x2effffff:0x1a142d4b),selected?shape:null,shape));
+        bar.addView(choice,new LinearLayout.LayoutParams(0,-2,1));
+        return choice;
+    }
     /** Colored controls make sound and video recording easy to tell apart. */
     public static void recordingAction(Button button,boolean audio){
         Context c=button.getContext();
@@ -157,7 +254,7 @@ public final class AppleStyle {
     public static ColorStateList switchTrack(){
         return new ColorStateList(
             new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},
-            new int[]{ThemePalette.BRAND,darkMode?Color.rgb(92,101,115):Color.rgb(198,198,203)});
+            new int[]{primaryFill(),darkMode?Color.rgb(92,101,115):Color.rgb(161,173,192)});
     }
 }
 

@@ -38,16 +38,22 @@ public final class OfflineDownloadService extends Service {
         return request(context,url,title,date,thumbnail,"","");
     }
     static synchronized String request(Context context,String url,String title,String date,String thumbnail,String content,String alternate){
-        if(url==null||!(url.startsWith("https://")||url.startsWith("http://")))return "다운로드 주소를 확인하지 못했어요";
+        return request(context,url,title,date,thumbnail,content,alternate,false);
+    }
+    private static final String NO_AUDIO="이 영상에는 저장할 음성이 없어요.";
+    private static final String UNSUPPORTED_AUDIO="이 영상의 음성 형식은 따로 저장할 수 없어요.";
+    static synchronized String request(Context context,String url,String title,String date,String thumbnail,String content,String alternate,boolean audioOnly){
+        String kind=audioOnly?"음성":"영상";
+        if(url==null||!(url.startsWith("https://")||url.startsWith("http://")))return kind+"을 다운로드할 수 없어요";
         if(!AppSettings.downloadWifiAllowed(context))return "Wi-Fi에 연결한 뒤 다운로드해 주세요";
-        String id=OfflineIdentity.key(content,title,date,url);
-        if(OfflineStore.findSermon(context,content,title,alternate,date,url)!=null)return "이미 보관함에 저장된 영상이에요";
+        String id=OfflineIdentity.key(content,title,date,url,audioOnly);
+        if(OfflineStore.findSermon(context,content,title,alternate,date,url,audioOnly)!=null)return "이미 보관함에 저장된 "+kind+"이에요";
         OfflineQueue.Job existing=null;
         for(OfflineQueue.Job job:OfflineJobs.list(context))
-            if(OfflineIdentity.matches(job.id,job.title,job.date,content,title,alternate,date,url)){existing=job;break;}
+            if(OfflineIdentity.matches(job.id,job.title,job.date,content,title,alternate,date,url,audioOnly)){existing=job;break;}
         if(existing!=null){
             if(!"failed".equals(existing.state))
-                return "downloading".equals(existing.state)?"이미 다운로드 중인 영상이에요":"이미 다운로드 대기 중인 영상이에요";
+                return "downloading".equals(existing.state)?"이미 "+kind+" 다운로드 중이에요":"이미 "+kind+" 다운로드를 기다리고 있어요";
             // A newly resolved website stream can have fresher access details.
             OfflineJobs.remove(context,existing.id);
         }
@@ -58,7 +64,7 @@ public final class OfflineDownloadService extends Service {
             OfflineJobs.fail(context,id,"다운로드를 시작하지 못했어요. 다시 시도해 주세요.");
             return "다운로드를 시작하지 못했어요";
         }
-        return wasActive?"다운로드 대기열에 추가했어요":"다운로드를 시작했어요. 완료 후 보관함에서 볼 수 있어요";
+        return wasActive?"앞선 다운로드가 끝나면 시작해요":kind+" 다운로드를 시작했어요. 파일은 보관함에서 확인할 수 있어요";
     }
     static synchronized String retry(Context context,String id){
         if(!AppSettings.downloadWifiAllowed(context))return "Wi-Fi에 연결한 뒤 다시 시도해 주세요";
@@ -68,7 +74,7 @@ public final class OfflineDownloadService extends Service {
             OfflineJobs.fail(context,id,"다운로드를 시작하지 못했어요. 다시 시도해 주세요.");
             return "다운로드를 시작하지 못했어요";
         }
-        return wasActive?"다운로드 대기열에 추가했어요":"다운로드를 다시 시작했어요";
+        return wasActive?"앞선 다운로드가 끝나면 시작해요":"다운로드를 다시 시작했어요";
     }
     static synchronized String resume(Context context){
         if(!AppSettings.downloadWifiAllowed(context))return "Wi-Fi에 연결한 뒤 다시 시작해 주세요";
@@ -94,7 +100,7 @@ public final class OfflineDownloadService extends Service {
         super.onCreate();
         if(Build.VERSION.SDK_INT>=26){
             NotificationManager manager=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
-            manager.createNotificationChannel(new NotificationChannel(CHANNEL,"오프라인 영상 다운로드",
+            manager.createNotificationChannel(new NotificationChannel(CHANNEL,"영상·음성 다운로드",
                 NotificationManager.IMPORTANCE_LOW));
         }
     }
@@ -130,7 +136,7 @@ public final class OfflineDownloadService extends Service {
                 }
                 activeJobId=job.id;cancelled=false;Thread.interrupted();
             }
-            notificationTitle=job.title;lastNotice=0;update("다운로드 준비 중");
+            notificationTitle=job.displayTitle();lastNotice=0;update("다운로드 준비 중");
             download(job);
         }
     }
@@ -148,23 +154,35 @@ public final class OfflineDownloadService extends Service {
             OfflineTransfer.Result transfer=OfflineTransfer.download(job.url,raw,(finished,total,bytes)->{
                 if(!AppSettings.downloadWifiAllowed(this))throw new IOException("Wi-Fi 연결이 끊겼어요. 연결 후 다시 시도해 주세요");
                 if(work.getParentFile().getUsableSpace()<96L*1024L*1024L)
-                    throw new IOException("저장 공간이 부족합니다");
+                    throw new IOException("저장 공간이 부족해요. 공간을 비운 뒤 다시 시도해 주세요.");
                 long now=System.currentTimeMillis();
                 if(now-lastNotice>1200){
                     lastNotice=now;
                     String count=total>0?Math.min(100,finished*100/total)+"% (예상) · ":"";
                     update(count+String.format(Locale.KOREA,"%.1f MB",bytes/1048576d)+" 받는 중");
                 }
-            },()->cancelled);
+            },()->cancelled,job.audioOnly());
             if(cancelled)throw new IOException("다운로드가 취소되었습니다");
-            update("완전한 영상인지 확인 중");
+            update(job.audioOnly()?"저장할 음성 확인 중":"저장할 영상 확인 중");
             Tracks source=tracks(raw);
             if(!source.audio&&!source.video)throw new IOException("재생할 수 있는 영상이나 음성이 없습니다");
             File finished=raw;
             String ext,mime;
-            if(transfer.kind==OfflineTransfer.Kind.HLS_TS){
+            if(job.audioOnly()&&(source.video||transfer.kind==OfflineTransfer.Kind.HLS_TS)){
+                if(!source.audio)throw new IOException(NO_AUDIO);
+                // ponytail: reuse the AAC extractor; do not encode or publish a video as audio.
+                update("음성 파일 저장 중");
+                converted=OfflineStore.temporary(this,".m4a");
+                try{StreamFinalizer.remux(raw,converted,true);}
+                catch(IOException error){
+                    if("AAC 음성 트랙이 없습니다".equals(error.getMessage()))throw new IOException(UNSUPPORTED_AUDIO,error);
+                    throw error;
+                }
+                finished=converted;ext=".m4a";mime="audio/mp4";
+                StreamFinalizer.verifyPlayable(finished,true,false);
+            }else if(transfer.kind==OfflineTransfer.Kind.HLS_TS){
                 if(raw.getParentFile().getUsableSpace()<raw.length()+64L*1024L*1024L)
-                    throw new IOException("영상 변환에 필요한 저장 공간이 부족합니다");
+                    throw new IOException("영상을 저장할 공간이 부족해요. 공간을 비운 뒤 다시 시도해 주세요.");
                 converted=OfflineStore.temporary(this,source.video?".mp4":".m4a");
                 try{
                     StreamFinalizer.remux(raw,converted,!source.video);
@@ -190,21 +208,24 @@ public final class OfflineDownloadService extends Service {
                 StreamFinalizer.verifyPlayable(raw,!source.video,source.video&&source.audio);
             }
             Tracks savedTracks=tracks(finished);
-            if(transfer.durationMs>0&&savedTracks.durationMs>0&&!ext.equals(".m2ts")&&
-               savedTracks.durationMs+5000<transfer.durationMs*0.9)
-                throw new IOException("저장한 영상 길이가 원본과 달라 완료하지 않았습니다");
+            if(job.audioOnly()&&(!savedTracks.audio||savedTracks.video))throw new IOException(NO_AUDIO);
+            long expectedDuration=job.audioOnly()&&source.audioDurationMs>0?source.audioDurationMs:transfer.durationMs;
+            if(expectedDuration>0&&savedTracks.durationMs>0&&!ext.equals(".m2ts")&&
+               savedTracks.durationMs+5000<expectedDuration*0.9)
+                throw new IOException("저장한 파일 길이가 원본과 달라 완료하지 않았습니다");
             if(cancelled)throw new IOException("다운로드가 취소되었습니다");
             OfflineStore.Item saved=OfflineStore.commit(this,finished,job.title,mime,job.date,ext,savedTracks.durationMs,job.id);
             if(finished==raw)raw=null;else if(finished==converted)converted=null;
             success=true;
             OfflineJobs.complete(this,job.id);
             try{saveThumbnail(job.thumbnail,OfflineStore.thumbnail(this,saved));}catch(Exception ignored){}
-            result="저장 완료 · 보관함에서 오프라인 재생";
+            result=job.audioOnly()?"저장 완료 · 보관함에서 들을 수 있어요":"저장 완료 · 보관함에서 볼 수 있어요";
             android.util.Log.i("LogosboxOffline","DOWNLOAD_COMPLETE "+saved.filename);
         }catch(Exception error){
             String reason=error.getMessage();
-            if(error instanceof java.net.UnknownHostException||error instanceof java.net.SocketTimeoutException||
-               reason==null||reason.trim().isEmpty())reason="인터넷 연결을 확인하고 다시 시도해 주세요";
+            if(reason==null||!(reason.startsWith("Wi-Fi")||reason.contains("공간이 부족해요")||
+                NO_AUDIO.equals(reason)||UNSUPPORTED_AUDIO.equals(reason)))
+                reason="잠시 후 다시 시도해 주세요.";
             result=cancelled&&!shuttingDown?"다운로드 취소됨":shuttingDown?
                 "다운로드가 중단됐어요. 다시 시도해 주세요.":"다운로드 실패 · "+reason;
             android.util.Log.w("LogosboxOffline","Download did not complete",error);
@@ -235,7 +256,7 @@ public final class OfflineDownloadService extends Service {
         }catch(Exception ignored){destination.delete();}
         finally{if(connection!=null)connection.disconnect();}
     }
-    private static final class Tracks {boolean video,audio;long durationMs;}
+    private static final class Tracks {boolean video,audio;long durationMs,audioDurationMs;}
     private Tracks tracks(File file)throws IOException{
         MediaExtractor extractor=new MediaExtractor();Tracks result=new Tracks();
         try{
@@ -249,6 +270,7 @@ public final class OfflineDownloadService extends Service {
                 if(format.containsKey(MediaFormat.KEY_DURATION)){
                     long ms=format.getLong(MediaFormat.KEY_DURATION)/1000;
                     result.durationMs=Math.max(result.durationMs,ms);
+                    if(audio)result.audioDurationMs=Math.max(result.audioDurationMs,ms);
                 }
                 extractor.selectTrack(i);extractor.seekTo(0,MediaExtractor.SEEK_TO_CLOSEST_SYNC);
                 java.nio.ByteBuffer sample=java.nio.ByteBuffer.allocate(4*1024*1024);

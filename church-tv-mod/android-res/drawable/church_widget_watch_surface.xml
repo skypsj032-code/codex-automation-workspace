@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/church_widget_press">
+    <item>
+        <shape>
+            <gradient android:angle="315" android:startColor="@color/church_widget_live_highlight"
+                android:endColor="@color/church_widget_live_shadow"/>
+            <corners android:radius="16dp"/>
+        </shape>
+    </item>
+</ripple>

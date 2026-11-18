@@ -260,26 +260,61 @@ services='''
                   android:exported="false" />
         <receiver android:name="com.church.recordmod.ChurchQuickWidget"
                   android:exported="true"
-                  android:label="연세중앙교회 로고스박스">
+                  android:label="로고스박스 빠른 실행">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider"
                        android:resource="@xml/church_widget_info"/>
         </receiver>
+        <receiver android:name="com.church.recordmod.ChurchWatchWidget"
+                  android:exported="true" android:label="로고스박스 시청">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                       android:resource="@xml/church_widget_watch_info"/>
+        </receiver>
+        <receiver android:name="com.church.recordmod.ChurchRecordingWidget"
+                  android:exported="true" android:label="로고스박스 녹화·녹음">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                       android:resource="@xml/church_widget_recording_info"/>
+        </receiver>
         <activity android:name="com.church.recordmod.WidgetDurationActivity"
                   android:exported="false"
+                  android:taskAffinity="yonsei_church.yonsei.tv.mod.widget"
                   android:screenOrientation="portrait"
                   android:theme="@android:style/Theme.Material.Light.NoActionBar"
                   android:label="위젯 녹화시간" />
         <activity android:name="com.church.recordmod.RecordingScheduleActivity"
                   android:exported="false"
+                  android:taskAffinity="yonsei_church.yonsei.tv.mod.widget"
                   android:screenOrientation="portrait"
                   android:theme="@android:style/Theme.Material.Light.NoActionBar"
                   android:label="자동 예약 녹화" />
+        <meta-data android:name="com.google.android.gms.version" android:value="@integer/google_play_services_version"/>
+        <activity android:name="com.google.android.gms.common.api.GoogleApiActivity"
+                  android:theme="@android:style/Theme.Translucent.NoTitleBar" android:exported="false"/>
+        <service android:name="com.church.recordmod.WearRecordingService" android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.REQUEST_RECEIVED"/>
+                <data android:scheme="wear" android:host="*" android:path="/logosbox/recording"/>
+            </intent-filter>
+        </service>
         <service android:name="com.church.recordmod.RecordingService"
                  android:exported="false" android:foregroundServiceType="dataSync" />
+        <activity android:name="com.church.recordmod.RecordingDiscardActivity"
+                  android:exported="false"
+                  android:taskAffinity="yonsei_church.yonsei.tv.mod.recordingConfirm"
+                  android:excludeFromRecents="true"
+                  android:theme="@android:style/Theme.Material.Light.Dialog.NoActionBar"
+                  android:label="녹화·녹음 취소" />
         <service android:name="com.church.recordmod.OfflineDownloadService"
+                 android:exported="false" android:foregroundServiceType="dataSync" />
+        <service android:name="com.church.recordmod.NotebookWorkService"
                  android:exported="false" android:foregroundServiceType="dataSync" />
         <service android:name="com.church.recordmod.BackgroundAudioService"
                  android:exported="false" android:foregroundServiceType="mediaPlayback" />
@@ -294,6 +329,7 @@ services+='''
                  android:label="녹화 파일 이름 정하기" />
         <activity android:name="com.church.recordmod.RecordingLibraryActivity"
                  android:exported="false"
+                 android:taskAffinity="yonsei_church.yonsei.tv.mod.widget"
                  android:screenOrientation="portrait"
                  android:theme="@android:style/Theme.Material.Light.NoActionBar"
                  android:label="녹화 보관함" />
@@ -344,6 +380,14 @@ services+='''
                   android:screenOrientation="portrait"
                   android:theme="@android:style/Theme.Material.Light.NoActionBar"
                   android:label="설정" />
+        <activity android:name="com.church.recordmod.ChurchGuideActivity"
+                  android:exported="false"
+                  android:theme="@android:style/Theme.Material.Light.NoActionBar"
+                  android:label="교회 안내" />
+        <activity android:name="com.church.recordmod.ShortcutActivity"
+                  android:exported="true" android:excludeFromRecents="true"
+                  android:theme="@android:style/Theme.Material.Light.Dialog.NoActionBar"
+                  android:label="로고스박스 바로가기" />
 '''
 
 services+='''
@@ -352,6 +396,7 @@ services+='''
             android:enabled="true" android:exported="true"
             android:icon="@drawable/church_launcher_record"
             android:label="연세중앙교회 로고스박스">
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/logos_shortcuts" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -363,6 +408,7 @@ services+='''
             android:enabled="false" android:exported="true"
             android:icon="@drawable/church_launcher_original"
             android:label="연세중앙교회 로고스박스">
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/logos_shortcuts" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -380,9 +426,9 @@ manifest.write_text(s,encoding='utf8')
 # Bump version metadata saved in apktool.yml.
 meta=root/'apktool.yml'
 y=meta.read_text(encoding='utf8')
-y,n=re.subn(r'(?m)^(\s*versionCode:\s*)[^\n]+$',lambda m:m.group(1)+"10853",y,count=1)
+y,n=re.subn(r'(?m)^(\s*versionCode:\s*)[^\n]+$',lambda m:m.group(1)+"10892",y,count=1)
 if n!=1:raise SystemExit('apktool.yml versionCode not found')
-y,n=re.subn(r'(?m)^(\s*versionName:\s*)[^\n]+$',lambda m:m.group(1)+"5.25.0-Fullscreen-Player",y,count=1)
+y,n=re.subn(r'(?m)^(\s*versionName:\s*)[^\n]+$',lambda m:m.group(1)+"5.26.34",y,count=1)
 if n!=1:raise SystemExit('apktool.yml versionName not found')
 meta.write_text(y,encoding='utf8')
 

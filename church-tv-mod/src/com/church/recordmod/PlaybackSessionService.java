@@ -396,6 +396,7 @@ public final class PlaybackSessionService extends Service {
         try{return ready&&media!=null&&media.isPlaying();}catch(Exception ignored){return false;}
     }
     public boolean isPrepared(){return ready;}
+    String sessionTitle(){return currentTitle;}
     public boolean isPausedByUser(){return manuallyPaused;}
     public int getPosition(){
         try{return ready&&media!=null?Math.max(0,media.getCurrentPosition()):resumePosition;}
@@ -551,7 +552,7 @@ public final class PlaybackSessionService extends Service {
         b.setSmallIcon(android.R.drawable.ic_media_play)
          .setContentTitle(currentTitle)
          .setContentText(manuallyPaused?"일시정지됨 · 눌러 재생 화면 열기":
-                          (listeningMode?"🎧 듣기 모드 · 화면 잠금 중에도 재생":
+                          (listeningMode?"듣기 모드 · 화면 잠금 중에도 재생":
                            "영상 재생 중 · 눌러 재생 화면 열기"))
          .setOngoing(!manuallyPaused)
          .setOnlyAlertOnce(true)

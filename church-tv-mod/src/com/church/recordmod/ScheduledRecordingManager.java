@@ -294,7 +294,7 @@ public final class ScheduledRecordingManager {
             Notification.Builder builder=Build.VERSION.SDK_INT>=26?
                 new Notification.Builder(context,CHANNEL):new Notification.Builder(context);
             Notification notice=builder.setSmallIcon(android.R.drawable.ic_menu_my_calendar)
-                .setContentTitle((enabled?"⏰ 다음 예약 ":"⏸ 예약 일시중지 ")+day)
+                .setContentTitle((enabled?"다음 예약 ":"예약 일시중지 ")+day)
                 .setContentText(summary).setStyle(new Notification.BigTextStyle().bigText(
                     summary+"\\n"+"다음 예약: "+day))
                 .setOngoing(false).setOnlyAlertOnce(true)

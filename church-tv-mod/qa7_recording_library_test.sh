@@ -69,7 +69,7 @@ texts=[x.attrib.get('text','') for x in r.iter('node')]
 for s in texts:
  if s and ('녹화' in s or '재생' in s or '공유' in s or '삭제' in s):print('LIBRARY_VIEW',s[:145])
 assert any('연세중앙교회_영상_' in s for s in texts), 'Saved video missing from MediaStore library'
-assert any('▶ 재생' in s for s in texts), 'Playable recording entry missing'
+assert any(x.attrib.get('content-desc','').endswith(' 재생') for x in r.iter('node')), 'Playable recording entry missing'
 assert any(s=='공유' for s in texts), 'File share button missing'
 assert any(s=='삭제' for s in texts), 'File delete button missing'
 print('QA7_OWNED_RECORDING_VISIBLE_PASS')

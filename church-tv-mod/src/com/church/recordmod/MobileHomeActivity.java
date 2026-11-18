@@ -1,6 +1,7 @@
 package com.church.recordmod;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.PendingIntent;
 import android.app.PictureInPictureParams;
 import android.app.RemoteAction;
@@ -19,6 +20,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.InputMethodManager;
@@ -56,6 +58,9 @@ import java.util.concurrent.Executors;
 public final class MobileHomeActivity extends Activity {
     private boolean renderedDark;
     private static final String API="http://app.yonsei.or.kr/pro/";
+    private static final String HOME_NEWS_OPTION="home_news_preview";
+    private static final int[] HOME_NEWS_COUNTS={0,3,5,10,15,20};
+    private static final int HOME_EDIT_HOLD_MS=3000;
 
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final ExecutorService workers=Executors.newFixedThreadPool(3);
@@ -91,6 +96,22 @@ public final class MobileHomeActivity extends Activity {
     private boolean ybsOpening;
     private int currentPage=1;
     private volatile int generation=0;
+    private volatile int homeNewsRequest=0;
+    private final android.util.LruCache<String,HomeNewsSummary> homeNewsSummaries=new android.util.LruCache<>(90);
+    private java.util.List<HomeLayout.Card> homeCards;
+    private Button homeEdit;
+    private boolean homeEditing;
+    private final java.util.Map<HomeLayout.Card,HomeTile> homeTiles=new java.util.EnumMap<>(HomeLayout.Card.class);
+    private Button addHomeCard;
+    private View homeSettings;
+    private HomeCardDrag homeDrag;
+    private HomeTile draggedTile;
+    private TextView dragLabel;
+    private View dropLine;
+    private final int[] homeScreenLocation=new int[2];
+    private float dragStartY,dragY;
+    private boolean homeDragMoved;
+    private final Runnable scrollHomeDrag=this::scrollDuringHomeDrag;
     private int sermonYear=0,sermonVisibleLimit=20;
     private String sermonQuery="",sermonCategory="",sermonTopic="";
     private String publisherTopic="",publisherState="";
@@ -160,7 +181,8 @@ public final class MobileHomeActivity extends Activity {
     private boolean liveFetching=false;
     private String lastLiveState="";
     private TextView quickRecordStatus;
-    private Button quickRecordStop;
+    private LinearLayout quickRecordFinish;
+    private Button quickRecordStop,quickRecordDiscard;
     private boolean quickRecordChecking;
     private final Runnable recordingStatusPoll=new Runnable(){
         @Override public void run(){
@@ -169,28 +191,24 @@ public final class MobileHomeActivity extends Activity {
                 String state=RecordingService.publicStatus();
                 boolean active=RecordingService.activeNow;
                 if(quickRecordStop!=null){
-                    quickRecordStop.setVisibility(active?View.VISIBLE:View.GONE);
-                    if(!active)quickRecordStop.setEnabled(true);
+                    quickRecordFinish.setVisibility(active?View.VISIBLE:View.GONE);
+                    boolean saving=active&&RecordingService.finishingNow;
+                    quickRecordStop.setEnabled(active&&!saving);
+                    quickRecordStop.setText(saving?RecordingService.finishingLabel():"중지·저장");
+                    quickRecordDiscard.setVisibility(saving?View.GONE:View.VISIBLE);
                 }
-                if(!active&&RecordingNames.hasPending(MobileHomeActivity.this)){
-                    quickRecordStatus.setText("✓ 저장 완료 · 눌러서 파일 이름 정하기  ›");
-                    quickRecordStatus.setTextColor(AppleStyle.ACCENT);
-                    quickRecordStatus.setClickable(true);
-                    quickRecordStatus.setOnClickListener(v->{
-                        prepareInternalNavigation();startActivity(
-                            new Intent(MobileHomeActivity.this,RecordingNameActivity.class));
-                    });
+                boolean pending=!active&&RecordingNames.hasPending(MobileHomeActivity.this);
+                if(pending&&!quickRecordChecking){
+                    quickRecordStatus.setText("");
                 }else{
-                    quickRecordStatus.setClickable(false);
-                    quickRecordStatus.setOnClickListener(null);
                     if(state!=null && !state.isEmpty()){
                         quickRecordStatus.setText((active?"":"최근 저장 상태 · ")+state);
                         quickRecordStatus.setTextColor(active?AppleStyle.ACCENT:AppleStyle.SECONDARY);
                     }else if(!quickRecordChecking){
-                        quickRecordStatus.setText(
-                            "버튼을 눌러 라이브 녹화·녹음을 시작할 수 있어요.");
+                        quickRecordStatus.setText("");
                     }
                 }
+                quickRecordStatus.setVisibility(quickRecordStatus.length()>0?View.VISIBLE:View.GONE);
             }
             refreshDownloadButtons();
             handler.postDelayed(this,1300);
@@ -212,8 +230,38 @@ public final class MobileHomeActivity extends Activity {
         AppleStyle.window(this);
         AppSettings.base(this);
         userId=getSavedUserId();
+        android.content.SharedPreferences options=AppSettings.prefs(this);
+        String savedLayout=options.getString(HomeLayout.PREF,null);
+        homeCards=HomeLayout.read(savedLayout);
+        if(!options.getBoolean(HomeLayout.NEWSPAPER_INTRODUCED,false)){
+            android.content.SharedPreferences.Editor migration=options.edit()
+                .putBoolean(HomeLayout.NEWSPAPER_INTRODUCED,true);
+            if(savedLayout!=null&&HomeLayout.addNewspaper(homeCards))
+                migration.putString(HomeLayout.PREF,HomeLayout.write(homeCards));
+            migration.apply();
+        }
         initializeCatalog();
         buildFrame();
+        homeDrag=new HomeCardDrag(this,new HomeCardDrag.Host(){
+            @Override public HomeLayout.Card cardAt(float x,float y){return homeCardAt(x,y);}
+            @Override public boolean emptyHomeAt(float x,float y){
+                return homeCards.isEmpty()&&!homeEditing&&isHomeTouch(x,y);
+            }
+            @Override public int pressDelayMillis(){
+                return homeEditing?android.view.ViewConfiguration.getLongPressTimeout():HOME_EDIT_HOLD_MS;
+            }
+            @Override public void showHold(HomeLayout.Card card,int remainingMillis){
+                HomeTile tile=homeTiles.get(card);
+                if(!homeEditing&&tile!=null)tile.showHold(remainingMillis);
+            }
+            @Override public void clearHold(HomeLayout.Card card){
+                HomeTile tile=homeTiles.get(card);
+                if(tile!=null)tile.clearHold();
+            }
+            @Override public void begin(HomeLayout.Card card,MotionEvent cancel){beginHomeDrag(card,cancel);}
+            @Override public void update(HomeLayout.Card card,float x,float y){updateHomeDrag(y);}
+            @Override public void end(HomeLayout.Card card,float x,float y,boolean commit){endHomeDrag(card,y,commit);}
+        });
         String initial=state==null?getIntent().getStringExtra("open_tab"):
             state.getString("theme_home_tab",getIntent().getStringExtra("open_tab"));
         if(state!=null&&"sermons".equals(initial)){
@@ -283,6 +331,7 @@ public final class MobileHomeActivity extends Activity {
      *  A second, deliberate Back within 2.2 seconds from Home backgrounds it.
      */
     @Override public void onBackPressed(){
+        if(homeEditing){setHomeEditing(false);return;}
         if("ybs_list".equals(current)){showYbsGroup(currentKey);return;}
         if("ybs_group".equals(current)){choose("ybstv");return;}
         if("ybs_search".equals(current)){choose("ybstv");return;}
@@ -333,6 +382,7 @@ public final class MobileHomeActivity extends Activity {
     @Override public void onResume(){
         super.onResume();
         if(AppleStyle.refreshIfChanged(this,renderedDark))return;
+        if(miniPlayer!=null)miniPlayer.resetAfterOpen();
         foreground=true;internalNavigation=false;miniPipExitPending=false;
         AppSettings.applyOrientation(this);
         if("live".equals(current) && !liveOpened && !liveFetching)fetchLive();
@@ -342,12 +392,16 @@ public final class MobileHomeActivity extends Activity {
         handler.removeCallbacks(sermonCatalogPoll);handler.post(sermonCatalogPoll);
     }
     @Override public void onPause(){
+        if(homeDrag!=null)homeDrag.cancel();
         foreground=false;
         handler.removeCallbacks(liveTimer);
         handler.removeCallbacks(recordingStatusPoll);
         handler.removeCallbacks(miniPlayerPoll);
         handler.removeCallbacks(sermonCatalogPoll);
         super.onPause();
+    }
+    @Override public boolean dispatchTouchEvent(MotionEvent event){
+        return homeDrag!=null&&homeDrag.onTouchEvent(event)||super.dispatchTouchEvent(event);
     }
     @Override public void onDestroy(){
         if(visibleHome.get()==this)visibleHome.clear();
@@ -372,15 +426,17 @@ public final class MobileHomeActivity extends Activity {
         if(Build.VERSION.SDK_INT>=31)try{setPictureInPictureParams(miniPipParams(false));}
         catch(Exception ignored){}
     }
-    void openCurrentPlayback(){
+    boolean openCurrentPlayback(Rect origin,Bitmap frame){
         PlaybackSessionService session=PlaybackSessionService.get();
         String url=PlaybackSessionService.sessionUrl();
-        if(session==null||url==null)return;
+        if(session==null||url==null)return false;
         Intent player=new Intent(this,MobilePlayerActivity.class);
         player.putExtra(PlaybackSource.isSaved(url)?"savedVideoUrl":session.isLive()?"liveUrl":"bannerUrl",url);
         player.putExtra("session_title",session.getTitle());
         player.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        LogosMotion.start(this,player);
+        MiniVideoHandoff.attach(player,origin,frame);
+        LogosMotion.start(this,player,frame==null);
+        return true;
     }
     private PendingIntent miniCommand(String action,int request){
         Intent intent=new Intent(this,PlaybackSessionService.class);intent.setAction(action);
@@ -442,7 +498,7 @@ public final class MobileHomeActivity extends Activity {
         if(categoryScroll!=null)categoryScroll.setVisibility(View.GONE);
         if(miniPlayer!=null){
             miniPlayer.setPipLayout(pip);
-            miniPlayer.setLayoutParams(new LinearLayout.LayoutParams(-1,pip?-1:dp(68)));
+            miniPlayer.setLayoutParams(new LinearLayout.LayoutParams(-1,pip?-1:-2));
             if(!pip){miniPlayer.refresh();rebuildTabs();}
         }
     }
@@ -506,27 +562,50 @@ public final class MobileHomeActivity extends Activity {
         setContentView(all);
         LinearLayout head=row();
         appHeader=head;
-        head.setPadding(dp(19),dp(6),dp(16),dp(5));
-        LinearLayout branding=column();
-        TextView small=text("연세중앙교회",12,AppleStyle.SECONDARY,false);
-        android.text.SpannableString brandLine=new android.text.SpannableString("●  연세중앙교회");
-        brandLine.setSpan(new android.text.style.ForegroundColorSpan(AppleStyle.ACCENT),
-            0,1,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        small.setText(brandLine);
-        branding.addView(small);
-        TextView big=text("로고스박스",25,AppleStyle.INK,true);
-        big.setPadding(0,dp(2),0,0);
-        branding.addView(big);
-        head.addView(branding,new LinearLayout.LayoutParams(0,-2,1));
+        head.setPadding(dp(19),dp(6),dp(12),dp(3));
+        TextView big=text("로고스박스",32,AppleStyle.INK,true);
+        big.setIncludeFontPadding(false);
+        if(Build.VERSION.SDK_INT>=28)big.setAccessibilityHeading(true);
+        big.setAccessibilityDelegate(new View.AccessibilityDelegate(){
+            @Override public void onInitializeAccessibilityNodeInfo(View view,
+                android.view.accessibility.AccessibilityNodeInfo info){
+                super.onInitializeAccessibilityNodeInfo(view,info);
+                if("home".equals(current)&&!homeEditing)
+                    info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(
+                        android.view.accessibility.AccessibilityNodeInfo.ACTION_LONG_CLICK,"홈 편집"));
+            }
+            @Override public boolean performAccessibilityAction(View view,int action,Bundle args){
+                if(action==android.view.accessibility.AccessibilityNodeInfo.ACTION_LONG_CLICK&&
+                    "home".equals(current)&&!homeEditing){
+                    setHomeEditing(true);
+                    return true;
+                }
+                return super.performAccessibilityAction(view,action,args);
+            }
+        });
+        head.addView(big,new LinearLayout.LayoutParams(0,-2,1));
+        homeEdit=AppleStyle.button(this,"완료",false);
+        AppleStyle.quietAction(homeEdit,false);
+        homeEdit.setTextSize(13);
+        homeEdit.setMinimumHeight(dp(48));
+        homeEdit.setOnClickListener(v->setHomeEditing(false));
+        head.addView(homeEdit,new LinearLayout.LayoutParams(-2,-2));
+        addHomeCard=AppleStyle.button(this,"카드 추가",false);
+        AppleStyle.quietAction(addHomeCard,false);
+        addHomeCard.setTextSize(13);
+        addHomeCard.setMinimumHeight(dp(48));
+        addHomeCard.setOnClickListener(v->showHomeCardChoices());
+        head.addView(addHomeCard,new LinearLayout.LayoutParams(-2,-2));
         // Reservation belongs in tools, not in a second oversized header action.
         // Keep a single, predictable settings shortcut here.
-        Button settings=button("⚙");
-        settings.setContentDescription("설정 열기");
+        android.widget.ImageButton settings=LogosIcons.button(this,LogosIcons.Icon.SETTINGS,"설정 열기");
+        homeSettings=settings;
+        AppleStyle.quietAction(settings,false);
         settings.setOnClickListener(v->LogosMotion.start(this,new Intent(this,SettingsActivity.class)));
         LinearLayout.LayoutParams settingsP=new LinearLayout.LayoutParams(dp(48),dp(48));
         settingsP.leftMargin=dp(8);
         head.addView(settings,settingsP);
-        head.setMinimumHeight(dp(77));
+        head.setMinimumHeight(dp(60));
         all.addView(head,new LinearLayout.LayoutParams(-1,-2));
         HorizontalScrollView hscroll=new HorizontalScrollView(this);
         categoryScroll=hscroll;
@@ -542,7 +621,7 @@ public final class MobileHomeActivity extends Activity {
         scroll.setVerticalScrollBarEnabled(false);
         attachSermonScroll(scroll);
         page=column();
-        page.setPadding(dp(16),dp(14),dp(16),dp(28));
+        page.setPadding(dp(16),dp(8),dp(16),dp(28));
         scroll.addView(page,new ScrollView.LayoutParams(-1,-2));
         // Both old and new pages remain in this stage during 240ms navigation
         // transitions. The persistent app header and tabs never flash.
@@ -552,7 +631,7 @@ public final class MobileHomeActivity extends Activity {
         all.addView(contentStage,new LinearLayout.LayoutParams(-1,0,1));
 
         miniPlayer=new MiniPlaybackBar(this);
-        all.addView(miniPlayer,new LinearLayout.LayoutParams(-1,dp(68)));
+        all.addView(miniPlayer,new LinearLayout.LayoutParams(-1,-2));
 
         View divider=new View(this);
         navDivider=divider;
@@ -560,11 +639,11 @@ public final class MobileHomeActivity extends Activity {
         all.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
         bottomTabs=row();
         bottomTabs.setBackgroundColor(AppleStyle.SURFACE);
-        bottomTabs.setPadding(dp(7),0,dp(7),0);
-        all.addView(bottomTabs,new LinearLayout.LayoutParams(-1,dp(61)));
+        all.addView(bottomTabs,new LinearLayout.LayoutParams(-1,-2));
         rebuildTabs();
     }
     private void rebuildTabs(){
+        updateHomeEditHeader();
         // Main home/live use quiet four-tab navigation. Browse chips are only
         // useful when viewing a specific content category or search page.
         if(categoryScroll!=null){
@@ -581,7 +660,7 @@ public final class MobileHomeActivity extends Activity {
         addTab("culture","문화·행사");
         addTab("special","기획·특집");
         addTab("kids","어린이");
-        addTab("search","⌕ 검색");
+        addTab("search","검색");
 
         LogosNavigation.fill(this,bottomTabs,
             "home".equals(current)||(isBrowseMode(current)&&"home".equals(browseBack))?"home":"live".equals(current)?"live":"more",
@@ -707,6 +786,9 @@ public final class MobileHomeActivity extends Activity {
         return contentTarget==null?page:contentTarget;
     }
     private void choose(String mode){
+        if(homeDrag!=null)homeDrag.cancel();
+        homeTiles.clear();
+        homeEditing=false;
         if("worship".equals(mode))mode="sermons";
         // Remember whether the current browse page was reached from Home or
         // More, so the Android Back gesture returns to its actual parent.
@@ -717,6 +799,10 @@ public final class MobileHomeActivity extends Activity {
         generation++;
         if(globalFeed!=null){globalFeed.close();globalFeed=null;}
         current=mode;
+        quickRecordStatus=null;
+        quickRecordStop=null;
+        quickRecordDiscard=null;
+        quickRecordFinish=null;
         currentPage=1;
         liveOpened=false;
         lastLiveState="";
@@ -738,25 +824,29 @@ public final class MobileHomeActivity extends Activity {
         else if("more".equals(mode))renderMore();
     }
     private void renderMore(){
+        pageHeading("자주 쓰는 도구",null);
+        LinearLayout tools=menuGroup();
+        addMenuAction(tools,"영상 검색","search",null);
+        addMenuAction(tools,"녹화 예약 관리",null,RecordingScheduleActivity.class);
+        addMenuAction(tools,"음성·음악 편집",null,AudioEditorActivity.class);
+        addMenuAction(tools,"NotebookLM으로 말씀 정리",null,NotebookShareActivity.class);
+        addMenuAction(tools,"설정",null,SettingsActivity.class);
         pageHeading("둘러보기","예배, 찬양, 기도음악과 지난 방송");
         LinearLayout browse=menuGroup();
         addMenuAction(browse,"예배 · 연도별 보기","sermons",null);
         addMenuAction(browse,"YBSTV 전체 영상 분류","ybstv",null);
-        addMenuAction(browse,"영상 검색","search",null);
         addMenuAction(browse,"찬양","praise",null);
         addMenuAction(browse,"기도음악","prayer",null);
         addMenuAction(browse,"다시보기","replay",null);
-        addMenuAction(browse,"뉴스","news",null);
+        addMenuAction(browse,"YBSTV 뉴스 영상","news",null);
         addMenuAction(browse,"문화·행사","culture",null);
         addMenuAction(browse,"기획·특집","special",null);
         addMenuAction(browse,"어린이","kids",null);
-        pageHeading("녹화·편집 도구","녹화 예약과 음성 편집");
-        LinearLayout tools=menuGroup();
-        addMenuAction(tools,"녹화 예약 관리",null,RecordingScheduleActivity.class);
-        addMenuAction(tools,"음성·음악 편집",null,AudioEditorActivity.class);
-        addMenuAction(tools,"NotebookLM · 슬라이드",null,NotebookShareActivity.class);
-        pageHeading("앱 관리",null);
-        addMenuAction(menuGroup(),"설정",null,SettingsActivity.class);
+    }
+    private void openChurchGuide(String screen){
+        prepareInternalNavigation();
+        LogosMotion.start(this,new Intent(this,ChurchGuideActivity.class)
+            .putExtra(ChurchGuideActivity.EXTRA_SCREEN,screen));
     }
     private void renderSermons(){
         downloadButtons.clear();
@@ -785,13 +875,16 @@ public final class MobileHomeActivity extends Activity {
         page.addView(searchRow,verticalSpace(0,13));
         boolean largerText=getResources().getConfiguration().fontScale>=1.35f;
         LinearLayout filters=largerText?column():row();
-        Button topicButton=AppleStyle.button(this,"주제 ▾",false);
+        Button topicButton=AppleStyle.button(this,"주제",false);
+        LogosIcons.end(topicButton,LogosIcons.Icon.DOWN);
         topicButton.setContentDescription("말씀 주제 선택, 현재 "+(sermonTopic.isEmpty()?"전체":sermonTopic));
         topicButton.setOnClickListener(v->pickSermonTopic());
-        Button yearButton=AppleStyle.button(this,"연도 ▾",false);
+        Button yearButton=AppleStyle.button(this,"연도",false);
+        LogosIcons.end(yearButton,LogosIcons.Icon.DOWN);
         yearButton.setContentDescription("예배 연도 선택, 현재 "+(sermonYear==0?"전체":sermonYear+"년"));
         yearButton.setOnClickListener(v->pickSermonYear());
-        Button categoryButton=AppleStyle.button(this,"예배 ▾",false);
+        Button categoryButton=AppleStyle.button(this,"예배",false);
+        LogosIcons.end(categoryButton,LogosIcons.Icon.DOWN);
         categoryButton.setContentDescription("예배 종류 선택, 현재 "+(sermonCategory.isEmpty()?"전체":sermonCategory));
         categoryButton.setOnClickListener(v->pickSermonCategory());
         for(Button filter:new Button[]{topicButton,yearButton,categoryButton}){
@@ -829,7 +922,7 @@ public final class MobileHomeActivity extends Activity {
             updateSermonStatus();
         });
         page.addView(sermonRetry,verticalSpace(0,8));
-        sermonRefresh=button("새 말씀 확인 · 최신순 보기 ↑");sermonRefresh.setVisibility(View.GONE);
+        sermonRefresh=button("새 말씀 확인 · 최신순 보기");sermonRefresh.setVisibility(View.GONE);
         sermonRefresh.setOnClickListener(v->{if(sermonPendingSnapshot!=null){sermonVisibleLimit=20;applySermonSnapshot(sermonPendingSnapshot,true);}});
         page.addView(sermonRefresh,verticalSpace(0,8));
         sermonItems=column();page.addView(sermonItems,verticalSpace(0,4));
@@ -870,9 +963,9 @@ public final class MobileHomeActivity extends Activity {
     }
     private void updatePublisherHint(){
         if(publisherHint==null)return;
-        String prefix="말씀사 제목 일치는 같은 제목을 뜻해요. 제목 관련은 검색어 기준이에요.";
+        String prefix="제목이 같은 영상과 주제에 맞는 영상을 보여드려요.";
         if("loading".equals(publisherState)||"cached".equals(publisherState))prefix+="\n말씀사 분류를 확인 중이에요.";
-        else if("partial".equals(publisherState))prefix+="\n분류가 많아 일부 페이지만 확인했어요.";
+        else if("partial".equals(publisherState))prefix+="\n일부 영상만 확인했어요.";
         else if("failed".equals(publisherState))prefix+=publisherTitles.isEmpty()?
             "\n말씀사 분류를 확인하지 못해 제목 관련 결과를 보여드려요.":"\n연결하지 못해 확인된 분류를 사용하고 있어요.";
         publisherHint.setText(prefix);
@@ -1006,9 +1099,8 @@ public final class MobileHomeActivity extends Activity {
         String message=sermonResults.isEmpty()?
             (complete&&!running&&!failed?"선택한 조건에 맞는 예배가 없어요.":"확인된 예배를 보여드릴게요."):
             "예배 "+sermonResults.size()+"개";
-        if(!complete&&running)message+="\n처음 목록을 준비 중이에요 · "+sync.pagesChecked()+"쪽 확인\n확인된 연도부터 표시해요.";
-        else if(complete&&running)message+="\n새 말씀을 확인하고 있어요.";
-        else if(!complete&&!failed)message+="\n목록을 준비하고 있어요. 확인된 연도부터 표시해요.";
+        if(!complete&&(running||!failed))message+="\n예배 목록을 불러오고 있어요.";
+        else if(running)message+="\n새 말씀을 확인하고 있어요.";
         if(failed)message+="\n일부 목록을 확인하지 못했어요. 연도가 더 있을 수 있어요.";
         if(sync.hasStorageError())message+="\n목록을 휴대폰에 저장하지 못했어요.";
         if(sermonPendingSnapshot!=null)message+="\n새로 확인한 예배는 아래에 이어서 표시돼요.";
@@ -1088,8 +1180,9 @@ public final class MobileHomeActivity extends Activity {
                 topicKind==SermonPublisher.PUBLISHER_TITLE?"말씀사 제목 일치":"제목 관련");
             item.put("thumbnail",entry.thumbnail);item.put("url",url);
             YbsCatalog.Video website=new YbsCatalog.Video(entry.title,entry.detailUrl,entry.thumbnail,entry.date);
-            Runnable play=()->{if(!entry.streamUrl.isEmpty())openStream(entry.streamUrl,entry.title,entry.date);
-                else openYbsVideo(website,false);};
+            Runnable play=()->{if(!entry.streamUrl.isEmpty())openStream(entry.streamUrl,entry.title,entry.date,
+                    entry.thumbnail,entry.identity(),entry.alternateTitle);
+                else openYbsVideo(website,false,entry.identity(),entry.alternateTitle);};
             Runnable save=()->{if(!entry.streamUrl.isEmpty())startOfflineDownload(entry.streamUrl,entry.title,entry.date,entry.thumbnail,entry.identity(),entry.alternateTitle);
                 else openYbsVideo(website,true,entry.identity(),entry.alternateTitle);};
             addVideo(item,"B139",play,save);
@@ -1097,7 +1190,8 @@ public final class MobileHomeActivity extends Activity {
     }
     private void renderYbsIndex(){
         pageHeading("YBSTV 영상","원하는 분야를 선택해 방송 사이트의 세부 영상을 찾아보세요");
-        Button search=AppleStyle.button(this,"⌕  YBSTV 영상 검색",true);
+        Button search=AppleStyle.button(this,"YBSTV 영상 검색",true);
+        LogosIcons.start(search,LogosIcons.Icon.SEARCH);
         page.addView(search,verticalSpace(1,13));
         search.setOnClickListener(v->showYbsSearch(""));
         for(YbsCatalog.Group group:YbsCatalog.groups()){
@@ -1109,8 +1203,8 @@ public final class MobileHomeActivity extends Activity {
             LinearLayout line=row();
             TextView title=text(group.title,16,AppleStyle.INK,true);
             line.addView(title,new LinearLayout.LayoutParams(0,-2,1));
-            TextView arrow=text("›",22,AppleStyle.ACCENT,true);
-            line.addView(arrow);
+            line.addView(LogosIcons.image(this,LogosIcons.Icon.CHEVRON,AppleStyle.ACCENT),
+                new LinearLayout.LayoutParams(dp(24),dp(24)));
             card.addView(line);
             TextView detail=text(group.description+" · "+group.sections.size()+"개 분류",12,AppleStyle.SECONDARY,false);
             detail.setPadding(0,dp(5),0,0);
@@ -1202,7 +1296,8 @@ public final class MobileHomeActivity extends Activity {
         transitionContent(true);rebuildTabs();
         pageHeading(group.title+" 분류","YBSTV에서 보고 싶은 세부 항목을 선택하세요");
         for(YbsCatalog.Section section:group.sections){
-            Button item=button(section.title+"   ›");
+            Button item=button(section.title);
+            LogosIcons.end(item,LogosIcons.Icon.CHEVRON);
             item.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
             item.setContentDescription(section.title+" 영상 목록");
             page.addView(item,verticalSpace(1,7));
@@ -1295,9 +1390,9 @@ public final class MobileHomeActivity extends Activity {
                 ybsOpening=false;
                 if(job!=generation||isFinishing())return;
                 if(result!=null){if(download)startOfflineDownload(result,video.title,video.date,video.thumbnail,content,alternate);
-                    else openStream(result,video.title,video.date);}
+                    else openStream(result,video.title,video.date,video.thumbnail,content,alternate);}
                 else new android.app.AlertDialog.Builder(this).setTitle(download?"다운로드할 수 없어요":"영상 열기")
-                    .setMessage(download?"이 영상의 다운로드 주소를 확인하지 못했어요. YBSTV에서 시청할 수 있어요.":
+                    .setMessage(download?"이 영상은 앱에서 다운로드할 수 없어요. YBSTV에서 시청할 수 있어요.":
                         "이 영상은 YBSTV 화면에서 확인할 수 있어요.")
                     .setNegativeButton("취소",null)
                     .setPositiveButton("YBSTV 열기",(dialog,which)->openWebsite(video.pageUrl))
@@ -1306,11 +1401,318 @@ public final class MobileHomeActivity extends Activity {
         });
     }
     private LinearLayout menuGroup(){
+        return menuGroup(page);
+    }
+    private LinearLayout menuGroup(LinearLayout parent){
         LinearLayout group=column();group.setBackground(bg(AppleStyle.SURFACE,15));
-        group.setClipToOutline(true);page.addView(group,verticalSpace(3,12));
+        group.setClipToOutline(true);parent.addView(group,verticalSpace(3,12));
         return group;
     }
+
+    private final class HomeTile extends LinearLayout {
+        final HomeLayout.Card card;
+        final LinearLayout body, tools;
+        final View up, down;
+        View countControl;
+        private final android.graphics.Paint holdPaint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private android.animation.ValueAnimator holdAnimator;
+        private float holdProgress;
+
+        HomeTile(HomeLayout.Card card){
+            super(MobileHomeActivity.this);
+            this.card=card;
+            setOrientation(VERTICAL);
+            tools=row();
+            View remove=homeEditorAction(LogosIcons.Icon.MINUS,card.title+" 홈에서 빼기",()->removeHomeCard(card));
+            ((ImageView)remove).setImageTintList(android.content.res.ColorStateList.valueOf(AppleStyle.ACCENT));
+            tools.addView(remove);
+            TextView label=text(card.title,13,AppleStyle.SECONDARY,true);
+            label.setMaxLines(2);
+            label.setEllipsize(TextUtils.TruncateAt.END);
+            tools.addView(label,new LinearLayout.LayoutParams(0,-2,1));
+            up=homeEditorAction(LogosIcons.Icon.DOWN,card.title+" 위로 이동",()->moveHomeCard(card,homeCards.indexOf(card)-1));
+            up.setRotation(180);
+            down=homeEditorAction(LogosIcons.Icon.DOWN,card.title+" 아래로 이동",()->moveHomeCard(card,homeCards.indexOf(card)+1));
+            tools.addView(up);
+            tools.addView(down);
+            addView(tools,new LinearLayout.LayoutParams(-1,-2));
+            body=new LinearLayout(MobileHomeActivity.this){
+                @Override public boolean onInterceptTouchEvent(MotionEvent event){
+                    return homeEditing||super.onInterceptTouchEvent(event);
+                }
+                @Override public boolean onTouchEvent(MotionEvent event){
+                    return homeEditing||super.onTouchEvent(event);
+                }
+            };
+            body.setOrientation(VERTICAL);
+            addView(body,new LinearLayout.LayoutParams(-1,-2));
+        }
+
+        void showHold(int remainingMillis){
+            clearHold();
+            holdPaint.setColor(AppleStyle.ACCENT);
+            holdAnimator=android.animation.ValueAnimator.ofFloat(0f,1f);
+            holdAnimator.setDuration(remainingMillis);
+            holdAnimator.setInterpolator(new android.view.animation.LinearInterpolator());
+            holdAnimator.addUpdateListener(animation->{
+                holdProgress=(float)animation.getAnimatedValue();
+                invalidate();
+            });
+            holdAnimator.start();
+        }
+
+        void clearHold(){
+            if(holdAnimator==null)return;
+            holdAnimator.cancel();
+            holdAnimator=null;
+            holdProgress=0;
+            invalidate();
+        }
+
+        @Override protected void dispatchDraw(android.graphics.Canvas canvas){
+            super.dispatchDraw(canvas);
+            if(holdProgress<=0)return;
+            float inset=dp(12), bottom=getHeight()-dp(3);
+            canvas.drawRoundRect(inset,bottom-dp(3),inset+(getWidth()-2*inset)*holdProgress,
+                bottom,dp(2),dp(2),holdPaint);
+        }
+
+        void showControls(int index){
+            tools.setVisibility(homeEditing?View.VISIBLE:View.GONE);
+            if(countControl!=null)countControl.setVisibility(homeEditing?View.GONE:View.VISIBLE);
+            if(homeEditing&&body.hasFocus())body.clearFocus();
+            body.setDescendantFocusability(homeEditing?ViewGroup.FOCUS_BLOCK_DESCENDANTS:ViewGroup.FOCUS_BEFORE_DESCENDANTS);
+            body.setImportantForAccessibility(homeEditing?View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS:
+                View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+            up.setEnabled(index>0);
+            down.setEnabled(index<homeCards.size()-1);
+            setBackground(homeEditing?AppleStyle.bordered(MobileHomeActivity.this,AppleStyle.SURFACE,15):null);
+            setClipToOutline(homeEditing);
+        }
+    }
+
+    private void setHomeEditing(boolean editing){
+        if(!"home".equals(current)||homeEditing==editing)return;
+        if(!editing&&homeDrag!=null)homeDrag.cancel();
+        View anchor=visibleHomeTile();
+        homeEditing=editing;
+        updateHomeEditHeader();
+        arrangeHomeCards(anchor);
+    }
+
+    private void updateHomeEditHeader(){
+        homeEdit.setVisibility(homeEditing?View.VISIBLE:View.GONE);
+        addHomeCard.setVisibility(homeEditing?View.VISIBLE:View.GONE);
+        addHomeCard.setEnabled(homeCards.size()<HomeLayout.Card.values().length);
+        homeSettings.setVisibility(homeEditing?View.GONE:View.VISIBLE);
+    }
+
+    private void showHomeCardChoices(){
+        java.util.List<HomeLayout.Card> available=new java.util.ArrayList<>(java.util.Arrays.asList(HomeLayout.Card.values()));
+        available.removeAll(homeCards);
+        String[] labels=new String[available.size()];
+        for(int i=0;i<labels.length;i++)labels[i]=available.get(i).title;
+        new AlertDialog.Builder(this).setTitle("카드 추가").setItems(labels,(dialog,which)->{
+            HomeLayout.Card card=available.get(which);
+            java.util.Map<ChurchGuideData.NewsTopic,LinearLayout> topics=new java.util.EnumMap<>(ChurchGuideData.NewsTopic.class);
+            ChurchGuideData.Archive archive=new ChurchGuideData.Archive(ChurchGuideData::news);
+            homeCards.add(card);
+            HomeTile tile=buildHomeTile(card,archive,topics);
+            saveHomeCards();
+            arrangeHomeCards(null);
+            if(!topics.isEmpty())loadHomeNewsTopics(archive,topics);
+            scroll.post(()->{if(homeEditing)scroll.smoothScrollTo(0,tile.getTop());});
+        }).setNegativeButton("닫기",null).show();
+    }
+
+    private View homeEditorAction(LogosIcons.Icon icon,String label,Runnable action){
+        View button=LogosIcons.button(this,icon,label);
+        AppleStyle.quietAction(button,false);
+        button.setLayoutParams(new LinearLayout.LayoutParams(dp(48),dp(48)));
+        button.setOnClickListener(v->action.run());
+        return button;
+    }
+
+    private void removeHomeCard(HomeLayout.Card card){
+        if(!homeCards.remove(card))return;
+        HomeTile removed=homeTiles.remove(card);
+        if(removed!=null&&removed.getParent() instanceof ViewGroup)
+            ((ViewGroup)removed.getParent()).removeView(removed);
+        if(card==HomeLayout.Card.LIVE){
+            quickRecordStatus=null;
+            quickRecordStop=null;
+            quickRecordDiscard=null;
+            quickRecordFinish=null;
+        }
+        saveHomeCards();
+        arrangeHomeCards(null);
+    }
+
+    private void moveHomeCard(HomeLayout.Card card,int position){
+        if(!HomeLayout.move(homeCards,card,position))return;
+        saveHomeCards();
+        arrangeHomeCards(null);
+    }
+
+    private void saveHomeCards(){
+        AppSettings.prefs(this).edit().putString(HomeLayout.PREF,HomeLayout.write(homeCards)).apply();
+        updateHomeEditHeader();
+    }
+
+    private int screenY(View view){
+        view.getLocationOnScreen(homeScreenLocation);
+        return homeScreenLocation[1];
+    }
+
+    private View visibleHomeTile(){
+        int y=screenY(scroll);
+        for(HomeLayout.Card card:homeCards){
+            HomeTile tile=homeTiles.get(card);
+            if(tile!=null&&tile.isAttachedToWindow()&&screenY(tile)+tile.getHeight()>y)return tile;
+        }
+        return null;
+    }
+
+    private boolean isHomeTouch(float x,float y){
+        if(!"home".equals(current)||isFinishing()||scroll==null)return false;
+        scroll.getLocationOnScreen(homeScreenLocation);
+        int left=homeScreenLocation[0],top=homeScreenLocation[1];
+        return x>=left&&x<left+scroll.getWidth()&&y>=top&&y<top+scroll.getHeight();
+    }
+
+    private HomeLayout.Card homeCardAt(float x,float y){
+        if(!isHomeTouch(x,y))return null;
+        for(HomeLayout.Card card:homeCards){
+            HomeTile tile=homeTiles.get(card);
+            if(tile==null||!tile.isAttachedToWindow())continue;
+            tile.body.getLocationOnScreen(homeScreenLocation);
+            int bodyX=homeScreenLocation[0],bodyY=homeScreenLocation[1];
+            if(x>=bodyX&&x<bodyX+tile.body.getWidth()&&y>=bodyY&&y<bodyY+tile.body.getHeight())return card;
+            if(homeEditing&&x>=bodyX+dp(48)&&x<bodyX+tile.body.getWidth()-dp(96)&&y>=screenY(tile)&&y<bodyY)
+                return card;
+        }
+        return null;
+    }
+
+    private void beginHomeDrag(HomeLayout.Card card,MotionEvent cancel){
+        super.dispatchTouchEvent(cancel);
+        if(card==null){
+            setHomeEditing(true);
+            page.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+            return;
+        }
+        HomeTile tile=homeTiles.get(card);
+        if(tile==null)return;
+        if(!homeEditing){
+            homeEditing=true;
+            updateHomeEditHeader();
+            arrangeHomeCards(tile);
+        }
+        draggedTile=tile;
+        dragY=dragStartY=cancel.getRawY();
+        homeDragMoved=false;
+        tile.setAlpha(.46f);
+        tile.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+        dropLine=new View(this);
+        dropLine.setBackground(bg(AppleStyle.ACCENT,2));
+        dropLine.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        dropLine.setVisibility(View.INVISIBLE);
+        FrameLayout.LayoutParams line=new FrameLayout.LayoutParams(-1,dp(3));
+        line.leftMargin=dp(16);line.rightMargin=dp(16);
+        contentStage.addView(dropLine,line);
+        dragLabel=text(card.title,14,AppleStyle.INK,true);
+        dragLabel.setPadding(dp(15),0,dp(15),0);
+        dragLabel.setGravity(Gravity.CENTER_VERTICAL);
+        dragLabel.setSingleLine(true);
+        dragLabel.setEllipsize(TextUtils.TruncateAt.END);
+        dragLabel.setMaxWidth(Math.max(dp(100),contentStage.getWidth()-dp(55)));
+        dragLabel.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        dragLabel.setBackground(AppleStyle.bordered(this,AppleStyle.SURFACE,12));
+        dragLabel.setElevation(dp(7));
+        FrameLayout.LayoutParams label=new FrameLayout.LayoutParams(-2,dp(42));
+        label.leftMargin=dp(26);
+        contentStage.addView(dragLabel,label);
+        positionHomeDrag();
+    }
+
+    private void updateHomeDrag(float y){
+        if(draggedTile==null)return;
+        dragY=y;
+        homeDragMoved|=Math.abs(dragY-dragStartY)>dp(8);
+        positionHomeDrag();
+        handler.removeCallbacks(scrollHomeDrag);
+        if(homeDragMoved)handler.post(scrollHomeDrag);
+    }
+
+    private int homeDropIndex(boolean show){
+        int position=0;
+        int boundary=screenY(draggedTile);
+        for(HomeLayout.Card card:homeCards){
+            HomeTile tile=homeTiles.get(card);
+            if(tile==null||tile==draggedTile)continue;
+            int top=screenY(tile);
+            if(dragY<top+tile.getHeight()/2f){
+                boundary=top;
+                break;
+            }
+            boundary=top+tile.getHeight();
+            position++;
+        }
+        if(show){
+            int y=boundary-screenY(contentStage);
+            dropLine.setTranslationY(y-dp(1));
+            dropLine.setVisibility(homeDragMoved&&position!=homeCards.indexOf(draggedTile.card)&&y>=0&&
+                y<=contentStage.getHeight()?View.VISIBLE:View.INVISIBLE);
+        }
+        return position;
+    }
+
+    private void positionHomeDrag(){
+        float y=dragY-screenY(contentStage)-dp(50);
+        dragLabel.setTranslationY(Math.max(0,Math.min(y,contentStage.getHeight()-dp(42))));
+        homeDropIndex(true);
+    }
+
+    private void scrollDuringHomeDrag(){
+        if(draggedTile==null)return;
+        int top=screenY(scroll),edge=dp(48);
+        int speed=dragY<top+edge?-dp(11):dragY>top+scroll.getHeight()-edge?dp(11):0;
+        if(speed==0)return;
+        int old=scroll.getScrollY();
+        scroll.scrollBy(0,speed);
+        if(scroll.getScrollY()!=old){
+            positionHomeDrag();
+            handler.postDelayed(scrollHomeDrag,16);
+        }
+    }
+
+    private void endHomeDrag(HomeLayout.Card card,float y,boolean commit){
+        if(draggedTile==null)return;
+        handler.removeCallbacks(scrollHomeDrag);
+        dragY=y;
+        int position=commit&&(homeDragMoved||Math.abs(y-dragStartY)>dp(8))?homeDropIndex(false):-1;
+        draggedTile.setAlpha(1f);
+        draggedTile=null;
+        contentStage.removeView(dragLabel);
+        contentStage.removeView(dropLine);
+        dragLabel=null;
+        dropLine=null;
+        if(position>=0)moveHomeCard(card,position);
+    }
+
     private void addMenuAction(LinearLayout group,String label,String mode,Class<?> destination){
+        addMenuAction(group,label,()->{
+            if(destination!=null)LogosMotion.start(this,new Intent(this,destination));
+            else choose(mode);
+        });
+    }
+    private void addMenuAction(LinearLayout group,String label,Runnable action){
+        addMenuAction(group,label,null,action);
+    }
+    private LinearLayout addMenuAction(LinearLayout group,String label,LogosIcons.Icon icon,Runnable action){
+        return addMenuAction(group,label,icon,action,null);
+    }
+    private LinearLayout addMenuAction(LinearLayout group,String label,LogosIcons.Icon icon,Runnable action,View trailing){
         if(group.getChildCount()>0){
             View separator=new View(this);separator.setBackgroundColor(AppleStyle.SEPARATOR);
             LinearLayout.LayoutParams line=new LinearLayout.LayoutParams(-1,dp(1));
@@ -1323,58 +1725,86 @@ public final class MobileHomeActivity extends Activity {
             item.setBackgroundResource(value.resourceId);
         TextView title=text(label,15,AppleStyle.INK,false);title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
+        if(icon!=null)LogosIcons.start(title,icon);
         item.addView(title,new LinearLayout.LayoutParams(0,-2,1));
-        TextView arrow=text("›",23,AppleStyle.TERTIARY,false);
-        item.addView(arrow,new LinearLayout.LayoutParams(-2,-2));
-        group.addView(item,new LinearLayout.LayoutParams(-1,dp(50)));
-        item.setOnClickListener(v->{
-            if(destination!=null)LogosMotion.start(this,new Intent(this,destination));
-            else choose(mode);
-        });
+        item.addView(LogosIcons.image(this,LogosIcons.Icon.CHEVRON,AppleStyle.TERTIARY),
+            new LinearLayout.LayoutParams(dp(24),dp(24)));
+        if(trailing==null){
+            group.addView(item,new LinearLayout.LayoutParams(-1,dp(50)));
+        }else{
+            item.setPadding(dp(16),0,dp(2),0);
+            item.setMinimumHeight(dp(50));
+            title.setSingleLine(false);
+            title.setMaxLines(2);
+            LinearLayout actions=row();
+            actions.setPadding(0,0,dp(8),0);
+            actions.addView(item,new LinearLayout.LayoutParams(0,-2,1));
+            actions.addView(trailing,new LinearLayout.LayoutParams(-2,-2));
+            group.addView(actions,new LinearLayout.LayoutParams(-1,-2));
+        }
+        item.setOnClickListener(v->action.run());
+        return item;
     }
-    private void renderHomeLiveCard(){
+    private void renderHomeLiveCard(LinearLayout parent){
         LinearLayout card=column();
-        card.setPadding(dp(18),dp(17),dp(18),dp(17));
-        card.setBackground(AppleStyle.bordered(this,AppleStyle.SURFACE,20));
+        card.setPadding(dp(14),dp(12),dp(14),dp(5));
+        card.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,16));
         LinearLayout heading=row();
-        TextView title=text("지금 방송",18,AppleStyle.INK,true);
+        TextView title=text("실시간 예배",19,AppleStyle.INK,true);
         heading.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         TextView signal=text("상태 확인 중",12,AppleStyle.SECONDARY,true);
         signal.setPadding(dp(9),dp(5),dp(9),dp(5));
         signal.setBackground(bg(AppleStyle.CANVAS,20));
         heading.addView(signal);
         card.addView(heading);
-        TextView description=text("방송 상태를 확인하고 있어요.",14,AppleStyle.SECONDARY,false);
-        description.setPadding(0,dp(8),0,dp(12));
+        TextView description=text("",13,AppleStyle.SECONDARY,false);
+        description.setVisibility(View.GONE);
+        description.setPadding(0,dp(5),0,0);
         card.addView(description);
-        Button watch=AppleStyle.button(this,"라이브 화면 열기",true);
+        Button watch=AppleStyle.button(this,"라이브 화면 열기",false);
+        AppleStyle.quietAction(watch,true);
+        watch.setMinimumHeight(dp(48));
         watch.setOnClickListener(v->choose("live"));
-        card.addView(watch,new LinearLayout.LayoutParams(-1,dp(48)));
+        card.addView(watch,verticalSpace(8,0));
         LinearLayout recordButtons=row();
-        Button videoRecord=quick(recordButtons,"● 라이브 녹화",false,()->quickRecord(false));
-        Button audioRecord=quick(recordButtons,"♫ 라이브 녹음",false,()->quickRecord(true));
-        AppleStyle.recordingAction(videoRecord,false);
-        AppleStyle.recordingAction(audioRecord,true);
-        LinearLayout.LayoutParams recordButtonSpace=new LinearLayout.LayoutParams(-1,dp(48));
-        recordButtonSpace.topMargin=dp(8);
+        Button record=quick(recordButtons,"녹화",LogosIcons.Icon.RECORD,()->quickRecord(false));
+        record.setContentDescription("라이브 녹화");
+        record.setVisibility(View.GONE);
+        Button audio=quick(recordButtons,"녹음",LogosIcons.Icon.MIC,()->quickRecord(true));
+        audio.setContentDescription("라이브 녹음");
+        audio.setVisibility(View.GONE);
+        Button schedule=quick(recordButtons,"녹화 예약",LogosIcons.Icon.CALENDAR,()->
+            LogosMotion.start(this,new Intent(this,RecordingScheduleActivity.class)));
+        schedule.setContentDescription("녹화 예약");
+        LinearLayout.LayoutParams recordButtonSpace=new LinearLayout.LayoutParams(-1,-2);
+        recordButtonSpace.topMargin=dp(3);
         card.addView(recordButtons,recordButtonSpace);
         TextView recordStatus=text(RecordingService.activeNow?
-            "녹화·녹음 중 · 아래 버튼이나 알림에서 중지할 수 있어요":
-            "버튼을 눌러 라이브 녹화·녹음을 시작할 수 있어요",12,AppleStyle.SECONDARY,false);
-        recordStatus.setPadding(0,dp(12),0,0);
+            RecordingService.publicStatus():"",12,AppleStyle.SECONDARY,false);
+        recordStatus.setVisibility(recordStatus.length()>0?View.VISIBLE:View.GONE);
+        recordStatus.setPadding(0,dp(4),0,0);
         quickRecordStatus=recordStatus;
         card.addView(recordStatus);
-        Button stop=AppleStyle.button(this,"■ 중지하고 저장",true);
-        stop.setVisibility(RecordingService.activeNow?View.VISIBLE:View.GONE);
+        LinearLayout finish=row();
+        finish.setVisibility(RecordingService.activeNow?View.VISIBLE:View.GONE);
+        Button stop=AppleStyle.button(this,"중지·저장",true);
         stop.setOnClickListener(v->{
-            if(!RecordingService.activeNow)return;
-            Intent command=new Intent(this,RecordingService.class).setAction(RecordingService.ACTION_STOP);
-            startService(command);
-            stop.setEnabled(false);recordStatus.setText("저장 준비 중이에요…");
+            if(RecordingDiscardActivity.request(this,RecordingService.captureToken(),false))stop.setEnabled(false);
         });
+        finish.addView(stop,new LinearLayout.LayoutParams(0,-2,1));
+        Button discard=AppleStyle.button(this,RecordingDiscardActivity.LABEL,false);
+        AppleStyle.quietAction(discard,true);
+        discard.setTextSize(13);
+        discard.setPadding(dp(5),0,dp(5),0);
+        discard.setOnClickListener(v->RecordingDiscardActivity.confirm(this,RecordingService.captureToken()));
+        LinearLayout.LayoutParams discardSize=new LinearLayout.LayoutParams(0,-2,1);
+        discardSize.setMarginStart(dp(8));
+        finish.addView(discard,discardSize);
         quickRecordStop=stop;
-        card.addView(stop,verticalSpace(9,0));
-        page.addView(card,verticalSpace(0,11));
+        quickRecordDiscard=discard;
+        quickRecordFinish=finish;
+        card.addView(finish,verticalSpace(5,5));
+        parent.addView(card,verticalSpace(0,10));
         final int job=generation;
         workers.execute(()->{
             LiveBroadcastApi.LiveInfo info=null;
@@ -1383,20 +1813,22 @@ public final class MobileHomeActivity extends Activity {
             handler.post(()->{
                 if(isFinishing()||job!=generation||!"home".equals(current))return;
                 if(live!=null&&live.open){
-                    signal.setText("● 방송 중");signal.setTextColor(AppleStyle.ACCENT);
+                    signal.setText("방송 중");signal.setTextColor(AppleStyle.ACCENT);
                     signal.setBackground(bg(AppleStyle.SOFT_RED,20));
-                    description.setText("지금 예배 방송을 시청하거나 녹화할 수 있어요");
-                    watch.setText("▶ 지금 라이브 시청");
+                    record.setVisibility(View.VISIBLE);
+                    audio.setVisibility(View.VISIBLE);
+                    schedule.setText("예약");
+                    watch.setText("라이브 시청");
                     AppleStyle.accent(watch,true);
+                    LogosIcons.start(watch,LogosIcons.Icon.PLAY);
                 }else{
                     signal.setText(live==null?"상태 미확인":"방송 대기");
                     signal.setTextColor(AppleStyle.SECONDARY);
                     signal.setBackground(bg(AppleStyle.CANVAS,20));
                     description.setText(live==null?
-                        "방송 상태를 확인하지 못했어요. 라이브 화면에서 다시 확인할 수 있어요.":
-                        "현재 진행 중인 방송이 없습니다. 방송이 시작되면 시청할 수 있어요.");
+                        "연결 상태를 확인한 뒤 다시 열어 보세요.":"지금 진행 중인 예배 방송이 없어요.");
+                    description.setVisibility(View.VISIBLE);
                     watch.setText("라이브 상태 확인");
-                    AppleStyle.accent(watch,false);
                 }
             });
         });
@@ -1424,46 +1856,286 @@ public final class MobileHomeActivity extends Activity {
             else openStream(url);
         });
         playing.addView(reopen,new LinearLayout.LayoutParams(dp(62),dp(42)));
-        Button playPause=button(playback.isPlaying()?"Ⅱ":"▶");
-        playPause.setContentDescription(playback.isPlaying()?"일시정지":"계속 재생");
+        android.widget.ImageButton playPause=LogosIcons.button(this,
+            playback.isPlaying()?LogosIcons.Icon.PAUSE:LogosIcons.Icon.PLAY,
+            playback.isPlaying()?"일시정지":"계속 재생");
         playPause.setOnClickListener(v->{
             PlaybackSessionService s=PlaybackSessionService.get();
             if(s!=null){if(s.isPlaying())s.userPause();else s.userResume();}
-            if(s!=null)playPause.setText(s.isPlaying()?"Ⅱ":"▶");
+            if(s!=null){
+                LogosIcons.show(playPause,s.isPlaying()?LogosIcons.Icon.PAUSE:LogosIcons.Icon.PLAY);
+                playPause.setContentDescription(s.isPlaying()?"일시정지":"계속 재생");
+            }
         });
-        LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(dp(44),dp(42));
+        LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(dp(48),dp(48));
         pp.leftMargin=dp(6);playing.addView(playPause,pp);
         page.addView(playing,verticalSpace(0,11));
     }
-    private void homeQuickActions(){
-        pageHeading("자주 쓰는 도구",null);
-        LinearLayout actions=row();
-        quick(actions,"녹화 예약",false,()->
-            LogosMotion.start(this,new Intent(this,RecordingScheduleActivity.class)));
-        quick(actions,"음악 편집",false,()->
-            LogosMotion.start(this,new Intent(this,AudioEditorActivity.class)));
-        quick(actions,"NotebookLM",false,()->
-            LogosMotion.start(this,new Intent(this,NotebookShareActivity.class)));
-        page.addView(actions,verticalSpace(3,9));
-        TextView help=text("녹화 파일은 하단 보관함에서 재생·이름 변경·편집할 수 있어요",
-            12,AppleStyle.SECONDARY,false);
-        help.setPadding(dp(4),dp(3),dp(4),dp(13));
-        page.addView(help);
-        if(RecordingNames.hasPending(this)){
-            Button rename=AppleStyle.button(this,"최근 저장한 파일 이름 정하기  ›",false);
-            rename.setTextColor(AppleStyle.ACCENT);
-            rename.setOnClickListener(v->
-                LogosMotion.start(this,new Intent(this,RecordingNameActivity.class)));
-            page.addView(rename,verticalSpace(3,12));
+    private void homeSearch(LinearLayout parent){
+        Button search=AppleStyle.button(this,"영상 검색",false);
+        search.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+        search.setTextColor(AppleStyle.SECONDARY);
+        search.setMinimumHeight(dp(48));
+        search.setPadding(dp(15),dp(6),dp(15),dp(6));
+        search.setBackground(new android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(AppleStyle.SEPARATOR),
+            AppleStyle.rounded(this,AppleStyle.SURFACE,13),null));
+        LogosIcons.start(search,LogosIcons.Icon.SEARCH);
+        search.setOnClickListener(v->choose("search"));
+        parent.addView(search,verticalSpace(0,10));
+    }
+    private void homeBulletinCard(LinearLayout church,String label){
+        LinearLayout item=addMenuAction(church,label,LogosIcons.Icon.DOCUMENT,
+            ()->openChurchGuide(ChurchGuideActivity.BULLETINS));
+        TextView date=text("",13,AppleStyle.SECONDARY,false);
+        date.setSingleLine(true);
+        date.setEllipsize(TextUtils.TruncateAt.END);
+        date.setMaxWidth(dp(160));
+        date.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        date.setVisibility(View.GONE);
+        LinearLayout.LayoutParams position=new LinearLayout.LayoutParams(-2,-2);
+        position.setMarginEnd(dp(8));
+        item.addView(date,1,position);
+        final int job=generation;
+        // ponytail: Refresh when Home is rendered; a missing date leaves the row usable.
+        workers.execute(()->{
+            try{
+                ChurchGuideData.Entry latest=ChurchGuideData.bulletins(1).entries.get(0);
+                String issueDate=ChurchGuideData.bulletinIssueDate(latest.title);
+                if(issueDate.isEmpty())return;
+                handler.post(()->{
+                    if(job!=generation)return;
+                    date.setText(issueDate);
+                    date.setVisibility(View.VISIBLE);
+                    item.setContentDescription(label+", "+issueDate);
+                });
+            }catch(java.io.IOException unavailable){
+                android.util.Log.w("LogosboxChurch","Could not read the latest bulletin date",unavailable);
+            }
+        });
+    }
+    private void homeNewsCard(HomeTile tile,ChurchGuideData.Archive news){
+        LinearLayout church=tile.body;
+        LinearLayout preview=column();
+        int count=AppSettings.prefs(this).getInt(HOME_NEWS_OPTION,3);
+        int selected=1;
+        String[] choices=new String[HOME_NEWS_COUNTS.length];
+        for(int i=0;i<choices.length;i++){
+            choices[i]=HOME_NEWS_COUNTS[i]==0?"숨김":HOME_NEWS_COUNTS[i]+"건";
+            if(HOME_NEWS_COUNTS[i]==count)selected=i;
+        }
+        AppleStyle.Stepper stepper=new AppleStyle.Stepper(this,"홈 교우소식 개수",choices,selected,index->{
+            int updated=HOME_NEWS_COUNTS[index];
+            AppSettings.prefs(this).edit().putInt(HOME_NEWS_OPTION,updated).apply();
+            showHomeNews(preview,news,updated);
+        });
+        tile.countControl=stepper;
+        addMenuAction(church,"교우소식",LogosIcons.Icon.NEWS,()->openChurchGuide(ChurchGuideActivity.NEWS),stepper);
+        church.addView(preview,new LinearLayout.LayoutParams(-1,-2));
+        showHomeNews(preview,news,HOME_NEWS_COUNTS[selected]);
+    }
+
+    private void homeNewspaperCard(LinearLayout church){
+        TextView more=text("더 보기",13,AppleStyle.SECONDARY,false);
+        more.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout header=addMenuAction(church,"연세뉴스",LogosIcons.Icon.NEWS,
+            ()->openChurchGuide(ChurchGuideActivity.NEWSPAPER));
+        LinearLayout.LayoutParams spacing=new LinearLayout.LayoutParams(-2,-2);
+        spacing.setMarginEnd(dp(4));
+        header.addView(more,1,spacing);
+        header.setContentDescription("연세뉴스 더 보기");
+        LinearLayout list=column();
+        church.addView(list,new LinearLayout.LayoutParams(-1,-2));
+        loadHomeNewspaper(list);
+    }
+
+    private void loadHomeNewspaper(LinearLayout list){
+        list.removeAllViews();
+        TextView status=text("최근 기사를 불러오는 중…",13,AppleStyle.SECONDARY,false);
+        status.setPadding(dp(15),dp(10),dp(15),dp(12));
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        list.addView(status,new LinearLayout.LayoutParams(-1,-2));
+        final int job=generation;
+        workers.execute(()->{
+            try{
+                java.util.List<ChurchGuideData.Entry> articles=ChurchGuideData.recentNewspaper(5);
+                handler.post(()->{
+                    if(isFinishing()||job!=generation)return;
+                    if(articles.isEmpty()){
+                        status.setText("아직 올라온 기사가 없어요.");
+                        return;
+                    }
+                    list.removeAllViews();
+                    for(ChurchGuideData.Entry entry:articles)
+                        ChurchGuideActivity.addArticleRow(this,list,entry,()->{
+                            prepareInternalNavigation();
+                            ChurchGuideActivity.openOfficial(this,entry.url);
+                        });
+                });
+            }catch(java.io.IOException unavailable){
+                handler.post(()->{
+                    if(isFinishing()||job!=generation)return;
+                    status.setText("기사를 불러오지 못했어요. 눌러서 다시 시도");
+                    status.setMinimumHeight(dp(48));
+                    status.setFocusable(true);
+                    status.setOnClickListener(v->loadHomeNewspaper(list));
+                });
+            }
+        });
+    }
+
+    private static final class HomeNewsSummary{
+        final ChurchGuideData.NewsTopic topic;
+        final String excerpt;
+        HomeNewsSummary(ChurchGuideData.NewsTopic topic,String excerpt){
+            this.topic=topic;
+            this.excerpt=excerpt;
         }
     }
-    private Button quick(LinearLayout parent,String label,boolean primary,Runnable action){
-        Button b=AppleStyle.button(this,label,primary);
+
+    private HomeNewsSummary homeNewsSummary(ChurchGuideData.Entry entry)throws java.io.IOException{
+        HomeNewsSummary summary=homeNewsSummaries.get(entry.id);
+        if(summary!=null)return summary;
+        String body=ChurchGuideData.newsBody(entry.id);
+        ChurchGuideData.NewsTopic topic=ChurchGuideData.newsTopic(entry.title,body);
+        summary=new HomeNewsSummary(topic,ChurchGuideData.homeNewsExcerpt(entry.title,body,topic));
+        homeNewsSummaries.put(entry.id,summary);
+        return summary;
+    }
+
+    private TextView addHomeNewsPreview(LinearLayout list,ChurchGuideData.Entry entry){
+        LinearLayout item=ChurchGuideActivity.addNewsRow(this,list,entry,()->{
+            prepareInternalNavigation();
+            ChurchGuideActivity.openOfficial(this,entry.url);
+        });
+        TextView excerpt=text("",14,AppleStyle.SECONDARY,false);
+        excerpt.setMaxLines(2);
+        excerpt.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams spacing=new LinearLayout.LayoutParams(-1,-2);
+        spacing.topMargin=dp(5);
+        spacing.bottomMargin=dp(3);
+        item.addView(excerpt,1,spacing);
+        excerpt.setVisibility(View.GONE);
+        return excerpt;
+    }
+
+    private void showHomeExcerpt(TextView view,String excerpt){
+        if(excerpt.isEmpty())return;
+        view.setText(excerpt);
+        view.setVisibility(View.VISIBLE);
+    }
+
+    private void loadHomeNewsTopics(ChurchGuideData.Archive archive,
+        java.util.Map<ChurchGuideData.NewsTopic,LinearLayout> panels){
+        final int job=generation;
+        workers.execute(()->{
+            java.util.Map<ChurchGuideData.NewsTopic,Integer> found=new java.util.EnumMap<>(ChurchGuideData.NewsTopic.class);
+            boolean incomplete=false;
+            int unfilled=panels.size();
+            // ponytail: Load at most three recent source pages, with three previews per visible topic.
+            // Keep each topic current without crawling the church's full archive.
+            for(int pageIndex=0;pageIndex<3&&job==generation;pageIndex++){
+                ChurchGuideData.EntryPage batch;
+                try{
+                    synchronized(archive){batch=archive.read(pageIndex,30);}
+                }catch(java.io.IOException unavailable){
+                    incomplete=true;
+                    break;
+                }
+                for(ChurchGuideData.Entry entry:batch.entries){
+                    if(job!=generation)return;
+                    HomeNewsSummary summary;
+                    try{
+                        summary=homeNewsSummary(entry);
+                    }catch(java.io.IOException unavailable){
+                        incomplete=true;
+                        continue;
+                    }
+                    LinearLayout panel=panels.get(summary.topic);
+                    int count=found.containsKey(summary.topic)?found.get(summary.topic):0;
+                    if(panel==null||count>=3)continue;
+                    found.put(summary.topic,count+1);
+                    handler.post(()->{
+                        if(isFinishing()||job!=generation)return;
+                        if(count==0)panel.removeAllViews();
+                        showHomeExcerpt(addHomeNewsPreview(panel,entry),summary.excerpt);
+                    });
+                    if(count==2&&--unfilled==0)break;
+                }
+                if(unfilled==0||!batch.hasMore)break;
+            }
+            String message=incomplete?"일부 소식을 불러오지 못했어요.":"최근 소식에 이 주제의 글이 없어요.";
+            handler.post(()->{
+                if(isFinishing()||job!=generation)return;
+                for(LinearLayout panel:panels.values()){
+                    View first=panel.getChildAt(0);
+                    if(first instanceof TextView)((TextView)first).setText(message);
+                }
+            });
+        });
+    }
+    private void showHomeNews(LinearLayout preview,ChurchGuideData.Archive archive,int count){
+        final int request=++homeNewsRequest;
+        preview.removeAllViews();
+        if(count==0)return;
+        final int job=generation;
+        TextView status=text("최근 교우소식을 불러오는 중…",13,AppleStyle.SECONDARY,false);
+        status.setPadding(dp(16),dp(9),dp(16),dp(13));
+        preview.addView(status);
+        workers.execute(()->{
+            try{
+                ChurchGuideData.EntryPage recent;
+                synchronized(archive){
+                    if(job!=generation||request!=homeNewsRequest)return;
+                    recent=archive.read(0,count);
+                }
+                TextView[] excerpts=new TextView[recent.entries.size()];
+                handler.post(()->{
+                    if(isFinishing()||job!=generation||!preview.isAttachedToWindow()||preview.getChildAt(0)!=status)return;
+                    if(recent.entries.isEmpty()){
+                        status.setText("아직 올라온 교우소식이 없어요.");
+                        return;
+                    }
+                    preview.removeAllViews();
+                    View separator=new View(this);
+                    separator.setBackgroundColor(AppleStyle.SEPARATOR);
+                    LinearLayout.LayoutParams inset=new LinearLayout.LayoutParams(-1,1);
+                    inset.setMarginStart(dp(15));
+                    preview.addView(separator,inset);
+                    LinearLayout list=column();
+                    preview.addView(list,new LinearLayout.LayoutParams(-1,-2));
+                    for(int i=0;i<recent.entries.size();i++)
+                        excerpts[i]=addHomeNewsPreview(list,recent.entries.get(i));
+                });
+                for(int i=0;i<excerpts.length&&job==generation&&request==homeNewsRequest;i++){
+                    ChurchGuideData.Entry entry=recent.entries.get(i);
+                    try{
+                        String excerptText=homeNewsSummary(entry).excerpt;
+                        if(excerptText.isEmpty())continue;
+                        final int index=i;
+                        handler.post(()->{
+                            TextView excerpt=excerpts[index];
+                            if(job!=generation||request!=homeNewsRequest||excerpt==null||!excerpt.isAttachedToWindow())return;
+                            showHomeExcerpt(excerpt,excerptText);
+                        });
+                    }catch(java.io.IOException unavailable){
+                        // The title and date still link to the published post.
+                    }
+                }
+            }catch(java.io.IOException error){
+                handler.post(()->status.setText("최근 교우소식을 불러오지 못했어요."));
+            }
+        });
+    }
+    private Button quick(LinearLayout parent,String label,LogosIcons.Icon icon,Runnable action){
+        Button b=AppleStyle.button(this,label,false);
         b.setTextSize(13);
+        b.setMinimumHeight(dp(48));
+        b.setPadding(dp(5),dp(5),dp(5),dp(5));
+        AppleStyle.quietAction(b,false);
+        LogosIcons.start(b,icon);
         b.setOnClickListener(v->action.run());
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(48),1);
-        p.leftMargin=dp(3);p.rightMargin=dp(3);
-        parent.addView(b,p);
+        parent.addView(b,new LinearLayout.LayoutParams(0,-2,1));
         return b;
     }
     private void quickRecord(boolean audio){
@@ -1471,7 +2143,7 @@ public final class MobileHomeActivity extends Activity {
             Toast.makeText(this,"라이브 방송 상태를 확인하는 중입니다",Toast.LENGTH_SHORT).show();return;
         }
         if(RecordingService.activeNow){
-            Toast.makeText(this,"녹화·녹음 중입니다. 종료하려면 상단 알림창에서 ■ 중지·저장을 누르세요",Toast.LENGTH_LONG).show();return;
+            Toast.makeText(this,"녹화·녹음 중입니다. 종료하려면 상단 알림창에서 중지·저장을 누르세요",Toast.LENGTH_LONG).show();return;
         }
         if(!AppSettings.enabled(this,audio?AppSettings.AUDIO_RECORD:AppSettings.VIDEO_RECORD)){
             Toast.makeText(this,"설정에서 "+(audio?"음성 녹음":"영상 녹화")+" 사용을 켜 주세요",Toast.LENGTH_LONG).show();return;
@@ -1482,6 +2154,7 @@ public final class MobileHomeActivity extends Activity {
         quickRecordChecking=true;
         if(quickRecordStatus!=null){
             quickRecordStatus.setText((audio?"녹음":"녹화")+" 전 · 방송 상태 확인 중…");
+            quickRecordStatus.setVisibility(View.VISIBLE);
             quickRecordStatus.setTextColor(AppleStyle.ACCENT);
         }
         workers.execute(()->{
@@ -1532,13 +2205,16 @@ public final class MobileHomeActivity extends Activity {
         });
     }
     private void pageHeading(String main,String desc){
+        pageHeading(page,main,desc);
+    }
+    private void pageHeading(LinearLayout parent,String main,String desc){
         TextView header=text(main,21,AppleStyle.INK,true);
         header.setPadding(0,dp(7),0,dp(7));
-        page.addView(header,verticalSpace(0,0));
+        parent.addView(header,verticalSpace(0,0));
         if(desc!=null&&!desc.isEmpty()){
             TextView note=text(desc,13,AppleStyle.SECONDARY,false);
             note.setPadding(0,0,0,dp(11));
-            page.addView(note,verticalSpace(0,3));
+            parent.addView(note,verticalSpace(0,3));
         }
     }
     private void error(String msg,Runnable retry){
@@ -1652,22 +2328,15 @@ public final class MobileHomeActivity extends Activity {
                     if(isFinishing()||job!=generation)return;
                     page.removeAllViews();
                     try{onData.got(data);}
-                    catch(Exception e){error("목록 처리 오류: "+e.getMessage(),onRetry);}
+                    catch(Exception e){error("영상 목록을 열지 못했어요.",onRetry);}
                     LogosMotion.reveal(page);
                 });
             }catch(Exception e){
-                final String why=e.getMessage();
                 handler.post(()->{
                     if(isFinishing()||job!=generation)return;
                     page.removeAllViews();
-                    // Keep quick record, schedules and the library available
-                    // even when the catalog API fails or times out.
-                    if("home".equals(current)){
-                        renderHomeLiveCard();
-                        error("영상 목록을 불러올 수 없어요. 연결을 확인해 주세요.",onRetry);
-                        homeQuickActions();
-                    }else error("인터넷 연결 또는 방송 서버를 확인해 주세요.\n"+why,onRetry);
-                    if(!"home".equals(current))LogosMotion.reveal(page);
+                    error("영상 목록을 불러오지 못했어요. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.",onRetry);
+                    LogosMotion.reveal(page);
                 });
             }
         });
@@ -1678,15 +2347,96 @@ public final class MobileHomeActivity extends Activity {
      * the network feed loads. Only the feed itself fades in after data arrives.
      */
     private void loadHome(){
-        renderHomeLiveCard();
-        pageHeading("최근 예배 · 찬양","최근 영상부터 편하게 이어서 볼 수 있어요");
+        ChurchGuideData.Archive archive=new ChurchGuideData.Archive(ChurchGuideData::news);
+        java.util.Map<ChurchGuideData.NewsTopic,LinearLayout> topics=new java.util.EnumMap<>(ChurchGuideData.NewsTopic.class);
+        for(HomeLayout.Card card:homeCards)buildHomeTile(card,archive,topics);
+        arrangeHomeCards(null);
+        if(!topics.isEmpty())loadHomeNewsTopics(archive,topics);
+    }
+
+    private HomeTile buildHomeTile(HomeLayout.Card card,ChurchGuideData.Archive archive,
+        java.util.Map<ChurchGuideData.NewsTopic,LinearLayout> topics){
+        HomeTile tile=new HomeTile(card);
+        homeTiles.put(card,tile);
+        switch(card){
+            case SEARCH: homeSearch(tile.body); break;
+            case LIVE: renderHomeLiveCard(tile.body); break;
+            case VIDEOS: loadHomeVideoFeed(tile.body); break;
+            case BULLETIN: homeBulletinCard(tile.body,card.title); break;
+            case WORSHIP:
+                addMenuAction(tile.body,card.title,LogosIcons.Icon.CALENDAR,()->openChurchGuide(ChurchGuideActivity.WORSHIP));
+                break;
+            case NEWSPAPER: homeNewspaperCard(tile.body); break;
+            case NEWS: homeNewsCard(tile,archive); break;
+            default:
+                pageHeading(tile.body,card.title,null);
+                LinearLayout panel=menuGroup(tile.body);
+                TextView status=text("최근 소식을 확인하는 중…",13,AppleStyle.SECONDARY,false);
+                status.setPadding(dp(15),dp(11),dp(15),dp(11));
+                panel.addView(status);
+                topics.put(card.topic,panel);
+                break;
+        }
+        return tile;
+    }
+
+    private void arrangeHomeCards(View anchor){
+        int oldTop=anchor==null?0:screenY(anchor);
+        ScrollView positionedScroll=scroll;
+        LinearLayout positionedPage=page;
+        // ponytail: Reuse mounted previews so reordering never waits for a feed to reload.
+        for(HomeTile tile:homeTiles.values()){
+            if(tile.getParent() instanceof ViewGroup)((ViewGroup)tile.getParent()).removeView(tile);
+        }
+        page.removeAllViews();
+        if(homeCards.isEmpty()){
+            pageHeading("홈 카드가 없어요",homeEditing?"상단의 카드 추가에서 원하는 카드를 골라 주세요.":
+                "화면을 3초 동안 꾹 눌러 카드를 추가할 수 있어요.");
+            return;
+        }
+        LinearLayout guide=null;
+        for(int index=0;index<homeCards.size();index++){
+            HomeLayout.Card card=homeCards.get(index);
+            HomeTile tile=homeTiles.get(card);
+            tile.showControls(index);
+            if(!homeEditing&&card.isChurchGuide()){
+                if(guide==null){
+                    if(index+1<homeCards.size()&&homeCards.get(index+1).isChurchGuide())
+                        page.addView(text("교회 안내",21,AppleStyle.INK,true),verticalSpace(0,0));
+                    guide=menuGroup();
+                }else{
+                    View separator=new View(this);
+                    separator.setBackgroundColor(AppleStyle.SEPARATOR);
+                    LinearLayout.LayoutParams inset=new LinearLayout.LayoutParams(-1,dp(1));
+                    inset.setMarginStart(dp(16));
+                    guide.addView(separator,inset);
+                }
+                guide.addView(tile,new LinearLayout.LayoutParams(-1,-2));
+            }else{
+                guide=null;
+                page.addView(tile,verticalSpace(0,homeEditing?8:0));
+            }
+        }
+        if(anchor!=null)positionedPage.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener(){
+            @Override public boolean onPreDraw(){
+                positionedPage.getViewTreeObserver().removeOnPreDrawListener(this);
+                if(scroll==positionedScroll&&anchor.isAttachedToWindow()){
+                    scroll.scrollBy(0,screenY(anchor)-oldTop);
+                    if(draggedTile!=null)positionHomeDrag();
+                }
+                return true;
+            }
+        });
+    }
+
+    private void loadHomeVideoFeed(LinearLayout parent){
+        pageHeading(parent,"최근 예배 · 찬양","최근 영상부터 편하게 이어서 볼 수 있어요");
         final LinearLayout feed=column();
         TextView loading=text("최근 영상 불러오는 중…",13,AppleStyle.SECONDARY,false);
         loading.setGravity(Gravity.CENTER);
         loading.setPadding(dp(5),dp(26),dp(5),dp(27));
         feed.addView(loading);
-        page.addView(feed,verticalSpace(0,4));
-        homeQuickActions();
+        parent.addView(feed,verticalSpace(0,4));
         final int job=generation;
         workers.execute(()->{
             try{
@@ -1802,7 +2552,8 @@ public final class MobileHomeActivity extends Activity {
         cover.setBackground(bg(AppleStyle.CANVAS,13));
         panel.addView(cover,new LinearLayout.LayoutParams(-1,dp(170)));
         loadImage(cover,image);
-        TextView desc=text("추천 영상 바로보기  ▶",14,AppleStyle.INK,true);
+        TextView desc=text("추천 영상 바로보기",14,AppleStyle.INK,true);
+        LogosIcons.start(desc,LogosIcons.Icon.PLAY);
         desc.setPadding(dp(5),dp(10),0,0);
         panel.addView(desc);
         resultsParent().addView(panel,verticalSpace(5,15));
@@ -1813,9 +2564,11 @@ public final class MobileHomeActivity extends Activity {
         TextView t=text(title,18,AppleStyle.INK,true);
         bar.addView(t,new LinearLayout.LayoutParams(0,-2,1));
         if(more!=null){
-            Button b=button("더보기 ›");
+            Button b=button("더보기");
+            LogosIcons.end(b,LogosIcons.Icon.CHEVRON);
             b.setOnClickListener(v->more.run());
-            bar.addView(b,new LinearLayout.LayoutParams(dp(84),dp(48)));
+            b.setMinHeight(dp(48));
+            bar.addView(b,new LinearLayout.LayoutParams(-2,-2));
         }
         resultsParent().addView(bar,verticalSpace(13,7));
     }
@@ -1848,7 +2601,7 @@ public final class MobileHomeActivity extends Activity {
         title.setMaxLines(3);
         title.setEllipsize(TextUtils.TruncateAt.END);
         info.addView(title,new LinearLayout.LayoutParams(-1,-2));
-        TextView date=text(item.optString("date","")+"   ▶ 재생",12,AppleStyle.SECONDARY,false);
+        TextView date=text(item.optString("date","")+"   재생",12,AppleStyle.SECONDARY,false);
         date.setPadding(0,dp(8),0,0);
         info.addView(date,new LinearLayout.LayoutParams(-1,-2));
         String topicLabel=item.optString("topic_label","");
@@ -1856,8 +2609,9 @@ public final class MobileHomeActivity extends Activity {
             TextView match=text(topicLabel,12,AppleStyle.SECONDARY,false);match.setPadding(0,dp(4),0,0);info.addView(match);
         }
         if(customDownload!=null||url.startsWith("https://")||url.startsWith("http://")){
-            Button download=button("↓ 다운로드");download.setTextSize(12);
-            download.setContentDescription(name+" 오프라인 다운로드");
+            Button download=button("다운로드");download.setTextSize(12);
+            LogosIcons.start(download,LogosIcons.Icon.DOWNLOAD);
+            download.setContentDescription(name+" 다운로드");
             LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-2,dp(48));
             size.topMargin=dp(5);info.addView(download,size);
             DownloadBinding binding=new DownloadBinding(download,name,offlineDate,url,content,alternate);
@@ -1911,17 +2665,17 @@ public final class MobileHomeActivity extends Activity {
                 java.util.List<OfflineQueue.Job> jobs=OfflineJobs.list(this);
                 java.util.List<OfflineStore.Item> saved=OfflineStore.list(this);
                 for(DownloadBinding binding:bindings){
-                    String label="↓ 다운로드";
+                    String label="다운로드";
                     for(OfflineStore.Item item:saved){
                         if(OfflineIdentity.matches(item.identity,item.title,item.date,binding.content,binding.title,
                             binding.alternate,binding.date,binding.url)){
-                            label="▶ 저장본 재생";break;
+                            label="저장본 재생";break;
                         }
                     }
-                    if(!label.equals("▶ 저장본 재생"))for(OfflineQueue.Job job:jobs)if(
+                    if(!label.equals("저장본 재생"))for(OfflineQueue.Job job:jobs)if(
                         OfflineIdentity.matches(job.id,job.title,job.date,binding.content,binding.title,binding.alternate,binding.date,binding.url)){
-                        label="downloading".equals(job.state)?"↓ 저장 중":
-                            "waiting".equals(job.state)?"◷ 대기 중":"↻ 다시 시도";break;
+                        label="downloading".equals(job.state)?"저장 중":
+                            "waiting".equals(job.state)?"대기 중":"다시 시도";break;
                     }
                     labels.add(label);
                 }
@@ -1932,6 +2686,7 @@ public final class MobileHomeActivity extends Activity {
                 for(int i=0;i<Math.min(bindings.size(),labels.size());i++){
                     DownloadBinding binding=bindings.get(i);String label=labels.get(i);
                     binding.button.setText(label);binding.button.setContentDescription(binding.title+" "+label);
+                    LogosIcons.start(binding.button,"저장본 재생".equals(label)?LogosIcons.Icon.PLAY:LogosIcons.Icon.DOWNLOAD);
                 }
                 if(downloadButtons.size()!=bindings.size())handler.post(refreshDownloadLabels);
             });
@@ -1981,7 +2736,7 @@ public final class MobileHomeActivity extends Activity {
                 handler.post(()->{
                     if(requestId!=generation||isFinishing())return;
                     if(!append){page.removeAllViews();pageHeading(title,"영상 목록");addYbsSubcategoryButton(key);}
-                    error("영상 목록을 불러오지 못했어요.\n"+error.getMessage(),()->fetchCategory(title,key,number,append));
+                    error("영상 목록을 불러오지 못했어요. 다시 시도해 주세요.",()->fetchCategory(title,key,number,append));
                 });
             }
         });
@@ -1989,7 +2744,8 @@ public final class MobileHomeActivity extends Activity {
     private void addYbsSubcategoryButton(String key){
         YbsCatalog.Group group=YbsCatalog.group(key);
         if(group==null)return;
-        Button details=button("YBSTV 세부 분류 보기   ›");
+        Button details=button("YBSTV 세부 분류 보기");
+        LogosIcons.end(details,LogosIcons.Icon.CHEVRON);
         page.addView(details,verticalSpace(0,12));
         details.setOnClickListener(v->showYbsGroup(group.key));
     }
@@ -2120,7 +2876,7 @@ public final class MobileHomeActivity extends Activity {
     private void renderLiveWelcome(){
         lastLiveState="";
         page.removeAllViews();
-        pageHeading("● 라이브 생방송","방송 일정에 따라 서버가 영상을 열면 재생할 수 있어요");
+        pageHeading("라이브 생방송","방송 일정에 따라 서버가 영상을 열면 재생할 수 있어요");
         TextView tip=text("실시간 방송 상태를 확인하고 있어요.\n"+
             "자동 대기가 켜져 있으면 방송 시작 후 이 화면에서 바로 입장합니다.",15,AppleStyle.INK,false);
         tip.setPadding(dp(16),dp(16),dp(16),dp(16));
@@ -2149,12 +2905,12 @@ public final class MobileHomeActivity extends Activity {
                         lastLiveState=failure;
                         page.removeAllViews();
                         pageHeading("라이브 연결 상태","방송 상태를 확인할 수 없습니다");
-                        error(why,()->renderLiveWelcome());
+                        error("인터넷 연결을 확인한 뒤 다시 시도해 주세요.",()->renderLiveWelcome());
                         LogosMotion.reveal(page);
                     }
                 }else{
                     try{handleLive(new JSONObject(raw));}
-                    catch(Exception error){error("방송 정보 처리 오류: "+error.getMessage(),this::fetchLive);}
+                    catch(Exception error){error("방송 정보를 읽지 못했어요. 다시 시도해 주세요.",this::fetchLive);}
                 }
                 handler.removeCallbacks(liveTimer);
                 if(foreground && !"off".equals(AppSettings.get(this,AppSettings.LIVE_AUTO_RECORD,"off"))
@@ -2172,18 +2928,18 @@ public final class MobileHomeActivity extends Activity {
         String flag=live.optString("liveflag","");
         String stream=live.optString("url","");
         String notice=live.optString("livebr","");
+        boolean open="Y".equals(flag)&&(stream.startsWith("http://")||stream.startsWith("https://"));
+        LiveBroadcastApi.publishWatchCheck(this,flag,open);
         String signature=flag+"|"+stream+"|"+notice;
         // Scheduled 20-second live checks must not redraw an unchanged
         // screen and restart its appearance animation on every poll.
         if(signature.equals(lastLiveState))return;
         lastLiveState=signature;
         page.removeAllViews();
-        if("Y".equals(flag)&&stream.startsWith("http")){
-            pageHeading("● 방송 중","현재 시청 가능한 라이브 방송이 있어요");
-            TextView ready=text("지금 방송 중입니다.  ▶",17,AppleStyle.INK,true);
-            ready.setPadding(dp(17),dp(18),dp(17),dp(18));
-            ready.setTextColor(AppleStyle.ACCENT);
-            ready.setBackground(bg(AppleStyle.SOFT_RED,17));
+        if(open){
+            pageHeading("방송 중",null);
+            Button ready=AppleStyle.button(this,"라이브 시청",true);
+            LogosIcons.start(ready,LogosIcons.Icon.PLAY);
             page.addView(ready,verticalSpace(8,10));
             ready.setOnClickListener(v->openLive(stream,live.optString("finishTime","")));
             if(AppSettings.enabled(this,AppSettings.LIVE_WAIT)&&foreground&&!liveOpened){
@@ -2191,15 +2947,23 @@ public final class MobileHomeActivity extends Activity {
                 openLive(stream,live.optString("finishTime",""));
             }
         }else{
-            pageHeading("방송 시작 대기 중","방송 가능 시각에는 자동으로 입장할 수 있어요");
-            TextView info=text(notice.isEmpty()?"현재 방송이 열리지 않았습니다.":notice,
-                15,AppleStyle.INK,false);
-            info.setPadding(dp(14),dp(19),dp(14),dp(19));
-            info.setBackground(bg(AppleStyle.SURFACE,16));
-            page.addView(info,verticalSpace(9,14));
+            pageHeading("지금은 방송 중이 아니에요",null);
+            Button recent=AppleStyle.button(this,"지난 예배 보기",true);
+            recent.setOnClickListener(v->choose("sermons"));
+            page.addView(recent,verticalSpace(3,8));
+            LinearLayout schedule=menuGroup(page);
+            addMenuAction(schedule,"생방송 일정",LogosIcons.Icon.PLAY,()->{
+                prepareInternalNavigation();
+                ChurchGuideActivity.openOfficial(this,"https://www.yonsei.or.kr/mc/include/live_schedule.html");
+            });
+            addMenuAction(schedule,"교회 예배 시간",LogosIcons.Icon.CALENDAR,()->openChurchGuide(ChurchGuideActivity.WORSHIP));
+            if(!notice.trim().isEmpty()){
+                addMenuAction(schedule,"방송 서버 안내",LogosIcons.Icon.CLOCK,()->
+                    new android.app.AlertDialog.Builder(this).setTitle("방송 서버 안내")
+                    .setMessage(notice).setPositiveButton("닫기",null).show());
+            }
             if(AppSettings.enabled(this,AppSettings.LIVE_WAIT)){
-                TextView poll=text("자동 확인 중 · "+(AppSettings.pollMs(this)/1000)+
-                    "초 간격 · 라이브 화면을 열어 두세요",12,AppleStyle.ACCENT,false);
+                TextView poll=text("이 화면을 열어 두면 방송이 시작될 때 자동으로 입장해요",12,AppleStyle.SECONDARY,false);
                 page.addView(poll,verticalSpace(2,6));
             }else{
                 Button again=button("방송 다시 확인");
@@ -2236,11 +3000,17 @@ public final class MobileHomeActivity extends Activity {
     private void openStream(String url){openStream(url,null,null);}
     private void openStream(String url,String title){openStream(url,title,null);}
     private void openStream(String url,String title,String date){
+        openStream(url,title,date,null,null,null);
+    }
+    private void openStream(String url,String title,String date,String thumbnail,String identity,String alternate){
         try{
             Intent intent=new Intent(this,Class.forName(playbackActivityName()));
             intent.putExtra("bannerUrl",url);
             if(title!=null&&!title.isEmpty())intent.putExtra("session_title",title);
             if(date!=null&&!date.isEmpty())intent.putExtra("session_date",date);
+            if(identity!=null)intent.putExtra("offline_id",identity);
+            if(alternate!=null)intent.putExtra("offline_alt",alternate);
+            if(thumbnail!=null)intent.putExtra("offline_thumbnail",thumbnail);
             // Mobile player now lives in the same Android task as Home:
             // no NEW_TASK jump, and system Back can reveal the catalog.
             LogosMotion.start(this,intent);
@@ -2264,6 +3034,11 @@ public final class MobileHomeActivity extends Activity {
             }
             Intent intent=new Intent(this,Class.forName(playbackActivityName()));
             intent.putExtra("Video",(Serializable)obj);
+            intent.putExtra("offline_id",data.optString("offline_id",""));
+            intent.putExtra("offline_title",data.optString("title",""));
+            intent.putExtra("offline_alt",data.optString("offline_alt",""));
+            intent.putExtra("offline_thumbnail",data.optString("thumbnail",""));
+            intent.putExtra("session_date",data.optString("offline_date",data.optString("date","")));
             intent.putExtra("play_key",key);
             // Mobile player now lives in the same Android task as Home:
             // no NEW_TASK jump, and system Back can reveal the catalog.

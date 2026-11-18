@@ -96,14 +96,17 @@ final class OfflineStore {
     static synchronized Item findSaved(Context context,String identity,String title,String date){
         for(Item item:list(context)){
             if(!item.identity.isEmpty()&&item.identity.equals(identity))return item;
-            if(item.identity.isEmpty()&&title!=null&&title.equals(item.title)&&date!=null&&
+            if(!OfflineIdentity.isAudio(identity)&&item.identity.isEmpty()&&title!=null&&title.equals(item.title)&&date!=null&&
                !date.isEmpty()&&date.equals(item.date))return item;
         }
         return null;
     }
     static synchronized Item findSermon(Context context,String content,String title,String alternate,String date,String url){
+        return findSermon(context,content,title,alternate,date,url,false);
+    }
+    static synchronized Item findSermon(Context context,String content,String title,String alternate,String date,String url,boolean audioOnly){
         for(Item item:list(context))if(OfflineIdentity.matches(item.identity,item.title,item.date,
-            content,title,alternate,date,url))return item;
+            content,title,alternate,date,url,audioOnly))return item;
         return null;
     }
     static File thumbnail(Context context,Item item)throws IOException{

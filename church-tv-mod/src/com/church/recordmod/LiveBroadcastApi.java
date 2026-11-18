@@ -58,9 +58,13 @@ public final class LiveBroadcastApi {
                 String msg=json.optString("livebr","");
                 boolean valid="Y".equalsIgnoreCase(flag)&&
                     (url.startsWith("https://")||url.startsWith("http://"));
+                publishWatchCheck(context,flag,valid);
                 return new LiveInfo(valid,valid?url:null,
                     msg.isEmpty()?"방송 시작 대기":msg);
             }
         }finally{con.disconnect();}
+    }
+    static void publishWatchCheck(Context context,String flag,boolean open){
+        if(open||"N".equalsIgnoreCase(flag))ChurchQuickWidget.showWatchCheck(context,open);
     }
 }

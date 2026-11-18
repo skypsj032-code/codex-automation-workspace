@@ -32,16 +32,19 @@ final class OfflineTransfer {
     private static final Pattern ATTRIBUTE=Pattern.compile("(?i)(?:^|,)\\s*([A-Z0-9-]+)=(?:\"([^\"]*)\"|([^,]*))");
     private OfflineTransfer(){}
     static Result download(String url,File destination,Progress progress,Cancel cancel)throws IOException{
+        return download(url,destination,progress,cancel,false);
+    }
+    static Result download(String url,File destination,Progress progress,Cancel cancel,boolean audioOnly)throws IOException{
         if(destination==null)throw new IOException("저장 위치가 없습니다");
         try{
-            return transfer(url,destination,progress,cancel);
+            return transfer(url,destination,progress,cancel,audioOnly);
         }catch(Exception error){
             destination.delete();
             if(error instanceof IOException)throw (IOException)error;
             throw new IOException("다운로드 오류: "+error.getMessage(),error);
         }
     }
-    private static Result transfer(String url,File destination,Progress progress,Cancel cancel)throws IOException{
+    private static Result transfer(String url,File destination,Progress progress,Cancel cancel,boolean audioOnly)throws IOException{
         String target=validUrl(url,null);
         for(int depth=0;depth<6;depth++){
             check(cancel);
@@ -67,7 +70,7 @@ final class OfflineTransfer {
                     }
                     String playlist=readPlaylist(in,cancel);
                     if(!playlist.trim().startsWith("#EXTM3U"))throw new IOException("HLS 목록을 확인하지 못했습니다");
-                    String variant=chooseVariant(playlist,target);
+                    String variant=chooseVariant(playlist,target,audioOnly);
                     if(variant!=null){target=variant;continue;}
                     return downloadPlaylist(playlist,target,destination,progress,cancel);
                 }
@@ -109,15 +112,15 @@ final class OfflineTransfer {
         while(m.find())if(name.equalsIgnoreCase(m.group(1)))return m.group(2)!=null?m.group(2):m.group(3).trim();
         return null;
     }
-    private static String chooseVariant(String playlist,String base)throws IOException{
-        String best=null;long bestRate=-1;boolean bestBelow=false,bestVideo=false;
+    private static String chooseVariant(String playlist,String base,boolean audioOnly)throws IOException{
+        String best=null,audioGroup=null;long bestRate=-1;boolean bestBelow=false,bestPreferred=false;
         String[] lines=playlist.split("\\r?\\n");
         for(String raw:lines){
             String line=raw.trim();
             if(line.startsWith("#EXT-X-SESSION-KEY:"))
                 throw new IOException("보호된 영상은 다운로드할 수 없습니다");
             String mediaType=line.startsWith("#EXT-X-MEDIA:")?attr(line,"TYPE"):null;
-            if(("AUDIO".equalsIgnoreCase(mediaType)||"VIDEO".equalsIgnoreCase(mediaType))&&attr(line,"URI")!=null)
+            if(!audioOnly&&("AUDIO".equalsIgnoreCase(mediaType)||"VIDEO".equalsIgnoreCase(mediaType))&&attr(line,"URI")!=null)
                 throw new IOException("영상과 음성이 분리된 형식은 아직 저장할 수 없습니다");
         }
         for(int i=0;i<lines.length;i++){
@@ -135,13 +138,27 @@ final class OfflineTransfer {
             boolean video=attr(line,"RESOLUTION")!=null||codecNames.contains("avc")||
                 codecNames.contains("hvc")||codecNames.contains("hev")||
                 codecNames.contains("vp09")||codecNames.contains("av01");
+            boolean preferred=audioOnly?(!video&&codecNames.startsWith("mp4a")):video;
             // Prefer the best stream up to roughly 4 Mbps; fall back to the smallest above it.
             boolean below=rate<=4000000L;
-            if(best==null||(video&&!bestVideo)||(video==bestVideo&&
+            if(best==null||(preferred&&!bestPreferred)||(preferred==bestPreferred&&
                 ((below&&!bestBelow)||(below==bestBelow&&(below?rate>bestRate:rate<bestRate))))){
-                best=candidate;bestRate=rate;bestBelow=below;bestVideo=video;
+                best=candidate;bestRate=rate;bestBelow=below;bestPreferred=preferred;audioGroup=attr(line,"AUDIO");
             }
             i=j;
+        }
+        if(audioOnly&&!bestPreferred&&audioGroup!=null){
+            String first=null;
+            for(String raw:lines){
+                String line=raw.trim();
+                if(!line.startsWith("#EXT-X-MEDIA:")||!"AUDIO".equalsIgnoreCase(attr(line,"TYPE"))||
+                    !audioGroup.equals(attr(line,"GROUP-ID")))continue;
+                String uri=attr(line,"URI");
+                if(uri==null)continue;
+                if("YES".equalsIgnoreCase(attr(line,"DEFAULT")))return validUrl(uri,base);
+                if(first==null)first=uri;
+            }
+            if(first!=null)return validUrl(first,base);
         }
         return best;
     }

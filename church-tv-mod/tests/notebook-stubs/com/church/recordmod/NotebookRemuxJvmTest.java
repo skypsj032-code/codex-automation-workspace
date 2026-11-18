@@ -20,6 +20,11 @@ public class NotebookRemuxJvmTest {
   StreamFinalizer.remux(legacyInput,legacyOutput,false);
   check(MediaMuxer.lastTracks.size()==2&&Files.readAllBytes(legacyInput.toPath()).length==4,
       "file-based video finalization still keeps both tracks and leaves its source untouched");
+  File limited=new File(root,"widget-timed.m4a");
+  StreamFinalizer.remux(legacyInput,limited,true,60000L);
+  check(MediaMuxer.lastTimes.equals(java.util.Arrays.asList(0L,21333L)),
+      "a timed widget recording writes only complete frames within the selected duration");
+  check(Files.readAllBytes(legacyInput.toPath()).length==4,"timed export must leave the capture intact");
   MediaExtractor.register("content://media/silent",video);
   boolean failed=false;try{StreamFinalizer.remux(new android.content.Context(),Uri.parse("content://media/silent"),new File(root,"silent.m4a"),true);}catch(IOException expected){failed=true;}
   check(failed,"a video without audio fails");

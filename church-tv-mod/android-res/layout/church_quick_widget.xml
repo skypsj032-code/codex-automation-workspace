@@ -1,61 +1,46 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent"
-    android:padding="6dp" android:orientation="vertical">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
-        android:orientation="vertical" android:background="@drawable/church_widget_bg"
-        android:padding="12dp">
-        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp"
-            android:layout_weight="1" android:gravity="center_vertical"
-            android:orientation="horizontal">
-            <TextView android:id="@+id/church_widget_header"
-                android:layout_width="wrap_content" android:layout_height="match_parent"
-                android:gravity="center_vertical" android:text="✝ 로고스박스"
-                android:textColor="#CA1C32" android:textStyle="bold" android:textSize="12sp"
-                android:paddingRight="5dp" />
-            <TextView android:id="@+id/church_widget_status"
-                android:layout_width="0dp" android:layout_weight="1"
-                android:layout_height="match_parent" android:gravity="center_vertical"
-                android:ellipsize="end" android:maxLines="1"
-                android:text="준비됨" android:textSize="11sp" android:textColor="#6E6E73"/>
-            <TextView android:id="@+id/church_widget_duration"
-                android:layout_width="69dp" android:layout_height="37dp"
-                android:gravity="center" android:text="⏱ 무제한"
-                android:textColor="#1D1D1F" android:textSize="11sp"
-                android:layout_marginRight="4dp"
-                android:background="@drawable/church_widget_button"/>
-            <TextView android:id="@+id/church_widget_schedules"
-                android:layout_width="46dp" android:layout_height="37dp"
-                android:gravity="center" android:text="예약"
-                android:textColor="#1D1D1F" android:textSize="12sp"
-                android:background="@drawable/church_widget_button"/>
-        </LinearLayout>
-        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp"
-            android:layout_weight="1" android:orientation="horizontal"
+    android:padding="4dp" android:orientation="vertical">
+    <LinearLayout style="@style/ChurchWidgetShell"
+        android:layout_height="wrap_content" android:padding="6dp">
+        <LinearLayout android:id="@+id/church_widget_idle_actions"
+            android:layout_width="match_parent" android:layout_height="52dp"
+            android:orientation="horizontal" android:layout_marginBottom="6dp"
             android:gravity="center_vertical">
-            <TextView android:id="@+id/church_widget_live"
-                android:layout_width="0dp" android:layout_weight="1"
-                android:layout_height="42dp" android:gravity="center"
-                android:text="▶ 라이브" android:textSize="13sp" android:textStyle="bold"
-                android:textColor="#1D1D1F" android:layout_marginRight="3dp"
-                android:background="@drawable/church_widget_button"/>
-            <TextView android:id="@+id/church_widget_video"
-                android:layout_width="0dp" android:layout_weight="1"
-                android:layout_height="42dp" android:gravity="center"
-                android:text="● 라이브&#10;녹화" android:textSize="11sp" android:textStyle="bold"
-                android:textColor="#FFFFFF" android:layout_marginRight="3dp"
-                android:background="@drawable/church_widget_button_primary"/>
-            <TextView android:id="@+id/church_widget_audio"
-                android:layout_width="0dp" android:layout_weight="1"
-                android:layout_height="42dp" android:gravity="center"
-                android:text="♫ 라이브&#10;녹음" android:textSize="11sp" android:textStyle="bold"
-                android:textColor="#1D1D1F" android:layout_marginRight="3dp"
-                android:background="@drawable/church_widget_button"/>
-            <TextView android:id="@+id/church_widget_stop"
-                android:layout_width="0dp" android:layout_weight="1"
-                android:layout_height="42dp" android:gravity="center"
-                android:text="■ 중지" android:textSize="13sp" android:textStyle="bold"
-                android:textColor="#1D1D1F" android:background="@drawable/church_widget_button"/>
+            <LinearLayout android:id="@+id/church_widget_live" style="@style/ChurchWidget.GroupAction"
+                android:layout_weight="1.12" android:orientation="horizontal"
+                android:background="@drawable/church_widget_watch_surface" android:contentDescription="라이브 보기">
+                <ImageView style="@style/ChurchWidget.PlayIcon" android:src="@drawable/logos_ic_play"/>
+                <TextView style="@style/ChurchWidget.LiveTitle" android:text="@string/church_widget_live_label"/>
+            </LinearLayout>
+            <LinearLayout android:layout_width="0dp" android:layout_height="match_parent"
+                android:layout_weight="2" android:layout_marginStart="8dp"
+                android:gravity="center_vertical" android:orientation="horizontal"
+                android:background="@drawable/church_widget_footer_surface">
+                <LinearLayout android:id="@+id/church_widget_library" style="@style/ChurchWidget.QuickAction"
+                    android:contentDescription="보관함">
+                    <ImageView style="@style/ChurchWidget.QuickIcon" android:src="@drawable/logos_ic_archive"/>
+                    <TextView style="@style/ChurchWidget.ActionLabel" android:text="보관함"/>
+                </LinearLayout>
+                <FrameLayout style="@style/ChurchWidgetDivider"/>
+                <LinearLayout android:id="@+id/church_widget_video" style="@style/ChurchWidget.QuickAction"
+                    android:contentDescription="라이브 녹화">
+                    <ImageView style="@style/ChurchWidget.QuickIcon" android:src="@drawable/logos_ic_record"/>
+                    <TextView style="@style/ChurchWidget.ActionLabel" android:text="녹화"/>
+                </LinearLayout>
+                <FrameLayout style="@style/ChurchWidgetDivider"/>
+                <LinearLayout android:id="@+id/church_widget_audio" style="@style/ChurchWidget.QuickAction"
+                    android:contentDescription="라이브 녹음">
+                    <ImageView style="@style/ChurchWidget.QuickIcon" android:src="@drawable/logos_ic_mic"/>
+                    <TextView style="@style/ChurchWidget.ActionLabel" android:text="녹음"/>
+                </LinearLayout>
+            </LinearLayout>
         </LinearLayout>
+        <include layout="@layout/church_widget_footer"
+            android:layout_width="match_parent" android:layout_height="48dp" android:layout_weight="0"/>
+        <include layout="@layout/church_widget_active_actions"
+            android:layout_width="match_parent" android:layout_height="48dp"
+            android:layout_weight="0" android:layout_marginTop="6dp"/>
     </LinearLayout>
 </LinearLayout>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="132dp" android:minHeight="126dp"
+    android:targetCellWidth="2" android:targetCellHeight="2"
+    android:initialLayout="@layout/church_widget_watch"
+    android:previewLayout="@layout/church_widget_watch"
+    android:widgetCategory="home_screen" android:updatePeriodMillis="0"/>

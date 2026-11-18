@@ -12,6 +12,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.MediaStore;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -53,6 +54,7 @@ public final class RecordingLibraryActivity extends Activity {
     private LinearLayout list;
     private ScrollView listScroll;
     private String filter="all";
+    private boolean downloadJobsExpanded;
     private int resumeCount=0;
     private String lastFingerprint="";
     private boolean lastPendingNaming=false;
@@ -64,7 +66,7 @@ public final class RecordingLibraryActivity extends Activity {
     private final Runnable offlinePoll=new Runnable(){
         @Override public void run(){
             boolean active=OfflineDownloadService.isActive();
-            if(active&&offlineProgress!=null)offlineProgress.setText("↓ "+OfflineDownloadService.status());
+            if(active&&offlineProgress!=null)offlineProgress.setText(OfflineDownloadService.status());
             boolean finished=wasDownloading&&!active;
             if(finished||!queueFingerprint().equals(lastQueueFingerprint)){
                 String status=OfflineDownloadService.status();
@@ -159,11 +161,8 @@ public final class RecordingLibraryActivity extends Activity {
         String base=table.equals(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI)?
             android.os.Environment.DIRECTORY_MUSIC:android.os.Environment.DIRECTORY_MOVIES;
         String path=base+"/"+folder+"/";
-        String where=MediaStore.MediaColumns.RELATIVE_PATH+" = ? AND "+
-            MediaStore.MediaColumns.OWNER_PACKAGE_NAME+" = ? AND "+
-            MediaStore.MediaColumns.IS_PENDING+" = 0";
         try(Cursor c=getContentResolver().query(table,columns,
-                where,new String[]{path,getPackageName()},
+                RecordingService.OWNED_FINISHED_MEDIA,new String[]{path,getPackageName()},
                 MediaStore.MediaColumns.DATE_ADDED+" DESC")){
             if(c==null)return;
             while(c.moveToNext()){
@@ -186,7 +185,7 @@ public final class RecordingLibraryActivity extends Activity {
         AppleStyle.window(this);
         files.clear();
         query(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,"연세중앙교회 녹화");
-        query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,"연세중앙교회 녹음");
+        query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,RecordingService.AUDIO_FOLDER);
         query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,"로고스박스 편집");
         queryOffline();
         Collections.sort(files,new Comparator<Entry>(){
@@ -209,77 +208,122 @@ public final class RecordingLibraryActivity extends Activity {
 
         LinearLayout header=row();
         TextView title=AppleStyle.label(this,notebookSelection?"보낼 파일 선택":"내 보관함",24,AppleStyle.INK,true);
-        header.addView(title,new LinearLayout.LayoutParams(0,dp(46),1));
+        header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         Button refresh=AppleStyle.button(this,"새로고침",false);
         refresh.setTextSize(13);
+        refresh.setMinimumHeight(dp(48));
+        AppleStyle.quietAction(refresh,false);
         refresh.setContentDescription("보관함 새로고침");
         refresh.setOnClickListener(v->show());
-        header.addView(refresh,new LinearLayout.LayoutParams(dp(91),dp(43)));
+        header.addView(refresh,new LinearLayout.LayoutParams(-2,-2));
         list.addView(header,block(0,2));
-        long bytes=0;for(Entry e:files)bytes+=e.bytes;
-        TextView summary=AppleStyle.label(this,
-            (notebookSelection?"파일을 누르면 NotebookLM으로 보낼 준비를 해요.\n":"")+
-            "저장한 영상·음성 "+files.size()+"개  ·  "+size(bytes),
-            13,AppleStyle.SECONDARY,false);
-        list.addView(summary,block(0,14));
-        wasDownloading=OfflineDownloadService.isActive();
-        offlineProgress=null;
-        if(wasDownloading){
-            offlineProgress=AppleStyle.label(this,"↓ "+OfflineDownloadService.status(),13,AppleStyle.ACCENT,true);
-            offlineProgress.setPadding(dp(12),dp(10),dp(12),dp(10));
-            offlineProgress.setBackground(AppleStyle.rounded(this,AppleStyle.SOFT_RED,12));
-            list.addView(offlineProgress,block(0,10));
-        }
-        for(OfflineQueue.Job job:OfflineJobs.list(this))addDownloadJob(job);
-
-        final List<File> recoverable=RecordingRecovery.pending(this);
-        if(!recoverable.isEmpty()){
-            Button recover=AppleStyle.button(this,
-                "저장되지 않은 녹화 원본 "+recoverable.size()+"개 · 복구하기  ›",true);
-            recover.setOnClickListener(v->showRecoveryList());
-            list.addView(recover,block(0,13));
-        }
-        if(RecordingNames.hasPending(this)){
-            Button rename=AppleStyle.button(this,"새 녹화 파일 이름 정하기  ›",false);
-            rename.setTextColor(AppleStyle.ACCENT);
-            rename.setOnClickListener(v->
-                startActivity(new Intent(this,RecordingNameActivity.class)));
-            list.addView(rename,block(0,13));
-        }
         LinearLayout filters=row();
+        AppleStyle.segmentBar(filters);
         addFilter(filters,"전체","all");
         addFilter(filters,"다운로드","offline");
         addFilter(filters,"녹화","video");
         addFilter(filters,"녹음","audio");
-        list.addView(filters,block(0,12));
+        list.addView(filters,block(4,10));
+        long bytes=0;for(Entry e:files)bytes+=e.bytes;
+        TextView summary=AppleStyle.label(this,
+            (notebookSelection?"NotebookLM에 보낼 파일을 눌러 주세요.\n":"")+
+            "보관함 전체 "+files.size()+"개  ·  "+size(bytes),
+            13,AppleStyle.SECONDARY,false);
+        list.addView(summary,block(0,10));
+        wasDownloading=OfflineDownloadService.isActive();
+        offlineProgress=null;
+        boolean showsDownloads="all".equals(filter)||"offline".equals(filter);
+        if(wasDownloading&&showsDownloads){
+            offlineProgress=AppleStyle.label(this,OfflineDownloadService.status(),13,AppleStyle.ACCENT,true);
+            offlineProgress.setPadding(dp(12),dp(10),dp(12),dp(10));
+            offlineProgress.setBackground(AppleStyle.rounded(this,AppleStyle.SOFT_RED,12));
+            list.addView(offlineProgress,block(0,10));
+        }
+        List<OfflineQueue.Job> downloads=showsDownloads?OfflineJobs.list(this):java.util.Collections.emptyList();
+        if(!downloads.isEmpty()){
+            int failed=0;
+            for(OfflineQueue.Job job:downloads)if("failed".equals(job.state))failed++;
+            String jobsTitle=failed==downloads.size()?"다운로드 실패 · "+failed+"건":
+                "다운로드 상태 · "+downloads.size()+"건"+(failed>0?" · 실패 "+failed+"건":"");
+            Button jobs=libraryAction(jobsTitle);
+            LogosIcons.end(jobs,downloadJobsExpanded?LogosIcons.Icon.DOWN:LogosIcons.Icon.CHEVRON);
+            if(android.os.Build.VERSION.SDK_INT>=30)
+                jobs.setStateDescription(downloadJobsExpanded?"펼쳐짐":"접힘");
+            jobs.setOnClickListener(v->{downloadJobsExpanded=!downloadJobsExpanded;show();});
+            list.addView(jobs,block(0,6));
+            if(downloadJobsExpanded)for(OfflineQueue.Job job:downloads)addDownloadJob(job);
+        }
+
+        final List<File> recoverable=RecordingRecovery.pending(this);
+        if(!recoverable.isEmpty()){
+            Button recover=libraryAction("저장하지 못한 녹화 "+recoverable.size()+"개 · 복구하기");
+            LogosIcons.end(recover,LogosIcons.Icon.CHEVRON);
+            recover.setOnClickListener(v->showRecoveryList());
+            list.addView(recover,block(0,6));
+        }
+        if(RecordingNames.hasPending(this)){
+            Button rename=libraryAction("저장한 파일 이름 정하기");
+            LogosIcons.end(rename,LogosIcons.Icon.CHEVRON);
+            rename.setOnClickListener(v->
+                startActivity(new Intent(this,RecordingNameActivity.class)));
+            list.addView(rename,block(0,6));
+        }
+        LinearLayout entries=col();
+        entries.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,15));
+        entries.setClipToOutline(true);
         int visible=0;
         for(Entry e:files){
             if(("audio".equals(filter)&&(!e.isAudio()||e.offline))||
                ("video".equals(filter)&&(e.isAudio()||e.offline))||
                ("offline".equals(filter)&&!e.offline))continue;
-            item(e);visible++;
+            if(visible>0){
+                View separator=new View(this);
+                separator.setBackgroundColor(AppleStyle.SEPARATOR);
+                LinearLayout.LayoutParams divider=new LinearLayout.LayoutParams(-1,1);
+                divider.setMarginStart(dp(75));
+                entries.addView(separator,divider);
+            }
+            item(entries,e);visible++;
         }
-        if(visible==0){
+        if(visible>0)list.addView(entries,block(4,8));
+        if(visible==0&&downloads.isEmpty()){
+            String emptyText="offline".equals(filter)?"영상 재생 화면에서 영상이나 음성을 다운로드해 보세요.":
+                "audio".equals(filter)?"녹음을 시작하면 여기에서 들을 수 있어요.":
+                "video".equals(filter)?"녹화를 시작하면 여기에서 볼 수 있어요.":"녹화·녹음하거나 다운로드한 파일을 여기에서 열 수 있어요.";
             TextView empty=AppleStyle.label(this,
                 Build.VERSION.SDK_INT<29&&!"offline".equals(filter)?
                 "이전 안드로이드의 녹화 파일은 내 파일에서 확인해 주세요.\n"+
-                "다운로드한 영상은 보관함에서 볼 수 있어요.":
+                "다운로드한 영상과 음성은 보관함에서 열 수 있어요.":
                 "저장한 "+("audio".equals(filter)?"음성 파일":"video".equals(filter)?"영상":"파일")+
-                "이 없어요.\n녹화하거나 다운로드하면 이곳에서 바로 재생할 수 있어요.",
+                "이 없어요.\n"+emptyText,
                 14,AppleStyle.SECONDARY,false);
             empty.setGravity(Gravity.CENTER);
             empty.setPadding(dp(18),dp(36),dp(18),dp(36));
             empty.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,15));
             list.addView(empty,block(6,12));
         }
+        if(visible==0&&downloads.isEmpty()&&showsDownloads){
+            Button browse=AppleStyle.button(this,"홈에서 영상 찾기",true);
+            browse.setOnClickListener(v->LogosNavigation.go(this,"home"));
+            list.addView(browse,block(0,8));
+        }
         TextView note=AppleStyle.label(this,
-            "파일을 누르면 재생합니다. 편집·이름 변경·공유·삭제는 ⋮ 메뉴에서 사용할 수 있어요.\n다운로드 영상은 앱을 삭제하면 함께 삭제됩니다.",
+            visible==0?"앱을 삭제하면 다운로드한 파일도 지워져요.":
+            "이름 변경과 공유는 파일 옵션에서 할 수 있어요.\n앱을 삭제하면 다운로드한 파일도 지워져요.",
             12,AppleStyle.TERTIARY,false);
         list.addView(note,block(12,0));
 
         whole.addView(LogosNavigation.create(this,"library"),
-            new LinearLayout.LayoutParams(-1,dp(61)));
+            new LinearLayout.LayoutParams(-1,-2));
         if(resumeCount>1)LogosMotion.reveal(list);
+    }
+    private Button libraryAction(String title){
+        Button action=AppleStyle.button(this,title,false);
+        action.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+        action.setMinimumHeight(dp(48));
+        action.setPadding(dp(13),dp(5),dp(13),dp(5));
+        AppleStyle.quietAction(action,false);
+        return action;
     }
     private void queryOffline(){
         for(OfflineStore.Item item:OfflineStore.list(this)){
@@ -290,7 +334,7 @@ public final class RecordingLibraryActivity extends Activity {
     private void addDownloadJob(OfflineQueue.Job job){
         LinearLayout box=col();box.setPadding(dp(12),dp(10),dp(12),dp(10));
         box.setBackground(AppleStyle.bordered(this,AppleStyle.SURFACE,14));
-        TextView name=AppleStyle.label(this,job.title,14,AppleStyle.INK,true);
+        TextView name=AppleStyle.label(this,job.displayTitle(),14,AppleStyle.INK,true);
         name.setMaxLines(2);box.addView(name);
         String status="failed".equals(job.state)?job.message:
             "downloading".equals(job.state)?"다운로드 중":"다운로드 대기 중";
@@ -325,8 +369,8 @@ public final class RecordingLibraryActivity extends Activity {
             .setNegativeButton("닫기",null).show();
     }
     private void showRecoveryOptions(File file,String label){
-        new AlertDialog.Builder(this).setTitle("녹화 원본 복구")
-            .setMessage(label+"\n\n다시 저장을 시도합니다. 저장에 실패하면 원본은 그대로 보관됩니다.")
+        new AlertDialog.Builder(this).setTitle("녹화를 다시 저장할까요?")
+            .setMessage(label+"\n\n저장에 실패해도 녹화 원본은 남아요.")
             .setNegativeButton("취소",null)
             .setNeutralButton("원본 삭제",(d,w)->new AlertDialog.Builder(this)
                 .setTitle("녹화 원본을 삭제할까요?")
@@ -336,7 +380,7 @@ public final class RecordingLibraryActivity extends Activity {
                     try{
                         if(!RecordingRecovery.discard(this,file))throw new java.io.IOException("삭제하지 못했습니다");
                         show();
-                    }catch(Exception error){Toast.makeText(this,error.getMessage(),Toast.LENGTH_LONG).show();}
+                    }catch(Exception error){Toast.makeText(this,"파일을 삭제하지 못했어요. 다시 시도해 주세요.",Toast.LENGTH_LONG).show();}
                 }).show())
             .setPositiveButton("다시 저장",(d,w)->restoreCapture(file)).show();
     }
@@ -347,18 +391,17 @@ public final class RecordingLibraryActivity extends Activity {
             .setCancelable(false).show();
         final android.content.Context app=getApplicationContext();
         new Thread(()->{
-            RecordingRecovery.Result value=null;String failure=null;
+            RecordingRecovery.Result value=null;
             try{value=RecordingRecovery.restore(app,file);}
-            catch(Exception error){failure=error.getMessage();}
-            final RecordingRecovery.Result saved=value;final String why=failure;
+            catch(Exception error){android.util.Log.w("LogosboxRecovery","Could not save the recording again",error);}
+            final RecordingRecovery.Result saved=value;
             runOnUiThread(()->{
                 if(isFinishing()||isDestroyed())return;
                 if(waiting.isShowing())waiting.dismiss();
                 show();
                 if(saved==null){
                     new AlertDialog.Builder(this).setTitle("다시 저장하지 못했어요")
-                        .setMessage((why==null?"저장 상태를 확인해 주세요":why)+
-                            "\n\n원본은 복구 보관함에 남아 있습니다.")
+                        .setMessage("녹화 원본은 남아 있어요. 저장 공간을 확인한 뒤 다시 시도해 주세요.")
                         .setPositiveButton("확인",null).show();
                 }else{
                     new AlertDialog.Builder(this).setTitle("녹화 원본을 저장했어요")
@@ -370,10 +413,7 @@ public final class RecordingLibraryActivity extends Activity {
         },"LogosboxRecoverySave").start();
     }
     private void addFilter(LinearLayout parent,String name,String id){
-        Button button=AppleStyle.button(this,name,id.equals(filter));
-        button.setTextSize(13);
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(48),1);
-        p.leftMargin=dp(3);p.rightMargin=dp(3);parent.addView(button,p);
+        Button button=AppleStyle.segment(parent,name,id.equals(filter));
         button.setOnClickListener(v->{filter=id;show();});
     }
     private String duration(long ms){
@@ -381,15 +421,21 @@ public final class RecordingLibraryActivity extends Activity {
         long t=ms/1000;
         return String.format(Locale.US,"%d:%02d",t/60,t%60);
     }
-    private void item(Entry entry){
+    private void item(LinearLayout entries,Entry entry){
         LinearLayout line=row();
-        line.setPadding(dp(11),dp(12),dp(7),dp(12));
-        line.setBackground(AppleStyle.bordered(this,AppleStyle.SURFACE,14));
+        line.setPadding(dp(12),dp(8),dp(5),dp(8));
+        AppleStyle.quietAction(line,false);
         line.setClickable(true);
         line.setFocusable(true);
-        line.setContentDescription(entry.name+" 재생");
+        java.util.regex.Matcher automatic=RecordingNamePolicy.AUTO_FILE.matcher(entry.name);
+        boolean generated=!entry.offline&&automatic.matches();
+        String titleText=generated?automatic.group(1)+" · "+automatic.group(2):entry.name;
+        String dateText=generated?automatic.group(3)+"."+automatic.group(4)+"."+automatic.group(5)+
+            " "+automatic.group(6)+":"+automatic.group(7):
+            entry.offline&&!entry.sourceDate.isEmpty()?entry.sourceDate:dates.format(new Date(entry.date));
+        line.setContentDescription(titleText+" "+dateText+" 재생");
         android.graphics.Bitmap thumbnail=null;
-        if(!entry.thumbnailPath.isEmpty())try{
+        if(!entry.isAudio()&&!entry.thumbnailPath.isEmpty())try{
             android.graphics.BitmapFactory.Options bounds=new android.graphics.BitmapFactory.Options();bounds.inJustDecodeBounds=true;
             android.graphics.BitmapFactory.decodeFile(entry.thumbnailPath,bounds);
             android.graphics.BitmapFactory.Options scaled=new android.graphics.BitmapFactory.Options();
@@ -399,32 +445,34 @@ public final class RecordingLibraryActivity extends Activity {
         }catch(Exception ignored){}
         if(thumbnail!=null){
             ImageView image=new ImageView(this);image.setImageBitmap(thumbnail);image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            line.addView(image,new LinearLayout.LayoutParams(dp(72),dp(52)));
+            image.setBackground(AppleStyle.rounded(this,AppleStyle.CANVAS,8));
+            image.setClipToOutline(true);
+            line.addView(image,new LinearLayout.LayoutParams(dp(56),dp(40)));
         }else{
-            TextView symbol=AppleStyle.label(this,entry.isAudio()?"♫":"▶",20,AppleStyle.ACCENT,true);
-            symbol.setGravity(Gravity.CENTER);symbol.setBackground(AppleStyle.rounded(this,AppleStyle.SOFT_RED,11));
-            line.addView(symbol,new LinearLayout.LayoutParams(dp(46),dp(46)));
+            ImageView symbol=LogosIcons.image(this, entry.isAudio()?LogosIcons.Icon.HEADPHONES:LogosIcons.Icon.PLAY, AppleStyle.SECONDARY);
+            symbol.setBackground(AppleStyle.rounded(this,AppleStyle.CANVAS,8));
+            line.addView(symbol,new LinearLayout.LayoutParams(dp(56),dp(40)));
         }
 
-        LinearLayout info=col();info.setPadding(dp(11),0,dp(4),0);
-        TextView title=AppleStyle.label(this,entry.name,14,AppleStyle.INK,true);
+        LinearLayout info=col();info.setPadding(dp(7),0,dp(4),0);
+        TextView title=AppleStyle.label(this,titleText,15,AppleStyle.INK,true);
         title.setMaxLines(2);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         info.addView(title);
-        String detail=(entry.offline&&!entry.sourceDate.isEmpty()?entry.sourceDate:
-            dates.format(new Date(entry.date)))+"  ·  "+size(entry.bytes)+(entry.offline?"  ·  오프라인":"");
+        String detail=dateText;
         if(entry.durationMs>0)detail+="  ·  "+duration(entry.durationMs);
+        detail+="  ·  "+size(entry.bytes);
+        if(entry.offline)detail+=entry.isAudio()?"  ·  음성 다운로드":"  ·  영상 다운로드";
         TextView meta=AppleStyle.label(this,detail,12,AppleStyle.SECONDARY,false);
-        meta.setPadding(0,dp(6),0,0);
+        meta.setPadding(0,dp(2),0,0);
         info.addView(meta);
         line.addView(info,new LinearLayout.LayoutParams(0,-2,1));
         line.setOnClickListener(v->{if(notebookSelection)sendNotebook(entry);else open(entry);});
-        Button more=AppleStyle.button(this,"⋮",false);
-        more.setTextSize(21);
-        more.setContentDescription(entry.name+" 더보기");
+        android.widget.ImageButton more=LogosIcons.button(this, LogosIcons.Icon.MORE, titleText+" "+dateText+" 더보기");
+        AppleStyle.quietAction(more,false);
         more.setOnClickListener(v->showActions(entry));
-        line.addView(more,new LinearLayout.LayoutParams(dp(45),dp(46)));
-        list.addView(line,block(0,8));
+        line.addView(more,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        entries.addView(line,block(0,0));
     }
     private void showActions(Entry entry){
         String[] options=entry.offline?new String[]{"재생","NotebookLM으로 보내기","공유","삭제"}:entry.isAudio()?

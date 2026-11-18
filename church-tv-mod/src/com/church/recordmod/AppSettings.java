@@ -214,7 +214,8 @@ public final class AppSettings {
         View decor=a.getWindow().getDecorView();
         if(!(decor instanceof FrameLayout))return;
         Button settings=new Button(a);
-        settings.setText("⚙ 설정");
+        settings.setText("설정");
+        LogosIcons.start(settings, LogosIcons.Icon.SETTINGS);
         settings.setAllCaps(false);
         settings.setTextSize(12);
         settings.setTextColor(Color.WHITE);

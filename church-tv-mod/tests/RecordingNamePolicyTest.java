@@ -4,17 +4,49 @@ import java.util.Calendar;
 import java.util.TimeZone;
 
 public final class RecordingNamePolicyTest {
-    private static long at(int y,int m,int d,int h,int min){
-        Calendar c=Calendar.getInstance(TimeZone.getTimeZone("Asia/Seoul"));
-        c.clear();c.set(y,m-1,d,h,min,0);return c.getTimeInMillis();
+    private static long at(int day,int hour,int minute){
+        Calendar time=Calendar.getInstance(TimeZone.getTimeZone("Asia/Seoul"));
+        time.clear();
+        time.set(2026,Calendar.NOVEMBER,day,hour,minute);
+        return time.getTimeInMillis();
     }
+
+    private static void expect(String expected,String actual){
+        if(!expected.equals(actual))throw new AssertionError("Expected "+expected+" but was "+actual);
+    }
+
+    private static void prefix(String name,int day,int hour,int minute){
+        String file=RecordingNamePolicy.generate(true,".m4a",at(day,hour,minute),at(day,hour,minute)+3600000);
+        expect(name,file.substring(0,file.indexOf('_')));
+    }
+
     public static void main(String[] args){
-        String friday=RecordingNamePolicy.generate(false,".mp4",at(2026,11,13,21,0),at(2026,11,14,0,30));
-        if(!"금요철야예배_영상_20261114_003000.mp4".equals(friday))throw new AssertionError(friday);
-        String wednesday=RecordingNamePolicy.generate(true,".m4a",at(2026,11,11,19,0),at(2026,11,11,21,0));
-        if(!"삼일예배_음성_20261111_210000.m4a".equals(wednesday))throw new AssertionError(wednesday);
-        String ordinary=RecordingNamePolicy.generate(false,".mp4",at(2026,11,13,19,0),at(2026,11,13,21,0));
-        if(!ordinary.startsWith("연세중앙교회_"))throw new AssertionError(ordinary);
+        TimeZone.setDefault(TimeZone.getTimeZone("America/Los_Angeles"));
+        expect("금요철야예배_영상_20261113_210000.mp4",
+            RecordingNamePolicy.generate(false,".mp4",at(13,21,0),at(14,0,30)));
+        expect("삼일예배_음성_20261111_190000.m4a",
+            RecordingNamePolicy.generate(true,".m4a",at(11,19,0),at(11,21,0)));
+
+        prefix("새벽예배",9,5,10);
+        prefix("새벽예배",15,5,10);
+        prefix("주일1부예배",15,7,50);
+        prefix("주일2부예배",15,9,35);
+        prefix("주일2부예배",15,11,0);
+        prefix("주일3부예배",15,12,40);
+        prefix("주일4부예배",15,15,40);
+        prefix("주일5부예배",15,19,20);
+        prefix("연세중앙교회",15,23,0);
+        prefix("삼일1부예배",11,14,30);
+        prefix("연세중앙교회",11,18,59);
+        prefix("연세중앙교회",13,19,0);
+        prefix("금요철야예배",13,20,30);
+        prefix("매일밤기도회",9,19,30);
+        prefix("매일밤기도회",10,20,0);
+        prefix("매일밤기도회",12,21,0);
+        prefix("매일밤기도회",14,19,30);
+        prefix("연세중앙교회",14,21,0);
+
+        expect("연세중앙교회_음성_20261113_190000.m4a", RecordingNamePolicy.generate(true,".m4a",0,at(13,19,0)));
         System.out.println("RECORDING_NAME_POLICY_PASS");
     }
 }

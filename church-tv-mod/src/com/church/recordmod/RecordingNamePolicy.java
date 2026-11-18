@@ -5,22 +5,47 @@ import java.util.Calendar;
 import java.util.Date;
 import java.util.Locale;
 import java.util.TimeZone;
+import java.util.regex.Pattern;
 
-/** The worship is identified by the start; the filename time remains the end. */
 public final class RecordingNamePolicy {
-    private RecordingNamePolicy(){}
-    public static String generate(boolean audio,String extension,long startedAt,long endedAt){
-        TimeZone seoul=TimeZone.getTimeZone("Asia/Seoul");
-        Calendar start=Calendar.getInstance(seoul,Locale.KOREA);
-        start.setTimeInMillis(startedAt);
-        int day=start.get(Calendar.DAY_OF_WEEK);
-        int minute=start.get(Calendar.HOUR_OF_DAY)*60+start.get(Calendar.MINUTE);
-        String prefix="연세중앙교회";
-        if(day==Calendar.SUNDAY)prefix="주일예배";
-        else if(day==Calendar.WEDNESDAY&&minute>=19*60)prefix="삼일예배";
-        else if(day==Calendar.FRIDAY&&minute>=20*60+30)prefix="금요철야예배";
-        SimpleDateFormat fmt=new SimpleDateFormat("yyyyMMdd_HHmmss",Locale.KOREA);
-        fmt.setTimeZone(seoul);
-        return prefix+"_"+(audio?"음성":"영상")+"_"+fmt.format(new Date(endedAt))+extension;
+    private static final String DEFAULT_NAME = "연세중앙교회";
+    private static final TimeZone SEOUL = TimeZone.getTimeZone("Asia/Seoul");
+    private static final int[] SUNDAY_STARTS = {7 * 60 + 35, 9 * 60 + 35, 12 * 60 + 25, 15 * 60 + 25, 19 * 60 + 5};
+    static final Pattern AUTO_FILE = Pattern.compile(
+        "^(연세중앙교회|새벽예배|주일(?:[1-5]부)?예배|삼일(?:1부)?예배|금요철야예배|매일밤기도회)"
+        + "_(음성|영상)_([0-9]{4})([0-9]{2})([0-9]{2})_([0-9]{2})([0-9]{2})[0-9]{2}(?: \\([0-9]+\\))?\\.[a-z0-9]+$");
+
+    private RecordingNamePolicy() {}
+
+    public static String generate(boolean audio, String extension, long startedAt, long endedAt) {
+        long timestamp = startedAt > 0 ? startedAt : endedAt;
+        Calendar start = Calendar.getInstance(SEOUL, Locale.KOREA);
+        start.setTimeInMillis(timestamp);
+        int minute = start.get(Calendar.HOUR_OF_DAY) * 60 + start.get(Calendar.MINUTE);
+        String prefix = worshipName(start.get(Calendar.DAY_OF_WEEK), minute);
+        SimpleDateFormat format = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.KOREA);
+        format.setTimeZone(SEOUL);
+        return prefix + "_" + (audio ? "음성" : "영상") + "_" + format.format(new Date(timestamp)) + extension;
+    }
+
+    private static String worshipName(int day, int minute) {
+        // ponytail: Approximate capture windows around the main church timetable.
+        // Special services and events without a fixed time use the ordinary filename.
+        if (minute >= 4 * 60 + 55 && minute < 6 * 60 + 40) return "새벽예배";
+        if (day == Calendar.SUNDAY && minute < 21 * 60 + 30) {
+            for (int i = SUNDAY_STARTS.length - 1; i >= 0; i--) {
+                if (minute >= SUNDAY_STARTS[i]) return "주일" + (i + 1) + "부예배";
+            }
+        }
+        if (day == Calendar.WEDNESDAY) {
+            if (minute >= 19 * 60) return "삼일예배";
+            if (minute >= 14 * 60 + 15 && minute < 16 * 60 + 30) return "삼일1부예배";
+        }
+        if (day == Calendar.FRIDAY && minute >= 20 * 60 + 30) return "금요철야예배";
+        if (day == Calendar.MONDAY || day == Calendar.TUESDAY || day == Calendar.THURSDAY || day == Calendar.SATURDAY) {
+            int end = day == Calendar.SATURDAY ? 21 * 60 : 21 * 60 + 30;
+            if (minute >= 19 * 60 + 15 && minute < end) return "매일밤기도회";
+        }
+        return DEFAULT_NAME;
     }
 }

@@ -149,7 +149,7 @@ public final class AudioWaveformView extends View {
             c.drawText("파형 분석 중...",w/2f,center+dp(5),paint);
         }
         float a=pixelAt(startMs),b=pixelAt(endMs);
-        paint.setColor(Color.argb(45,202,28,50));
+        paint.setColor((AppleStyle.ACCENT&0x00ffffff)|0x24000000);
         c.drawRect(Math.max(0,a),top,Math.min(w,b),bottom,paint);
         line(c,red,dp(2.5f),a,top,a,bottom);
         line(c,red,dp(2.5f),b,top,b,bottom);
@@ -164,7 +164,7 @@ public final class AudioWaveformView extends View {
         paint.setColor(AppleStyle.SECONDARY);paint.setTextSize(dp(11));
         c.drawText("화면 범위 "+format((long)offsetMs)+" — "+format(
             Math.min(durationMs,(long)(offsetMs+viewportMs))),dp(10),dp(18),paint);
-        c.drawText("양쪽 빨간 선을 끌어 구간을 정하세요 · 손가락 2개로 확대",dp(10),h-dp(9),paint);
+        c.drawText("양쪽 손잡이를 끌어 구간 선택 · 두 손가락으로 확대",dp(10),h-dp(9),paint);
     }
     private String format(long ms){
         long t=Math.max(0,ms)/1000L;

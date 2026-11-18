@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">로고스박스</string>
+    <string name="tile_description">휴대폰의 녹음과 재생 제어 화면을 엽니다.</string>
+    <string name="recording_complication_name">로고스박스 녹음</string>
+    <string name="panel_recording">녹음</string>
+    <string name="panel_playback">재생</string>
+    <string name="open_recording_panel">로고스박스 녹음 제어 화면 열기</string>
+    <string name="open_playback_panel">로고스박스 재생 제어 화면 열기</string>
+</resources>

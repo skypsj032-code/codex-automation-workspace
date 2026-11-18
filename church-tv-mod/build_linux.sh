@@ -24,14 +24,20 @@ if [[ ! -d "$SDK/build-tools" ]]; then echo "SDK missing at $SDK" >&2;exit 1;fi
 BUILD_TOOLS="$(find "$SDK/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
 ANDROID_JAR="$(find "$SDK/platforms" -name android.jar | sort -V | tail -n 1)"
 [[ -f "$ANDROID_JAR" ]] || { echo 'android.jar not found' >&2; exit 1; }
-mkdir -p "$BASE/classes" "$BASE/dex"
-find "$ROOT/src" -name '*.java' -print0 | xargs -0 javac -source 8 -target 8 -encoding UTF-8 -cp "$ANDROID_JAR" -d "$BASE/classes"
-find "$BASE/classes" -name '*.class' -print0 | xargs -0 "$BUILD_TOOLS/d8" --min-api 21 --lib "$ANDROID_JAR" --output "$BASE/dex"
-test -s "$BASE/dex/classes.dex"
-# Install widget XML resources into the decoded APK before aapt2 compilation.
-mkdir -p "$DECODE/res"
+"${GRADLE:-gradle}" -p "$ROOT/wear" copyPhoneWearLibraries
+WEAR_LIBS="$ROOT/wear/build/phone-wear-libraries"
+WEAR_JAR="$BASE/phone-wear.jar"
+WEAR_SYMBOLS="$BASE/wear-resource-java"
 cp -R "$ROOT/android-res/." "$DECODE/res/"
+python3 "$ROOT/wear/phone-deps.py" stage "$WEAR_LIBS" "$DECODE" "$WEAR_JAR"
 java -jar "$APKTOOL" b "$DECODE" -o "$BASE/unsigned.apk"
+python3 "$ROOT/wear/phone-deps.py" symbols "$WEAR_LIBS" "$BASE/unsigned.apk" "$ANDROID_JAR" "$BUILD_TOOLS/aapt2" "$WEAR_SYMBOLS" "$DECODE"
+mkdir -p "$BASE/classes" "$BASE/dex"
+find "$ROOT/src" "$ROOT/wear/src/shared/java" "$WEAR_SYMBOLS" -name '*.java' -print0 |
+  xargs -0 javac -source 8 -target 8 -encoding UTF-8 -cp "$ANDROID_JAR:$WEAR_JAR" -d "$BASE/classes"
+jar cf "$BASE/classes.jar" -C "$BASE/classes" .
+"$BUILD_TOOLS/d8" --min-api 21 --lib "$ANDROID_JAR" --output "$BASE/dex" "$BASE/classes.jar" "$WEAR_JAR"
+test -s "$BASE/dex/classes.dex"
 cp "$BASE/dex/classes.dex" "$BASE/classes2.dex"
 zip -d "$BASE/unsigned.apk" 'META-INF/*' || true
 zip -j "$BASE/unsigned.apk" "$BASE/classes2.dex"

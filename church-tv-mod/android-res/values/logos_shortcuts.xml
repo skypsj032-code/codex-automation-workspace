@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="logos_shortcut_live">실시간 예배</string>
+    <string name="logos_shortcut_record">라이브 녹음</string>
+    <string name="logos_shortcut_bulletin">최근 주보</string>
+    <string name="logos_shortcut_news">교우소식</string>
+</resources>

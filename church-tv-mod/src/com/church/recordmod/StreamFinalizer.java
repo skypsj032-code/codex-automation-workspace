@@ -21,10 +21,14 @@ public final class StreamFinalizer {
 
     public static void remux(File source, File destination, boolean audioOnly)
             throws IOException {
+        remux(source,destination,audioOnly,Long.MAX_VALUE);
+    }
+    static void remux(File source, File destination, boolean audioOnly, long limitUs)
+            throws IOException {
         MediaExtractor extractor = new MediaExtractor();
         try{extractor.setDataSource(source.getAbsolutePath());}
         catch(Exception error){extractor.release();throw new IOException("원본 미디어를 열지 못했습니다",error);}
-        remux(extractor,destination,audioOnly);
+        remux(extractor,destination,audioOnly,limitUs);
     }
     /** Extract directly from a content URI without copying a large video first. */
     public static void remux(Context context,Uri source,File destination,boolean audioOnly)
@@ -32,9 +36,9 @@ public final class StreamFinalizer {
         MediaExtractor extractor=new MediaExtractor();
         try{extractor.setDataSource(context,source,null);}
         catch(Exception error){extractor.release();throw new IOException("원본 미디어를 열지 못했습니다",error);}
-        remux(extractor,destination,audioOnly);
+        remux(extractor,destination,audioOnly,Long.MAX_VALUE);
     }
-    private static void remux(MediaExtractor extractor,File destination,boolean audioOnly)
+    private static void remux(MediaExtractor extractor,File destination,boolean audioOnly,long limitUs)
             throws IOException {
         MediaMuxer muxer = null;
         boolean started = false;
@@ -153,10 +157,13 @@ public final class StreamFinalizer {
                     }
                     previousSourcePts[originalTrack]=sourcePts;
                     previousPts[originalTrack]=pts;
-                    buffer.position(0);buffer.limit(size);
-                    info.set(offset+header,frame-header,pts,extractor.getSampleFlags() & 1);
-                    muxer.writeSampleData(mapped[originalTrack],buffer,info);
-                    samples++;offset+=frame;index++;
+                    if(pts<=limitUs-nominalStep[originalTrack]){
+                        buffer.position(0);buffer.limit(size);
+                        info.set(offset+header,frame-header,pts,extractor.getSampleFlags() & 1);
+                        muxer.writeSampleData(mapped[originalTrack],buffer,info);
+                        samples++;
+                    }
+                    offset+=frame;index++;
                 }while(offset<size);
                 if (!extractor.advance()) break;
             }

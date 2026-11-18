@@ -14,8 +14,11 @@ import java.util.Locale;
 /** Prepares a readable audio source without changing or uploading the original. */
 final class NotebookMedia {
     static final class Prepared {
-        final Uri uri;final String name,mime;final long bytes;
-        Prepared(Uri uri,String name,String mime,long bytes){this.uri=uri;this.name=name;this.mime=mime;this.bytes=bytes;}
+        final Uri uri;final String name,mime;final long bytes;final File temporary;
+        Prepared(Uri uri,String name,String mime,long bytes){this(uri,name,mime,bytes,null);}
+        Prepared(Uri uri,String name,String mime,long bytes,File temporary){
+            this.uri=uri;this.name=name;this.mime=mime;this.bytes=bytes;this.temporary=temporary;
+        }
     }
     private NotebookMedia(){}
     static Prepared videoAudio(Context context,Uri source,String displayName)throws IOException{
@@ -28,7 +31,7 @@ final class NotebookMedia {
         try{
             StreamFinalizer.remux(context,source,output,true);
             if(Thread.currentThread().isInterrupted())throw new IOException("음성 준비가 중단되었습니다");
-            return new Prepared(SavedPlaybackProvider.uriFor(output),stem+"_NotebookLM.m4a","audio/mp4",output.length());
+            return new Prepared(SavedPlaybackProvider.uriFor(output),stem+"_NotebookLM.m4a","audio/mp4",output.length(),output);
         }catch(Exception error){
             output.delete();
             if(error instanceof IOException)throw (IOException)error;

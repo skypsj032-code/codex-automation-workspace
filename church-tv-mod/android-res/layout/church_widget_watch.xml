@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:padding="6dp">
+    <LinearLayout style="@style/ChurchWidgetShell">
+        <LinearLayout android:id="@+id/church_widget_live"
+            android:layout_width="match_parent" android:layout_height="0dp"
+            android:layout_weight="1" android:orientation="vertical"
+            android:background="@drawable/church_widget_watch_surface"
+            android:contentDescription="라이브 보기">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="0dp"
+                android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical"
+                android:paddingStart="10dp" android:paddingEnd="6dp">
+                <ImageView style="@style/ChurchWidget.PlayIcon" android:src="@drawable/logos_ic_play"/>
+                <TextView style="@style/ChurchWidget.LiveTitle"
+                    android:text="@string/church_widget_live_label"/>
+            </LinearLayout>
+            <LinearLayout android:id="@+id/church_widget_live_check"
+                android:layout_width="match_parent" android:layout_height="0dp"
+                android:layout_weight="1.1" android:layout_marginBottom="4dp"
+                android:orientation="vertical" android:visibility="gone">
+                <TextView android:id="@+id/church_widget_live_status" style="@style/ChurchWidget.WatchCheck"
+                    android:gravity="bottom|center_horizontal" android:fontFamily="sans-serif-medium"/>
+                <TextView android:id="@+id/church_widget_live_checked_at" style="@style/ChurchWidget.WatchCheck"
+                    android:gravity="top|center_horizontal" android:textSize="10sp"
+                    android:autoSizeMaxTextSize="10sp" android:textColor="@color/church_widget_on_live_secondary"/>
+            </LinearLayout>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/church_widget_library"
+            android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="8dp"
+            android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="8dp"
+            android:paddingEnd="8dp" android:background="@drawable/church_widget_button"
+            android:contentDescription="보관함">
+            <ImageView style="@style/ChurchWidgetIcon" android:layout_width="20dp" android:layout_height="20dp"
+                android:src="@drawable/logos_ic_archive"
+                android:tint="@color/church_widget_secondary"/>
+            <TextView android:layout_width="0dp" android:layout_height="match_parent"
+                android:layout_weight="1" android:layout_marginStart="6dp" android:text="보관함"
+                android:textColor="@color/church_widget_text" android:textSize="13sp"
+                android:gravity="center_vertical" android:maxLines="1" android:includeFontPadding="false"
+                android:autoSizeTextType="uniform" android:autoSizeMinTextSize="8sp"
+                android:autoSizeMaxTextSize="13sp" android:autoSizeStepGranularity="1sp"
+                android:fontFamily="sans-serif-medium" android:importantForAccessibility="no"/>
+            <ImageView android:layout_width="13dp" android:layout_height="13dp"
+                android:src="@drawable/logos_ic_chevron" android:tint="@color/church_widget_secondary"
+                android:importantForAccessibility="no"/>
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

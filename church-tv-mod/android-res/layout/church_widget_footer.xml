@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="0dp"
+    android:layout_weight="1">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="48dp"
+        android:layout_gravity="center_vertical" android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <LinearLayout android:id="@+id/church_widget_header" style="@style/ChurchWidgetHeader">
+            <TextView android:id="@+id/church_widget_title" style="@style/ChurchWidget.Heading"
+                android:text="앱 열기"/>
+            <TextView android:id="@+id/church_widget_status" style="@style/ChurchWidget.Status"/>
+        </LinearLayout>
+        <TextView android:id="@+id/church_widget_duration" style="@style/ChurchWidget.Utility"
+            android:layout_weight="1.5" android:text="녹화 길이 · 무제한"/>
+        <TextView android:id="@+id/church_widget_schedules" style="@style/ChurchWidget.Utility"
+            android:text="예약"/>
+    </LinearLayout>
+</FrameLayout>

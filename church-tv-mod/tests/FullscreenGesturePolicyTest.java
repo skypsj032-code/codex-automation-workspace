@@ -19,6 +19,24 @@ public final class FullscreenGesturePolicyTest {
             "a stream without seeking cannot be seeked");
         check(FullscreenGesturePolicy.drag(1, -100, 200, 1000, 12, false, true, false)==0,
             "disabled gestures do nothing");
+        check(FullscreenGesturePolicy.drag(1, 100, 500, 1000, 12, false, true, true)==FullscreenGesturePolicy.SHRINK,
+            "dragging down in the center exits fullscreen");
+        check(FullscreenGesturePolicy.drag(1, 100, 200, 1000, 12, false, true, true)==1 &&
+              FullscreenGesturePolicy.drag(1, 100, 800, 1000, 12, false, true, true)==2,
+            "the side gestures still control brightness and volume");
+        check(FullscreenGesturePolicy.resizeDirection(2, -50, 48)==-1 &&
+              FullscreenGesturePolicy.resizeDirection(2, 50, 48)==1,
+            "a deliberate vertical swipe changes player size");
+        check(FullscreenGesturePolicy.resizeDirection(4, 16, 48)==0 &&
+              FullscreenGesturePolicy.resizeDirection(100, 50, 48)==0 &&
+              FullscreenGesturePolicy.resizeDirection(48, -50, 48)==0,
+            "short, sideways and diagonal gestures do not resize the player");
+        check(FullscreenGesturePolicy.dragOffset(-36f, 56f)==-36f &&
+              FullscreenGesturePolicy.dragOffset(36f, 56f)==36f,
+            "the player follows the finger near the starting position");
+        float stretched=FullscreenGesturePolicy.dragOffset(180f, 56f);
+        check(stretched>56f && stretched<112f && FullscreenGesturePolicy.dragOffset(-180f, 56f)==-stretched,
+            "a long drag meets gentle resistance in either direction");
         check(FullscreenGesturePolicy.seekTarget(10000, 120000, -300, 1000)==0,
             "seek is bounded at the start");
         check(FullscreenGesturePolicy.seekTarget(110000, 120000, 300, 1000)==120000,

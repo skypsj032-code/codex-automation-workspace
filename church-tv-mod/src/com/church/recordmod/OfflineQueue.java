@@ -12,6 +12,8 @@ final class OfflineQueue {
             this.id=id;this.url=url;this.title=title;this.date=date;this.thumbnail=thumbnail;
         }
         Job copy(){Job j=new Job(id,url,title,date,thumbnail);j.state=state;j.message=message;return j;}
+        boolean audioOnly(){return OfflineIdentity.isAudio(id);}
+        String displayTitle(){return title+(audioOnly()?" · 음성":" · 영상");}
     }
     private final List<Job> jobs=new ArrayList<>();
     boolean add(Job job){if(find(job.id)!=null)return false;jobs.add(job);return true;}

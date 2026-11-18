@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/church_widget_active_actions"
+    android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+    android:orientation="horizontal" android:layout_marginTop="6dp" android:visibility="gone">
+    <TextView android:id="@+id/church_widget_stop" style="@style/ChurchWidget.Primary"
+        android:text="중지·저장"/>
+    <TextView android:id="@+id/church_widget_discard" style="@style/ChurchWidget.Action"
+        android:layout_marginStart="6dp" android:maxLines="1" android:text="저장 없이 취소"/>
+</LinearLayout>

@@ -3,11 +3,9 @@ package com.church.recordmod;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
-import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -29,7 +27,6 @@ public final class LogosNavigation {
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setBackgroundColor(AppleStyle.SURFACE);
-        int dp=AppleStyle.dp(activity,1);
         for(int i=0;i<IDS.length;i++){
             final String route=IDS[i],text=TITLES[i];
             boolean selected=route.equals(active);
@@ -38,18 +35,18 @@ public final class LogosNavigation {
             item.setGravity(Gravity.CENTER);
             item.setClickable(true);
             item.setFocusable(true);
+            item.setSelected(selected);
+            item.setMinimumHeight(AppleStyle.dp(activity,56));
+            item.setPadding(0,AppleStyle.dp(activity,5),0,AppleStyle.dp(activity,5));
             item.setContentDescription(text+" 탭");
-            GradientDrawable background=AppleStyle.rounded(activity,
-                selected?AppleStyle.SOFT_RED:AppleStyle.SURFACE,14);
-            item.setBackground(background);
+            AppleStyle.quietAction(item,false);
             NavIcon icon=new NavIcon(activity,i,selected);
-            item.addView(icon,new LinearLayout.LayoutParams(27*dp,27*dp));
+            int iconSize=AppleStyle.dp(activity,24);
+            item.addView(icon,new LinearLayout.LayoutParams(iconSize,iconSize));
             TextView title=AppleStyle.label(activity,text,11,
                 selected?AppleStyle.ACCENT:AppleStyle.SECONDARY,selected);
             title.setGravity(Gravity.CENTER);
-            LinearLayout.LayoutParams t=new LinearLayout.LayoutParams(-1,20*dp);
-            t.topMargin=2*dp;
-            item.addView(title,t);
+            item.addView(title,new LinearLayout.LayoutParams(-1,-2));
             if(selected){
                 // The selected tab glides into emphasis without rebuilding the
                 // whole Activity or jumping the content's scroll position.
@@ -61,7 +58,7 @@ public final class LogosNavigation {
                     .setInterpolator(new android.view.animation.DecelerateInterpolator())
                     .start();
             }
-            LinearLayout.LayoutParams slot=new LinearLayout.LayoutParams(0,59*dp,1);
+            LinearLayout.LayoutParams slot=new LinearLayout.LayoutParams(0,-2,1);
             item.setOnClickListener(v->{
                 if(handler!=null)handler.open(route);
                 else go(activity,route);
@@ -77,7 +74,7 @@ public final class LogosNavigation {
         container.addView(border,new LinearLayout.LayoutParams(-1,AppleStyle.dp(activity,1)));
         LinearLayout tabs=new LinearLayout(activity);
         fill(activity,tabs,active,null);
-        container.addView(tabs,new LinearLayout.LayoutParams(-1,AppleStyle.dp(activity,60)));
+        container.addView(tabs,new LinearLayout.LayoutParams(-1,-2));
         return container;
     }
     /** Navigate within the Logosbox application task.

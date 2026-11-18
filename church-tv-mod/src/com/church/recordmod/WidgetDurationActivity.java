@@ -17,7 +17,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 /**
- * Settings destination for tapping the home widget's "⏱ recording length".
+ * Settings destination for tapping the home widget's "recording length".
  * A recording length of zero has no app-defined automatic stop. Waiting for
  * the live program is an unrelated, separately configured interval.
  */
@@ -66,7 +66,7 @@ public final class WidgetDurationActivity extends Activity {
     }
 
     @Override public void onBackPressed(){
-        LogosNavigation.backOrHome(this);
+        finish();
     }
     @Override public void onCreate(Bundle state){
         renderedDark=AppleStyle.prepare(this);
@@ -95,14 +95,15 @@ public final class WidgetDurationActivity extends Activity {
         root.setPadding(dp(18),dp(20),dp(18),dp(30));
         sc.addView(root);
         setContentView(sc);
-        Button backTop=action("‹ 뒤로");
-        backTop.setOnClickListener(v->LogosNavigation.backOrHome(this));
+        Button backTop=action("뒤로");
+        LogosIcons.start(backTop, LogosIcons.Icon.BACK);
+        backTop.setOnClickListener(v->finish());
         root.addView(backTop,margins(0,17));
         TextView heading=label("위젯 녹화 설정",23,AppleStyle.INK);
         heading.setTypeface(null,1);
         root.addView(heading,margins(0,9));
         TextView intro=label(
-            "위젯의 ● 라이브 녹화 또는 ♫ 라이브 녹음을 누르면 현재 방송을 녹화합니다. 방송이 없으면 녹화할 수 없어요.",
+            "위젯의 라이브 녹화 또는 라이브 녹음을 누르면 현재 방송을 녹화합니다. 방송이 없으면 녹화할 수 없어요.",
             14,AppleStyle.SECONDARY);
         root.addView(intro,margins(0,15));
 
@@ -112,12 +113,12 @@ public final class WidgetDurationActivity extends Activity {
         durationInput=integerInput(AppSettings.widgetDuration(this),"0 = 무제한");
         root.addView(durationInput,margins(0,7));
         TextView hint=label(
-            "0분 = 자동 종료 없음. 알림창이나 위젯에서 직접 ■ 중지할 때까지 계속 녹화합니다.\n"+
+            "0분 = 자동 종료 없음. 알림창이나 위젯에서 직접 중지할 때까지 계속 녹화합니다.\n"+
             "1~10080분은 설정한 길이에 맞춰 자동 저장합니다. 길이는 방송이 열린 후부터 계산합니다.",
             12,AppleStyle.SECONDARY);
         root.addView(hint,margins(2,8));
 
-        Button presets=action("녹화 시간 빠른 선택  ›");
+        Button presets=action("녹화 시간 빠른 선택");
         presets.setTextSize(12);
         presets.setOnClickListener(v->{
             int[] minutes={0,30,60,120,180,360,720,1440};
@@ -163,10 +164,10 @@ public final class WidgetDurationActivity extends Activity {
         save.setOnClickListener(v->save());
         root.addView(save,margins(3,11));
         Button back=action("뒤로 가기");
-        back.setOnClickListener(v->LogosNavigation.backOrHome(this));
+        back.setOnClickListener(v->finish());
         root.addView(back,margins(0,10));
         root.addView(label(
-            "※ 무제한 녹화도 인터넷, 방송 서버, 휴대폰 용량·배터리·안드로이드 정책에 따라 중단될 수 있어요. "+
+            "무제한 녹화도 인터넷, 방송 서버, 휴대폰 용량·배터리·안드로이드 정책에 따라 중단될 수 있어요. "+
             "시스템을 우회하거나 파일 손실을 완전히 방지하지는 않습니다.",
             12,AppleStyle.SECONDARY),margins(8,0));
     }
@@ -192,7 +193,7 @@ public final class WidgetDurationActivity extends Activity {
             Toast.makeText(this,
                 "위젯 설정 저장: "+AppSettings.widgetDurationLabel(duration)+
                 " · 라이브 대기 "+waiting+"분",Toast.LENGTH_LONG).show();
-            LogosNavigation.backOrHome(this);
+            finish();
         }catch(Exception error){
             new AlertDialog.Builder(this).setTitle("설정 오류")
                 .setMessage(error.getMessage()).setPositiveButton("확인",null).show();

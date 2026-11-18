@@ -1,71 +1,194 @@
 package com.church.recordmod;
 
 import android.graphics.Color;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Rect;
+import android.content.res.Configuration;
+import android.os.Handler;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.PixelCopy;
 import android.view.View;
-import android.widget.Button;
+import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /** Home's small video uses the same foreground player, never a second stream. */
 final class MiniPlaybackBar extends LinearLayout {
+    private final Paint trim=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final MobileHomeActivity home;
     private final FrameLayout videoHost;
     private final LinearLayout info;
-    private final TextView title,subtitle,audioSymbol;
-    private final Button toggle,close;
+    private final TextView title,subtitle;
+    private final ImageView audioSymbol;
+    private final ImageButton toggle,close;
+    private final PlaybackSizeGesture resize;
     private PersistentVideoSurface surface;
-    private boolean pip;
+    private ImageView frozenFrame;
+    private Bitmap pausedFrame;
+    private String pausedUrl;
+    private int pausedPosition;
+    private boolean pipLayout,opening;
+    private int openRequest;
     MiniPlaybackBar(MobileHomeActivity activity){
         super(activity);home=activity;
         setOrientation(HORIZONTAL);setGravity(Gravity.CENTER_VERTICAL);
-        setPadding(dp(12),dp(7),dp(12),dp(7));setBackgroundColor(AppleStyle.SURFACE);
-        setElevation(dp(7));setContentDescription("재생 중인 영상 미니 플레이어");
+        setPadding(dp(12),dp(11),dp(8),dp(6));setBackgroundColor(AppleStyle.SURFACE);
+        setContentDescription("재생 중인 영상 미니 플레이어");
         videoHost=new FrameLayout(activity);videoHost.setBackgroundColor(Color.BLACK);
-        audioSymbol=AppleStyle.label(activity,"♫",26,AppleStyle.INK,true);
-        audioSymbol.setGravity(Gravity.CENTER);audioSymbol.setBackgroundColor(AppleStyle.CANVAS);
-        audioSymbol.setContentDescription("듣기 모드 재생 화면 열기");audioSymbol.setVisibility(GONE);
+        audioSymbol=LogosIcons.image(activity, LogosIcons.Icon.HEADPHONES, AppleStyle.INK);
+        audioSymbol.setBackgroundColor(AppleStyle.CANVAS);
+        videoHost.setContentDescription("영상 재생 화면 열기");
+        resize=new PlaybackSizeGesture(new PlaybackDragMotion(this,true),this::openPlayer,null);
+        audioSymbol.setVisibility(GONE);
         videoHost.addView(audioSymbol,new FrameLayout.LayoutParams(-1,-1));
-        addView(videoHost,new LayoutParams(dp(96),dp(54)));
+        addView(videoHost,thumbnailSize());
         info=new LinearLayout(activity);info.setOrientation(VERTICAL);
         info.setPadding(dp(10),0,dp(5),0);info.setGravity(Gravity.CENTER_VERTICAL);
-        title=AppleStyle.label(activity,"재생 중인 영상",13,AppleStyle.INK,true);
-        title.setSingleLine(true);title.setEllipsize(TextUtils.TruncateAt.END);
-        subtitle=AppleStyle.label(activity,"재생 화면 열기",11,AppleStyle.SECONDARY,false);
+        title=AppleStyle.label(activity,"재생 중인 영상",14,AppleStyle.INK,true);
+        title.setMaxLines(2);title.setEllipsize(TextUtils.TruncateAt.END);
+        subtitle=AppleStyle.label(activity,"재생 화면 열기",12,AppleStyle.SECONDARY,false);
+        subtitle.setSingleLine(true);subtitle.setEllipsize(TextUtils.TruncateAt.END);
         info.addView(title);info.addView(subtitle);
         addView(info,new LayoutParams(0,LayoutParams.WRAP_CONTENT,1));
         info.setContentDescription("재생 화면 열기");
-        info.setOnClickListener(v->home.openCurrentPlayback());
-        videoHost.setOnClickListener(v->home.openCurrentPlayback());
-        toggle=AppleStyle.button(activity,"Ⅱ",false);toggle.setTextSize(16);
+        info.setOnClickListener(v->openPlayer());
+        info.setOnTouchListener(resize);
+        videoHost.setOnClickListener(v->openPlayer());
+        videoHost.setOnTouchListener(resize);
+        toggle=LogosIcons.button(activity, LogosIcons.Icon.PAUSE, "일시정지");
+        AppleStyle.quietAction(toggle,false);
         toggle.setOnClickListener(v->{
             PlaybackSessionService s=PlaybackSessionService.get();
             if(s!=null){if(s.isPlaying())s.userPause();else s.userResume();}
             refresh();home.refreshMiniPipParams();
         });
         addView(toggle,new LayoutParams(dp(48),dp(48)));
-        close=AppleStyle.button(activity,"×",false);close.setTextSize(20);
-        close.setContentDescription("미니 플레이어 닫고 재생 종료");
+        close=LogosIcons.button(activity, LogosIcons.Icon.CLOSE, "미니 플레이어 닫고 재생 종료");
+        AppleStyle.quietAction(close,false);
         close.setOnClickListener(v->{
             PlaybackSessionService.command(home,PlaybackSessionService.ACTION_STOP);
+            clearPausedFrame();resetAfterOpen();
             releaseSurface();setVisibility(GONE);home.refreshMiniPipParams();
         });
-        LayoutParams x=new LayoutParams(dp(48),dp(48));x.leftMargin=dp(4);addView(close,x);
+        addView(close,new LayoutParams(dp(48),dp(48)));
         setVisibility(GONE);
     }
     private int dp(float n){return AppleStyle.dp(home,n);}
+    @Override protected void dispatchDraw(Canvas canvas){
+        super.dispatchDraw(canvas);
+        if(pipLayout)return;
+        trim.setColor(AppleStyle.SEPARATOR);
+        canvas.drawRect(0,0,getWidth(),1,trim);
+        trim.setColor(AppleStyle.TERTIARY);
+        int center=getWidth()/2;
+        canvas.drawRoundRect(center-dp(13),dp(4),center+dp(13),dp(7),dp(2),dp(2),trim);
+    }
+    private LayoutParams thumbnailSize(){
+        if(pipLayout)return new LayoutParams(-1,-1);
+        int width=getResources().getConfiguration().screenWidthDp<360?96:116;
+        return new LayoutParams(dp(width),dp(width*9/16f));
+    }
+    @Override protected void onConfigurationChanged(Configuration configuration){
+        super.onConfigurationChanged(configuration);
+        videoHost.setLayoutParams(thumbnailSize());
+    }
+    private void openPlayer(){
+        if(opening)return;
+        opening=true;
+        int request=++openRequest;
+        String sourceUrl=PlaybackSessionService.sessionUrl();
+        PersistentVideoSurface source=surface;
+        Handler callback=getHandler();
+        if(source==null||!PlaybackDragMotion.animationsEnabled(this)){
+            finishOpen(request,sourceUrl,null,null);
+            return;
+        }
+        Rect origin=MiniVideoHandoff.boundsOnScreen(source);
+        Bitmap retained=matchesPausedFrame(PlaybackSessionService.get())?pausedFrame:null;
+        if(retained!=null||!source.hasSurface()||callback==null){
+            finishOpen(request,sourceUrl,origin,retained);
+            return;
+        }
+        int width=Math.max(1,Math.min(320,origin.width()));
+        int height=Math.max(1,Math.min(180,origin.height()));
+        Bitmap frame=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
+        Runnable fallback=()->finishOpen(request,sourceUrl,null,null);
+        callback.postDelayed(fallback,130);
+        try{
+            PixelCopy.request(source,frame,result->{
+                callback.removeCallbacks(fallback);
+                if(result==PixelCopy.SUCCESS)finishOpen(request,sourceUrl,origin,frame);
+                else fallback.run();
+            },callback);
+        }catch(IllegalArgumentException unavailable){
+            callback.removeCallbacks(fallback);
+            fallback.run();
+        }
+    }
+    private void finishOpen(int request,String sourceUrl,Rect origin,Bitmap frame){
+        if(request!=openRequest)return;
+        openRequest++;
+        if(!hasWindowFocus()||sourceUrl==null||!sourceUrl.equals(PlaybackSessionService.sessionUrl())){
+            resetAfterOpen();
+            return;
+        }
+        if(frame!=null){
+            PlaybackSessionService session=PlaybackSessionService.get();
+            if(session!=null&&session.isPausedByUser()){
+                pausedUrl=sourceUrl;
+                pausedPosition=session.getPosition();
+                pausedFrame=frame;
+            }
+            showFrame(frame);
+        }
+        if(!home.openCurrentPlayback(origin,frame))resetAfterOpen();
+    }
+    private boolean matchesPausedFrame(PlaybackSessionService session){
+        return pausedFrame!=null&&session!=null&&session.isPausedByUser()&&!session.isListeningMode()&&
+            pausedUrl.equals(PlaybackSessionService.sessionUrl())&&pausedPosition==session.getPosition();
+    }
+    private void showFrame(Bitmap frame){
+        if(frozenFrame==null){
+            frozenFrame=new ImageView(home);
+            frozenFrame.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            frozenFrame.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            videoHost.addView(frozenFrame,new FrameLayout.LayoutParams(-1,-1));
+        }
+        frozenFrame.setImageBitmap(frame);
+    }
+    void resetAfterOpen(){
+        openRequest++;
+        opening=false;
+        resize.cancel();
+        clearFrame();
+    }
+    private void clearFrame(){
+        if(frozenFrame!=null){
+            videoHost.removeView(frozenFrame);
+            frozenFrame=null;
+        }
+    }
+    private void clearPausedFrame(){
+        pausedFrame=null;
+        pausedUrl=null;
+    }
     void refresh(){
         PlaybackSessionService session=PlaybackSessionService.get();
         boolean active=session!=null&&PlaybackSessionService.hasSession()&&!MobilePlayerActivity.hasActivePip();
-        if(!active){releaseSurface();setVisibility(GONE);return;}
+        if(!active){clearPausedFrame();resetAfterOpen();releaseSurface();setVisibility(GONE);return;}
         setVisibility(VISIBLE);
+        videoHost.setContentDescription(session.isListeningMode()?"듣기 모드 재생 화면 열기":"영상 재생 화면 열기");
         title.setText(session.getTitle());
         String position=session.isLive()?"실시간":clock(session.getPosition());
-        subtitle.setText(session.isListeningMode()?"듣기 모드 · "+position:
-            session.isPlaying()?position:"일시정지 · "+position);
-        toggle.setText(session.isPlaying()?"Ⅱ":"▶");
+        String state=session.isListeningMode()?"듣기 모드":session.isPlaying()?"":"일시정지";
+        if(state.isEmpty())subtitle.setText(position);
+        else subtitle.setText(getResources().getConfiguration().screenWidthDp<360?state:state+" · "+position);
+        LogosIcons.show(toggle, session.isPlaying()?LogosIcons.Icon.PAUSE:LogosIcons.Icon.PLAY);
         toggle.setContentDescription(session.isPlaying()?"일시정지":"재생");
         if(session.isListeningMode()){
             releaseSurface();
@@ -74,8 +197,17 @@ final class MiniPlaybackBar extends LinearLayout {
             audioSymbol.setVisibility(GONE);
             surface=new PersistentVideoSurface(home);
             surface.setContentDescription("재생 중인 영상 화면");
-            surface.setOnClickListener(v->home.openCurrentPlayback());
+            surface.setOnClickListener(v->openPlayer());
+            if(!pipLayout)surface.setOnTouchListener(resize);
             videoHost.addView(surface,new FrameLayout.LayoutParams(-1,-1));
+        }
+        if(!opening){
+            if(!pipLayout&&matchesPausedFrame(session)){
+                if(frozenFrame==null)showFrame(pausedFrame);
+            }else{
+                clearPausedFrame();
+                clearFrame();
+            }
         }
     }
     private String clock(int ms){
@@ -89,11 +221,14 @@ final class MiniPlaybackBar extends LinearLayout {
     }
     View videoView(){return surface==null?videoHost:surface;}
     void setPipLayout(boolean enabled){
-        pip=enabled;
+        resetAfterOpen();
+        pipLayout=enabled;
+        videoHost.setOnTouchListener(enabled?null:resize);
+        if(surface!=null)surface.setOnTouchListener(enabled?null:resize);
         info.setVisibility(enabled?GONE:VISIBLE);toggle.setVisibility(enabled?GONE:VISIBLE);
         close.setVisibility(enabled?GONE:VISIBLE);
-        setPadding(enabled?0:dp(12),enabled?0:dp(7),enabled?0:dp(12),enabled?0:dp(7));
+        setPadding(enabled?0:dp(12),enabled?0:dp(11),enabled?0:dp(8),enabled?0:dp(6));
         setBackgroundColor(enabled?Color.BLACK:AppleStyle.SURFACE);
-        videoHost.setLayoutParams(new LayoutParams(enabled?-1:dp(96),enabled?-1:dp(54)));
+        videoHost.setLayoutParams(thumbnailSize());
     }
 }

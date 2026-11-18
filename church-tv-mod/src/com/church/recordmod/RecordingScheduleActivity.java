@@ -14,6 +14,7 @@ import android.os.Bundle;
 import android.provider.Settings;
 import android.net.Uri;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -35,7 +36,9 @@ public final class RecordingScheduleActivity extends Activity {
     private String repeat=ScheduledRecordingManager.ONCE;
     private boolean wait=true;
     private LinearLayout root;
-    private TextView summary,modeView,repeatView,durationView;
+    private TextView summary,repeatView,durationView,durationLabel;
+    private TextView slotDate,slotStart,slotEnd,slotEndLabel,slotDetail;
+    private LinearLayout modeBar;
     private boolean opened=false;
 
     @Override public void onCreate(Bundle b){
@@ -88,18 +91,10 @@ public final class RecordingScheduleActivity extends Activity {
         scroll.setBackgroundColor(AppleStyle.CANVAS);
         root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(17),dp(15),dp(17),dp(27));
+        root.setPadding(dp(17),dp(6),dp(17),dp(27));
         scroll.addView(root);
         setContentView(scroll);
-        Button backTop=button("‹ 뒤로");
-        backTop.setOnClickListener(v->LogosNavigation.backOrHome(this));
-        root.addView(backTop,block(0,15));
-        TextView title=label("녹화 예약",25,AppleStyle.INK);
-        title.setTypeface(null,1);
-        root.addView(title,block(2,8));
-        root.addView(label(
-            "시작 날짜와 시간, 녹화 종류, 길이를 정하면 방송이 열릴 때 자동 녹화를 시도합니다.",
-            13,AppleStyle.SECONDARY),block(1,12));
+        root.addView(AppleStyle.screenHeader(this,"녹화·녹음 예약"),block(0,8));
 
         String lastProblem=ScheduledRecordingManager.lastProblem(this);
         if(lastProblem!=null&&!lastProblem.isEmpty()){
@@ -113,13 +108,9 @@ public final class RecordingScheduleActivity extends Activity {
         }
 
         boolean exact=ScheduledRecordingManager.exactAvailable(this);
-        TextView alarm=label(exact?"✓ 정확한 예약 실행 사용 가능":
-                "⚠ 정확한 알람 권한이 꺼져 있어 예약 시각이 지연될 수 있습니다",
-                13,exact?AppleStyle.GREEN:AppleStyle.ACCENT);
-        alarm.setPadding(dp(9),dp(12),dp(9),dp(12));
-        alarm.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,16));
-        root.addView(alarm,block(2,7));
         if(!exact && Build.VERSION.SDK_INT>=31){
+            root.addView(label("알람 권한이 꺼져 있어 예약 시각이 늦어질 수 있어요.",
+                13,AppleStyle.ACCENT),block(2,7));
             Button permission=button("알람 및 리마인더 권한 열기");
             permission.setOnClickListener(v->{
                 try{
@@ -127,43 +118,51 @@ public final class RecordingScheduleActivity extends Activity {
                     i.setData(Uri.parse("package:"+getPackageName()));
                     startActivity(i);
                 }catch(Exception error){
-                    Toast.makeText(this,"휴대폰 설정 → 앱 → 특별한 접근 → 알람 및 리마인더에서 허용하세요",
+                    Toast.makeText(this,"휴대폰 설정의 ‘앱’, ‘특별한 접근’에서 ‘알람 및 리마인더’를 허용하세요",
                         Toast.LENGTH_LONG).show();
                 }
             });
             root.addView(permission,block(1,10));
         }
 
-        TextView header=label("새 녹화 예약",18,AppleStyle.INK);
-        header.setTypeface(null,1);
-        root.addView(header,block(12,6));
-        summary=label("시작  "+stamp(chosen.getTimeInMillis()),15,AppleStyle.ACCENT);
-        root.addView(summary,block(1,3));
-
-        Button date=button("날짜와 시작 시간 선택");
-        date.setOnClickListener(v->chooseDateTime());
-        root.addView(date,block(1,7));
-        modeView=buttonTitle("녹화 종류",()->chooseMode());
-        durationView=buttonTitle("녹화 길이",()->chooseDuration());
-        repeatView=buttonTitle("반복 예약",()->chooseRepeat());
+        root.addView(scheduleSummary(),block(5,15));
+        root.addView(AppleStyle.label(this,"녹화 방식",14,AppleStyle.INK,true),block(0,6));
+        modeBar=new LinearLayout(this);
+        AppleStyle.segmentBar(modeBar);
+        root.addView(modeBar,block(0,10));
+        updateModeBar();
+        LinearLayout form=new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,15));
+        form.setClipToOutline(true);
+        summary=formValue(form,"시작 시각",()->chooseDateTime());
+        durationView=formValue(form,"녹화 길이",()->chooseDuration());
+        durationLabel=(TextView)((LinearLayout)durationView.getParent()).getChildAt(0);
+        repeatView=formValue(form,"반복",()->chooseRepeat());
+        root.addView(form,block(0,8));
         updateLabels();
 
         Switch waiting=new Switch(this);
         waiting.setText("방송 시작까지 기다리기");
         waiting.setTextColor(AppleStyle.INK);
         waiting.setTextSize(14);
+        waiting.setMinimumHeight(dp(48));
+        waiting.setPadding(dp(13),dp(7),dp(13),dp(7));
+        waiting.setSwitchPadding(dp(12));
+        waiting.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,15));
         waiting.setChecked(wait);
         waiting.setThumbTintList(AppleStyle.switchThumb());
         waiting.setTrackTintList(AppleStyle.switchTrack());
         waiting.setOnCheckedChangeListener((compound,checked)->wait=checked);
-        root.addView(waiting,block(10,10));
+        root.addView(waiting,block(2,5));
         TextView note=label(
-            "방송이 예약 시각에 열리지 않았을 때 대기하도록 설정할 수 있습니다. 예약한 종료 시각 이후에는 녹화를 시작하지 않습니다.",
+            "방송이 늦게 시작돼도 예약한 종료 시각까지만 녹음하거나 녹화해요.",
             12,AppleStyle.SECONDARY);
         root.addView(note,block(0,12));
 
-        Button add=button("이 일정으로 녹화 예약");
+        Button add=button("예약 저장");
         AppleStyle.accent(add,true);
+        LogosIcons.start(add,LogosIcons.Icon.CALENDAR);
         add.setOnClickListener(v->{
             try{
                 ScheduledRecordingManager.Job job=ScheduledRecordingManager.add(this,
@@ -178,7 +177,8 @@ public final class RecordingScheduleActivity extends Activity {
             }
         });
         root.addView(add,block(1,17));
-        Button quick=button("1분 뒤 테스트 예약 · 고급");
+        Button quick=button("고급: 1분 뒤 테스트 예약");
+        AppleStyle.quietAction(quick,false);
         quick.setOnClickListener(v->{
             try{
                 ScheduledRecordingManager.Job job=ScheduledRecordingManager.add(this,
@@ -205,7 +205,7 @@ public final class RecordingScheduleActivity extends Activity {
             item.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,15));
             long next=ScheduledRecordingManager.nextStart(job,System.currentTimeMillis());
             String when=next>0?stamp(next):"지난 예약";
-            TextView entry=label((RecordingService.MODE_AUDIO.equals(job.mode)?"♫ 음성":"● 영상")+
+            TextView entry=label((RecordingService.MODE_AUDIO.equals(job.mode)?"음성":"영상")+
                 " · "+when+"\n"+job.durationMinutes+"분 · "+
                 (ScheduledRecordingManager.ONCE.equals(job.repeat)?"1회":
                 ScheduledRecordingManager.DAILY.equals(job.repeat)?"매일":"매주")+
@@ -240,26 +240,92 @@ public final class RecordingScheduleActivity extends Activity {
             }
         });
         root.addView(battery,block(2,7));
-        Button back=button("뒤로 가기");
-        back.setOnClickListener(v->LogosNavigation.backOrHome(this));
-        root.addView(back,block(2,5));
-        root.addView(label("※ Wi-Fi 전용 녹화가 켜져 있으면 모바일 데이터에서 자동 녹화가 시작되지 않습니다. 인터넷·배터리 상태와 방송 서버에 따라 지연될 수 있습니다.",
+        root.addView(label("Wi-Fi 전용 녹화가 켜져 있으면 모바일 데이터에서 자동 녹화가 시작되지 않습니다. 인터넷·배터리 상태와 방송 서버에 따라 지연될 수 있습니다.",
             12,AppleStyle.SECONDARY),block(7,0));
     }
-    private TextView buttonTitle(String title,Runnable click){
-        Button b=button(title);
-        root.addView(b,block(1,8));
-        b.setOnClickListener(v->click.run());
-        return b;
+    private TextView formValue(LinearLayout form,String title,Runnable click){
+        if(form.getChildCount()>0){
+            View divider=new View(this);
+            divider.setBackgroundColor(AppleStyle.SEPARATOR);
+            LinearLayout.LayoutParams dividerSize=new LinearLayout.LayoutParams(-1,1);
+            dividerSize.setMarginStart(dp(13));
+            form.addView(divider,dividerSize);
+        }
+        LinearLayout row=new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(48));
+        row.setPadding(dp(13),dp(7),dp(12),dp(7));
+        row.setFocusable(true);
+        AppleStyle.quietAction(row,false);
+        row.addView(label(title,15,AppleStyle.INK),new LinearLayout.LayoutParams(0,-2,2));
+        TextView value=label("",14,AppleStyle.SECONDARY);
+        value.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+        value.setPaddingRelative(dp(6),0,0,0);
+        LogosIcons.end(value,LogosIcons.Icon.CHEVRON);
+        row.addView(value,new LinearLayout.LayoutParams(0,-2,3));
+        row.setOnClickListener(v->click.run());
+        form.addView(row,new LinearLayout.LayoutParams(-1,-2));
+        return value;
     }
+    private View scheduleSummary(){
+        LinearLayout panel=new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(16),dp(12),dp(16),dp(13));
+        panel.setBackground(AppleStyle.rounded(this,AppleStyle.accentSurface(),19));
+        slotDate=AppleStyle.label(this,"",15,AppleStyle.INK,true);
+        panel.addView(slotDate);
+        LinearLayout times=new LinearLayout(this);
+        for(boolean ending:new boolean[]{false,true}){
+            LinearLayout column=new LinearLayout(this);
+            column.setOrientation(LinearLayout.VERTICAL);
+            TextView clock=AppleStyle.label(this,"",30,AppleStyle.INK,true);
+            clock.setMaxLines(1);
+            if(Build.VERSION.SDK_INT>=26)clock.setAutoSizeTextTypeUniformWithConfiguration(
+                17,30,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+            TextView caption=label(ending?"종료":"시작",13,AppleStyle.SECONDARY);
+            column.addView(clock,new LinearLayout.LayoutParams(-1,-2));
+            column.addView(caption);
+            times.addView(column,new LinearLayout.LayoutParams(0,-2,1));
+            if(ending){slotEnd=clock;slotEndLabel=caption;}else slotStart=clock;
+        }
+        panel.addView(times,block(2,6));
+        slotDetail=label("",13,AppleStyle.SECONDARY);
+        panel.addView(slotDetail);
+        return panel;
+    }
+
+    private void updateModeBar(){
+        modeBar.removeAllViews();
+        boolean audio=RecordingService.MODE_AUDIO.equals(mode);
+        AppleStyle.segment(modeBar,"음성 녹음",audio).setOnClickListener(v->setMode(RecordingService.MODE_AUDIO));
+        AppleStyle.segment(modeBar,"영상 녹화",!audio).setOnClickListener(v->setMode("video"));
+    }
+
+    private void setMode(String selected){
+        if(selected.equals(mode))return;
+        mode=selected;
+        updateModeBar();
+        updateLabels();
+    }
+
     private void updateLabels(){
-        if(summary!=null)summary.setText("시작  "+stamp(chosen.getTimeInMillis()));
-        if(modeView!=null)modeView.setText("● 녹화 종류: "+
-            (RecordingService.MODE_AUDIO.equals(mode)?"음성 녹음":"영상 녹화"));
-        if(durationView!=null)durationView.setText("⏱ 녹화 길이: "+minutes+"분");
-        if(repeatView!=null)repeatView.setText("🔁 반복: "+
-            (ScheduledRecordingManager.ONCE.equals(repeat)?"1회":
-             ScheduledRecordingManager.DAILY.equals(repeat)?"매일":"매주"));
+        boolean audio=RecordingService.MODE_AUDIO.equals(mode);
+        String cadence=ScheduledRecordingManager.ONCE.equals(repeat)?"한 번":
+             ScheduledRecordingManager.DAILY.equals(repeat)?"매일":"매주";
+        summary.setText(stamp(chosen.getTimeInMillis()));
+        durationLabel.setText(audio?"녹음 길이":"녹화 길이");
+        durationView.setText(minutes+"분");
+        repeatView.setText(cadence);
+        long start=chosen.getTimeInMillis();
+        long end=start+java.util.concurrent.TimeUnit.MINUTES.toMillis(minutes);
+        SimpleDateFormat day=new SimpleDateFormat("M월 d일 (E)",Locale.KOREA);
+        SimpleDateFormat clock=new SimpleDateFormat("HH:mm",Locale.KOREA);
+        String dayText=day.format(new Date(start));
+        slotDate.setText(dayText);
+        slotStart.setText(clock.format(new Date(start)));
+        slotEnd.setText(clock.format(new Date(end)));
+        slotEndLabel.setText(dayText.equals(day.format(new Date(end)))?"종료":"다음 날 종료");
+        slotDetail.setText((audio?"음성 녹음":"영상 녹화")+" · "+minutes+"분 · "+cadence);
     }
     private void chooseDateTime(){
         final Calendar temp=(Calendar)chosen.clone();
@@ -279,14 +345,6 @@ public final class RecordingScheduleActivity extends Activity {
         date.getDatePicker().setMinDate(System.currentTimeMillis()-1000);
         date.show();
     }
-    private void chooseMode(){
-        new AlertDialog.Builder(this).setTitle("녹화 종류")
-            .setSingleChoiceItems(new String[]{"● 영상 녹화","♫ 음성 녹음"},
-            RecordingService.MODE_AUDIO.equals(mode)?1:0,(d,index)->{
-                mode=index==0?"video":RecordingService.MODE_AUDIO;
-                updateLabels();d.dismiss();
-            }).setNegativeButton("취소",null).show();
-    }
     private void chooseDuration(){
         final int[] values={15,30,60,90,120,180,240,360};
         String[] labels=new String[values.length];
@@ -295,7 +353,7 @@ public final class RecordingScheduleActivity extends Activity {
             labels[i]=values[i]+"분";
             if(values[i]==minutes)selected=i;
         }
-        new AlertDialog.Builder(this).setTitle("녹화 시간")
+        new AlertDialog.Builder(this).setTitle(RecordingService.MODE_AUDIO.equals(mode)?"녹음 길이":"녹화 길이")
             .setSingleChoiceItems(labels,selected,(d,index)->{
                 minutes=values[index];updateLabels();d.dismiss();
             }).setNegativeButton("취소",null).show();
@@ -312,16 +370,24 @@ public final class RecordingScheduleActivity extends Activity {
             }).setNegativeButton("취소",null).show();
     }
     private void requestWidget(){
+        ChurchQuickWidget.Variant[] options=ChurchQuickWidget.Variant.values();
+        String[] labels=new String[options.length];
+        for(int i=0;i<options.length;i++)labels[i]=options[i].label;
+        new AlertDialog.Builder(this).setTitle("홈 화면 위젯 추가")
+            .setItems(labels,(dialog,index)->pinWidget(options[index]))
+            .setNegativeButton("취소",null).show();
+    }
+    private void pinWidget(ChurchQuickWidget.Variant variant){
         if(Build.VERSION.SDK_INT>=26){
             try{
                 AppWidgetManager mgr=AppWidgetManager.getInstance(this);
-                ComponentName widget=new ComponentName(this,ChurchQuickWidget.class);
+                ComponentName widget=new ComponentName(this,variant.provider);
                 if(mgr.isRequestPinAppWidgetSupported()&&mgr.requestPinAppWidget(widget,null,null))
                     return;
             }catch(Exception ignored){}
         }
         new AlertDialog.Builder(this).setTitle("홈 화면 위젯 추가")
-            .setMessage("갤럭시 홈 화면의 빈 곳을 길게 누르고 → 위젯 → 연세중앙교회 로고스박스 → 빠른 녹화 위젯을 선택하세요.")
+            .setMessage("홈 화면의 빈 곳을 길게 누른 뒤 ‘위젯’을 여세요. 로고스박스에서 원하는 위젯을 고르세요.")
             .setPositiveButton("확인",null).show();
     }
 }
