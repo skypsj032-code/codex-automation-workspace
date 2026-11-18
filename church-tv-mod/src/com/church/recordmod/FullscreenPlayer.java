@@ -295,7 +295,7 @@ final class FullscreenPlayer {
     }
     private int duration(){try{return Math.max(0,host.player().getDuration());}catch(Exception e){return 0;}}
     private int position(){try{return Math.max(0,host.player().getCurrentPosition());}catch(Exception e){return 0;}}
-    private static String format(int ms){
+    static String format(int ms){
         int s=Math.max(0,ms/1000),h=s/3600;
         return h>0?String.format(Locale.US,"%d:%02d:%02d",h,(s/60)%60,s%60):
             String.format(Locale.US,"%02d:%02d",s/60,s%60);

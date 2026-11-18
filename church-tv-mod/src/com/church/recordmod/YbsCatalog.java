@@ -152,7 +152,7 @@ final class YbsCatalog {
         }catch(Exception ignored){}
         return "";
     }
-    static Section worshipSectionForUrl(String value){
+    static Section sectionForUrl(String value){
         if(!isOfficialUrl(value))return null;
         try{
             String query=URI.create(value).getRawQuery();if(query==null)return null;
@@ -160,8 +160,7 @@ final class YbsCatalog {
                 int eq=pair.indexOf('=');
                 if(eq>0&&"cd".equals(pair.substring(0,eq))){
                     String code=URLDecoder.decode(pair.substring(eq+1),"UTF-8");
-                    Group worship=group("B139");
-                    for(Section section:worship.sections)if(section.code.equals(code))return section;
+                    return section(code);
                 }
             }
         }catch(Exception ignored){}

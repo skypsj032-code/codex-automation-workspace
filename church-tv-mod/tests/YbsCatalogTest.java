@@ -67,10 +67,11 @@ public final class YbsCatalogTest {
         check(video.title.equals("온 세상 & 위하여 '사명'"),"HTML title entities");
         check(video.pageUrl.equals("https://www.ybstv.com/page/subp.html?cd=BS200&mo=_view&seq=65902&pno=1"),"detail URL");
         check(YbsCatalog.sequence(video.pageUrl).equals("65902"),"shared video identity");
-        check("주일 2부 예배".equals(YbsCatalog.worshipSectionForUrl(
+        check("주일 2부 예배".equals(YbsCatalog.sectionForUrl(
             "https://www.ybstv.com/page/subp.html?cd=BS101&mo=_view&seq=42").title),"search result worship category");
-        check(YbsCatalog.worshipSectionForUrl(video.pageUrl)==null,"praise videos are not worship search results");
-        check(YbsCatalog.worshipSectionForUrl("https://evil.example/page?cd=BS101&seq=42")==null,"untrusted search links are rejected");
+        check(YbsCatalog.group("B140").sections.contains(YbsCatalog.sectionForUrl(video.pageUrl)),"praise filter uses the official section");
+        check(!YbsCatalog.group("B139").sections.contains(YbsCatalog.sectionForUrl(video.pageUrl)),"praise is distinct from worship");
+        check(YbsCatalog.sectionForUrl("https://evil.example/page?cd=BS101&seq=42")==null,"untrusted search links are rejected");
         check(video.thumbnail.equals("https://cms.yonsei.or.kr/cover.jpg"),"thumbnail");
         check(video.date.equals("2026-10-23"),"video date");
         String detail="<video id='my-video'><source type='application/x-mpegURL' "+

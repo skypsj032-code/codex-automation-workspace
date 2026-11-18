@@ -11,7 +11,10 @@
             <TextView android:id="@+id/church_widget_status" style="@style/ChurchWidget.Status"/>
         </LinearLayout>
         <TextView android:id="@+id/church_widget_duration" style="@style/ChurchWidget.Utility"
-            android:layout_weight="1.5" android:text="녹화 길이 · 무제한"/>
+            android:layout_weight="1.8" android:layout_marginHorizontal="2dp"
+            android:drawableStart="@drawable/logos_ic_clock" android:drawableEnd="@drawable/logos_ic_chevron"
+            android:drawableTint="@color/church_widget_accent" android:drawablePadding="2dp"
+            android:textColor="@color/church_widget_text" android:text="녹화 길이&#10;무제한"/>
         <TextView android:id="@+id/church_widget_schedules" style="@style/ChurchWidget.Utility"
             android:text="예약"/>
     </LinearLayout>
