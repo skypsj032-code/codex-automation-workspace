@@ -47,6 +47,9 @@ public final class RecordingNamePolicyTest {
         prefix("연세중앙교회",14,21,0);
 
         expect("연세중앙교회_음성_20261113_190000.m4a", RecordingNamePolicy.generate(true,".m4a",0,at(13,19,0)));
+        expect("주일2부예배 · 편집본",RecordingNamePolicy.displayTitle("주일2부예배_음성_20261115_095000_편집_123.m4a"));
+        expect("연세중앙교회 · 음성",RecordingNamePolicy.displayTitle("연세중앙교회_음성_20261115_095000 (1).m4a"));
+        expect("내 녹음.m4a",RecordingNamePolicy.displayTitle("내 녹음.m4a"));
         System.out.println("RECORDING_NAME_POLICY_PASS");
     }
 }

@@ -101,6 +101,7 @@ public final class RecordingLibraryActivity extends Activity {
         notebookSelection=getIntent()!=null&&getIntent().getBooleanExtra("notebook_select",false);show();
     }
     @Override public void onBackPressed(){
+        if(notebookSelection){finish();return;}
         // Normal tab navigation reveals the already-running Home.
         // Avoid CLEAR_TOP/new launcher stack and unwanted splash replay.
         LogosNavigation.backOrHome(this);
@@ -216,7 +217,8 @@ public final class RecordingLibraryActivity extends Activity {
         refresh.setContentDescription("보관함 새로고침");
         refresh.setOnClickListener(v->show());
         header.addView(refresh,new LinearLayout.LayoutParams(-2,-2));
-        list.addView(header,block(0,2));
+        if(notebookSelection)list.addView(AppleStyle.screenHeader(this,"보낼 파일 선택"),block(0,2));
+        else list.addView(header,block(0,2));
         LinearLayout filters=row();
         AppleStyle.segmentBar(filters);
         addFilter(filters,"전체","all");
@@ -226,13 +228,13 @@ public final class RecordingLibraryActivity extends Activity {
         list.addView(filters,block(4,10));
         long bytes=0;for(Entry e:files)bytes+=e.bytes;
         TextView summary=AppleStyle.label(this,
-            (notebookSelection?"NotebookLM에 보낼 파일을 눌러 주세요.\n":"")+
-            "보관함 전체 "+files.size()+"개  ·  "+size(bytes),
+            notebookSelection?"NotebookLM에서 사용할 녹음이나 영상 하나를 골라 주세요.":
+                "보관함 전체 "+files.size()+"개  ·  "+size(bytes),
             13,AppleStyle.SECONDARY,false);
         list.addView(summary,block(0,10));
         wasDownloading=OfflineDownloadService.isActive();
         offlineProgress=null;
-        boolean showsDownloads="all".equals(filter)||"offline".equals(filter);
+        boolean showsDownloads=!notebookSelection&&("all".equals(filter)||"offline".equals(filter));
         if(wasDownloading&&showsDownloads){
             offlineProgress=AppleStyle.label(this,OfflineDownloadService.status(),13,AppleStyle.ACCENT,true);
             offlineProgress.setPadding(dp(12),dp(10),dp(12),dp(10));
@@ -254,15 +256,15 @@ public final class RecordingLibraryActivity extends Activity {
             if(downloadJobsExpanded)for(OfflineQueue.Job job:downloads)addDownloadJob(job);
         }
 
-        final List<File> recoverable=RecordingRecovery.pending(this);
+        final List<File> recoverable=notebookSelection?Collections.emptyList():RecordingRecovery.pending(this);
         if(!recoverable.isEmpty()){
             Button recover=libraryAction("저장하지 못한 녹화 "+recoverable.size()+"개 · 복구하기");
             LogosIcons.end(recover,LogosIcons.Icon.CHEVRON);
             recover.setOnClickListener(v->showRecoveryList());
             list.addView(recover,block(0,6));
         }
-        if(RecordingNames.hasPending(this)){
-            Button rename=libraryAction("저장한 파일 이름 정하기");
+        if(!notebookSelection&&RecordingNames.hasPending(this)){
+            Button rename=libraryAction("저장한 파일 확인");
             LogosIcons.end(rename,LogosIcons.Icon.CHEVRON);
             rename.setOnClickListener(v->
                 startActivity(new Intent(this,RecordingNameActivity.class)));
@@ -311,10 +313,11 @@ public final class RecordingLibraryActivity extends Activity {
             visible==0?"앱을 삭제하면 다운로드한 파일도 지워져요.":
             "이름 변경과 공유는 파일 옵션에서 할 수 있어요.\n앱을 삭제하면 다운로드한 파일도 지워져요.",
             12,AppleStyle.TERTIARY,false);
-        list.addView(note,block(12,0));
-
-        whole.addView(LogosNavigation.create(this,"library"),
-            new LinearLayout.LayoutParams(-1,-2));
+        if(!notebookSelection){
+            list.addView(note,block(12,0));
+            whole.addView(LogosNavigation.create(this,"library"),
+                new LinearLayout.LayoutParams(-1,-2));
+        }
         if(resumeCount>1)LogosMotion.reveal(list);
     }
     private Button libraryAction(String title){
@@ -429,11 +432,11 @@ public final class RecordingLibraryActivity extends Activity {
         line.setFocusable(true);
         java.util.regex.Matcher automatic=RecordingNamePolicy.AUTO_FILE.matcher(entry.name);
         boolean generated=!entry.offline&&automatic.matches();
-        String titleText=generated?automatic.group(1)+" · "+automatic.group(2):entry.name;
+        String titleText=generated?RecordingNamePolicy.displayTitle(entry.name):entry.name;
         String dateText=generated?automatic.group(3)+"."+automatic.group(4)+"."+automatic.group(5)+
             " "+automatic.group(6)+":"+automatic.group(7):
             entry.offline&&!entry.sourceDate.isEmpty()?entry.sourceDate:dates.format(new Date(entry.date));
-        line.setContentDescription(titleText+" "+dateText+" 재생");
+        line.setContentDescription(titleText+" "+dateText+(notebookSelection?" 선택":" 재생"));
         android.graphics.Bitmap thumbnail=null;
         if(!entry.isAudio()&&!entry.thumbnailPath.isEmpty())try{
             android.graphics.BitmapFactory.Options bounds=new android.graphics.BitmapFactory.Options();bounds.inJustDecodeBounds=true;
@@ -467,11 +470,21 @@ public final class RecordingLibraryActivity extends Activity {
         meta.setPadding(0,dp(2),0,0);
         info.addView(meta);
         line.addView(info,new LinearLayout.LayoutParams(0,-2,1));
-        line.setOnClickListener(v->{if(notebookSelection)sendNotebook(entry);else open(entry);});
-        android.widget.ImageButton more=LogosIcons.button(this, LogosIcons.Icon.MORE, titleText+" "+dateText+" 더보기");
-        AppleStyle.quietAction(more,false);
-        more.setOnClickListener(v->showActions(entry));
-        line.addView(more,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        final String fileDetails=detail;
+        line.setOnClickListener(v->{
+            if(notebookSelection)confirmNotebook(entry,titleText,fileDetails);
+            else open(entry);
+        });
+        if(notebookSelection){
+            ImageView arrow=LogosIcons.image(this,LogosIcons.Icon.CHEVRON,AppleStyle.SECONDARY);
+            arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            line.addView(arrow,new LinearLayout.LayoutParams(dp(32),dp(36)));
+        }else{
+            android.widget.ImageButton more=LogosIcons.button(this,LogosIcons.Icon.MORE,titleText+" "+dateText+" 더보기");
+            AppleStyle.quietAction(more,false);
+            more.setOnClickListener(v->showActions(entry));
+            line.addView(more,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        }
         entries.addView(line,block(0,0));
     }
     private void showActions(Entry entry){
@@ -501,6 +514,21 @@ public final class RecordingLibraryActivity extends Activity {
                 else if("삭제".equals(selected))delete(entry);
             }).setNegativeButton("닫기",null).show();
     }
+    private void confirmNotebook(Entry entry,String title,String details){
+        LinearLayout panel=col();
+        panel.setPadding(dp(23),dp(8),dp(23),dp(9));
+        panel.addView(AppleStyle.label(this,title,18,AppleStyle.INK,true));
+        panel.addView(AppleStyle.label(this,details,13,AppleStyle.SECONDARY,false),block(4,8));
+        panel.addView(AppleStyle.label(this,"음성을 준비한 뒤 보낼 수 있어요.",14,AppleStyle.INK,false));
+        new AlertDialog.Builder(this).setTitle("선택한 파일")
+            .setView(panel).setNegativeButton("취소",null)
+            .setPositiveButton("음성 준비",(dialog,which)->{
+                Intent intent=NotebookShare.mediaIntent(this,entry.uri,entry.mime,entry.name);
+                intent.putExtra(NotebookShareActivity.EXTRA_PREPARE_ONLY,true);
+                LogosMotion.start(this,intent);
+            }).show();
+    }
+
     private void sendNotebook(Entry entry){
         LogosMotion.start(this,NotebookShare.mediaIntent(this,entry.uri,entry.mime,entry.name));
     }

@@ -13,9 +13,15 @@ public final class RecordingNamePolicy {
     private static final int[] SUNDAY_STARTS = {7 * 60 + 35, 9 * 60 + 35, 12 * 60 + 25, 15 * 60 + 25, 19 * 60 + 5};
     static final Pattern AUTO_FILE = Pattern.compile(
         "^(연세중앙교회|새벽예배|주일(?:[1-5]부)?예배|삼일(?:1부)?예배|금요철야예배|매일밤기도회)"
-        + "_(음성|영상)_([0-9]{4})([0-9]{2})([0-9]{2})_([0-9]{2})([0-9]{2})[0-9]{2}(?: \\([0-9]+\\))?\\.[a-z0-9]+$");
+        + "_(음성|영상)_([0-9]{4})([0-9]{2})([0-9]{2})_([0-9]{2})([0-9]{2})[0-9]{2}(_편집_[0-9]+)?(?: \\([0-9]+\\))?\\.[a-z0-9]+$");
 
     private RecordingNamePolicy() {}
+
+    static String displayTitle(String filename) {
+        java.util.regex.Matcher name=AUTO_FILE.matcher(filename);
+        if(!name.matches())return filename;
+        return name.group(1)+" · "+(name.group(8)!=null?"편집본":name.group(2));
+    }
 
     public static String generate(boolean audio, String extension, long startedAt, long endedAt) {
         long timestamp = startedAt > 0 ? startedAt : endedAt;

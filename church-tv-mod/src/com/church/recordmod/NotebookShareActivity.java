@@ -21,9 +21,10 @@ import android.widget.Toast;
 /** Device-owned file handoff; Google owns notebook choice, upload and slide generation. */
 public final class NotebookShareActivity extends Activity {
     private static final int PICK_MEDIA=6412,SAVE_AUDIO=6413;
+    static final String EXTRA_PREPARE_ONLY="notebook_prepare_only";
     private static final String NOTEBOOK_URL="notebooklm_target_url";
     private final Handler ui=new Handler(Looper.getMainLooper());
-    private TextView status,targetLabel;
+    private TextView status,targetLabel,fileLabel;
     private Button choose,library,resend,saveCopy,edit,cancel;
     private Uri source,ready;
     private String sourceName="선택한 파일",sourceMime="",readyName="",readyMime="";
@@ -42,9 +43,8 @@ public final class NotebookShareActivity extends Activity {
             String message=state.getString("status","");if(!message.isEmpty())status.setText(message);
             refreshActions();
         }else if(getIntent()!=null&&getIntent().getData()!=null){
-            Intent intent=getIntent();Uri uri=intent.getData();
-            String mime=intent.getStringExtra("notebook_media_mime"),name=intent.getStringExtra("notebook_media_name");
-            ui.post(()->prepare(uri,mime,name));
+            Intent intent=getIntent();
+            ui.post(()->prepareFromIntent(intent));
         }else restoreNotice(getIntent());
     }
     private int dp(int n){return AppleStyle.dp(this,n);}
@@ -66,6 +66,10 @@ public final class NotebookShareActivity extends Activity {
         library.setOnClickListener(v->{Intent intent=new Intent(this,RecordingLibraryActivity.class);intent.putExtra("notebook_select",true);LogosMotion.start(this,intent);});
         page.addView(library,space(0,8));
         choose=AppleStyle.button(this,"휴대폰에서 음성·영상 선택",false);choose.setOnClickListener(v->pick());page.addView(choose,space(0,14));
+        fileLabel=label("",15,AppleStyle.INK,true);
+        fileLabel.setPadding(dp(14),dp(12),dp(14),dp(12));
+        fileLabel.setBackground(AppleStyle.bordered(this,AppleStyle.SURFACE,15));
+        page.addView(fileLabel,space(0,7));
         status=label("",14,AppleStyle.INK,false);
         status.setPadding(dp(14),dp(14),dp(14),dp(14));status.setBackground(AppleStyle.bordered(this,AppleStyle.SURFACE,15));page.addView(status,space(0,9));
         status.setVisibility(View.GONE);
@@ -77,7 +81,7 @@ public final class NotebookShareActivity extends Activity {
             public void afterTextChanged(android.text.Editable text){}
         });
         cancel=AppleStyle.button(this,"진행 취소",false);cancel.setOnClickListener(v->cancelWork());page.addView(cancel,space(0,7));
-        resend=AppleStyle.button(this,"준비한 음성 보내기",false);resend.setOnClickListener(v->sendReady());page.addView(resend,space(0,7));
+        resend=AppleStyle.button(this,"NotebookLM에 보내기",true);resend.setOnClickListener(v->sendReady());page.addView(resend,space(0,7));
         saveCopy=AppleStyle.button(this,"음성 파일을 직접 저장",false);saveCopy.setOnClickListener(v->chooseSaveLocation());page.addView(saveCopy,space(0,7));
         edit=AppleStyle.button(this,"음성 구간 편집하기",false);edit.setOnClickListener(v->openEditor());page.addView(edit,space(0,13));
         Button open=AppleStyle.button(this,"NotebookLM 열기",false);open.setOnClickListener(v->openNotebook());page.addView(open,space(0,8));
@@ -122,13 +126,20 @@ public final class NotebookShareActivity extends Activity {
         catch(Exception error){Toast.makeText(this,"파일 선택 화면을 열지 못했어요",Toast.LENGTH_LONG).show();}
     }
     private boolean busy(){return job!=null&&!job.done;}
+    private void prepareFromIntent(Intent intent){
+        prepare(intent.getData(),intent.getStringExtra("notebook_media_mime"),
+            intent.getStringExtra("notebook_media_name"),!intent.getBooleanExtra(EXTRA_PREPARE_ONLY,false));
+    }
     private void prepare(Uri uri,String mime,String name){
+        prepare(uri,mime,name,true);
+    }
+    private void prepare(Uri uri,String mime,String name,boolean autoSend){
         if(uri==null)return;
         NotebookWorkService.Job requested=NotebookWorkService.request(this,uri,mime==null?"":mime,
             name==null?"":name,null,null);
         if(requested==null){showStartError();return;}
         useJob(requested);
-        sendWhenReady=true;
+        sendWhenReady=autoSend;
         syncWork();
     }
     private void useJob(NotebookWorkService.Job work){
@@ -181,7 +192,15 @@ public final class NotebookShareActivity extends Activity {
         choose.setEnabled(!busy);library.setEnabled(!busy);
         cancel.setVisibility(busy?View.VISIBLE:View.GONE);
         cancel.setEnabled(busy&&!job.cancelled);
-        resend.setVisibility(ready!=null&&!busy?View.VISIBLE:View.GONE);
+        boolean prepared=ready!=null&&!busy;
+        AppleStyle.accent(library,!prepared&&!busy);
+        boolean hasFile=source!=null||ready!=null;
+        fileLabel.setVisibility(hasFile?View.VISIBLE:View.GONE);
+        if(hasFile){
+            String name=source!=null?sourceName:readyName;
+            fileLabel.setText(RecordingNamePolicy.displayTitle(name.isEmpty()?"선택한 파일":name));
+        }
+        resend.setVisibility(prepared?View.VISIBLE:View.GONE);
         saveCopy.setVisibility(ready!=null&&!busy?View.VISIBLE:View.GONE);
         edit.setVisibility((ready!=null||source!=null)&&!busy?View.VISIBLE:View.GONE);
     }
@@ -253,7 +272,9 @@ public final class NotebookShareActivity extends Activity {
     }
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);setIntent(intent);sendWhenReady=false;
-        if(NotebookWorkService.latest()==null)restoreNotice(intent);else syncWork();
+        if(intent.getData()!=null)prepareFromIntent(intent);
+        else if(NotebookWorkService.latest()==null)restoreNotice(intent);
+        else syncWork();
     }
     @Override protected void onResume(){super.onResume();resumed=true;syncWork();}
     @Override protected void onPause(){

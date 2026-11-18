@@ -199,8 +199,7 @@ public final class RecordingNameActivity extends Activity {
         TextView status=AppleStyle.label(this,"보관함에 저장됨",14,AppleStyle.GREEN,true);
         body.addView(status);
         String format=extension.replace(".","").toUpperCase(Locale.ROOT);
-        java.util.regex.Matcher automatic=RecordingNamePolicy.AUTO_FILE.matcher(
-            filename.replaceFirst("_편집_[0-9]+(?=\\.)",""));
+        java.util.regex.Matcher automatic=RecordingNamePolicy.AUTO_FILE.matcher(filename);
         boolean generated=automatic.matches();
         String heading=generated?automatic.group(1):base;
         TextView title=AppleStyle.label(this,heading,27,AppleStyle.INK,true);
