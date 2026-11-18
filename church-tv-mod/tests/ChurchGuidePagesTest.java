@@ -56,6 +56,11 @@ public final class ChurchGuidePagesTest {
         String excerpt = ChurchGuideData.newsExcerpt("12. 교우소식", "교우소식\n\n 첫 번째 문장\n두 번째 문장");
         if (!excerpt.equals("첫 번째 문장 두 번째 문장"))
             throw new AssertionError("A home excerpt should start with the published body");
+        String article = ChurchGuideData.newspaperExcerpt("기사 제목",
+            "<div id='before'>메뉴</div><div id = \"news-ct\"><p>\uFFFC&lt;사진설명&gt; 행사 사진</p>" +
+            "<div>첫 문장</div></div><p>기자 이름</p>");
+        if (!"첫 문장".equals(article))
+            throw new AssertionError("The newspaper preview must come from the article body: " + article);
         if (!ChurchGuideData.newsExcerpt("12. 교우소식", "교우소식").isEmpty())
             throw new AssertionError("A title-only source should not duplicate the title");
         if (!ChurchGuideData.newsExcerpt("12.\t 교우\u00a0소식", "교우 소식\n** 소식을 전합니다. **\n둘째 줄").equals("소식을 전합니다. 둘째 줄"))

@@ -346,8 +346,8 @@ public final class ChurchGuideActivity extends Activity {
         return addGuideRow(activity, list, ChurchGuideData.newsDisplayTitle(entry.title), entry.date, open);
     }
 
-    static void addArticleRow(Activity activity, LinearLayout list, ChurchGuideData.Entry entry, Runnable open) {
-        addGuideRow(activity, list, entry.title, entry.date, open);
+    static LinearLayout addArticleRow(Activity activity, LinearLayout list, ChurchGuideData.Entry entry, Runnable open) {
+        return addGuideRow(activity, list, entry.title, entry.date, open);
     }
 
     private static LinearLayout addGuideRow(Activity activity, LinearLayout list, String name, String date, Runnable open) {

@@ -48,6 +48,8 @@ final class ChurchGuideData {
     private static final Pattern ARTICLE_DATE = tagged("p", "date");
     private static final Pattern ARTICLE_DATE_PARTS = Pattern.compile(
         "([0-9]{4})년\\s*([0-9]{1,2})월\\s*([0-9]{1,2})일");
+    private static final Pattern ARTICLE_BODY = Pattern.compile(
+        "<div\\b[^>]*\\bid\\s*=\\s*['\"]news-ct['\"][^>]*>", HTML);
     private static final Pattern BODY = Pattern.compile("<div\\b[^>]*\\bid=['\"]contents-a['\"][^>]*>", HTML);
     private static final Pattern NEWS_BODY = Pattern.compile(
         "<div\\b[^>]*\\bclass\\s*=\\s*['\"][^'\"]*\\bsub-content\\b[^'\"]*['\"][^>]*>", HTML);
@@ -197,7 +199,6 @@ final class ChurchGuideData {
     }
 
     static EntryPage newspaper(NewspaperSection section, int page) throws IOException {
-        // ponytail: Read the public listing only. Article bodies stay on the publisher's site.
         String html = readHtml(section.url + "&pno=" + page);
         List<Entry> entries = new ArrayList<>();
         Matcher articles = ARTICLE.matcher(html);
@@ -240,6 +241,16 @@ final class ChurchGuideData {
             if (ids.add(entry.id)) latest.add(entry);
         }
         return latest;
+    }
+
+    static String newspaperExcerpt(Entry article) throws IOException {
+        return newspaperExcerpt(article.title, readHtml(article.url));
+    }
+
+    static String newspaperExcerpt(String title, String html) {
+        String body = bodyText(html, ARTICLE_BODY).replace("\uFFFC", "").trim();
+        String prose = body.replaceFirst("^<\\s*사진\\s*설명\\s*>[^\\r\\n]*(?:\\r?\\n\\s*)?", "");
+        return newsExcerpt(title, prose.isEmpty() ? body : prose);
     }
 
     private static boolean hasNextPage(Pattern pattern, String html, int page) {

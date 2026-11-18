@@ -216,6 +216,10 @@ public final class MobileHomeActivity extends Activity {
         }
     };
     private String userId="";
+    private HomeLivePreview homeLivePreview;
+    private LiveBroadcastApi.LiveInfo homeLiveInfo;
+    private Runnable homeLiveCheck;
+    private boolean homeLiveChecking;
     private final Runnable liveTimer=new Runnable(){
         @Override public void run(){
             if(!foreground || !"live".equals(current) || liveOpened)return;
@@ -234,11 +238,14 @@ public final class MobileHomeActivity extends Activity {
         android.content.SharedPreferences options=AppSettings.prefs(this);
         String savedLayout=options.getString(HomeLayout.PREF,null);
         homeCards=HomeLayout.read(savedLayout);
-        if(!options.getBoolean(HomeLayout.NEWSPAPER_INTRODUCED,false)){
+        if(!options.getBoolean(HomeLayout.LIVE_AND_NEWS_INTRODUCED,false)){
             android.content.SharedPreferences.Editor migration=options.edit()
-                .putBoolean(HomeLayout.NEWSPAPER_INTRODUCED,true);
-            if(savedLayout!=null&&HomeLayout.addNewspaper(homeCards))
+                .putBoolean(HomeLayout.LIVE_AND_NEWS_INTRODUCED,true);
+            if(savedLayout!=null){
+                HomeLayout.addLiveAndNews(homeCards);
                 migration.putString(HomeLayout.PREF,HomeLayout.write(homeCards));
+            }
+            if(options.getInt(HOME_NEWS_OPTION,3)==0) migration.putInt(HOME_NEWS_OPTION,3);
             migration.apply();
         }
         initializeCatalog();
@@ -395,6 +402,7 @@ public final class MobileHomeActivity extends Activity {
         foreground=true;internalNavigation=false;miniPipExitPending=false;
         AppSettings.applyOrientation(this);
         if("live".equals(current) && !liveOpened && !liveFetching)fetchLive();
+        if(homeLiveCheck!=null)handler.post(homeLiveCheck);
         handler.removeCallbacks(recordingStatusPoll);
         handler.post(recordingStatusPoll);
         handler.removeCallbacks(miniPlayerPoll);handler.post(miniPlayerPoll);
@@ -403,6 +411,7 @@ public final class MobileHomeActivity extends Activity {
     @Override public void onPause(){
         if(homeDrag!=null)homeDrag.cancel();
         foreground=false;
+        pauseHomeLive();
         handler.removeCallbacks(liveTimer);
         handler.removeCallbacks(recordingStatusPoll);
         handler.removeCallbacks(miniPlayerPoll);
@@ -414,6 +423,7 @@ public final class MobileHomeActivity extends Activity {
     }
     @Override public void onDestroy(){
         if(visibleHome.get()==this)visibleHome.clear();
+        clearHomeLive();
         generation++;
         workers.shutdownNow();
         imageWorkers.shutdownNow();savedLookup.shutdownNow();
@@ -795,6 +805,7 @@ public final class MobileHomeActivity extends Activity {
     }
     private void choose(String mode){
         if(homeDrag!=null)homeDrag.cancel();
+        clearHomeLive();
         homeTiles.clear();
         homeEditing=false;
         if("worship".equals(mode))mode="sermons";
@@ -1141,6 +1152,7 @@ public final class MobileHomeActivity extends Activity {
     }
     private void attachSermonScroll(ScrollView target){
         target.getViewTreeObserver().addOnScrollChangedListener(()->{
+            if(target==scroll)syncHomeLivePreview();
             maybeExpandSermons(target);maybeExpandGlobalSearch(target);
         });
     }
@@ -1529,6 +1541,7 @@ public final class MobileHomeActivity extends Activity {
         homeEditing=editing;
         updateHomeEditHeader();
         arrangeHomeCards(anchor);
+        syncHomeLivePreview();
     }
 
     private void updateHomeEditHeader(){
@@ -1570,6 +1583,7 @@ public final class MobileHomeActivity extends Activity {
         if(removed!=null&&removed.getParent() instanceof ViewGroup)
             ((ViewGroup)removed.getParent()).removeView(removed);
         if(card==HomeLayout.Card.LIVE){
+            clearHomeLive();
             quickRecordStatus=null;
             quickRecordStop=null;
             quickRecordDiscard=null;
@@ -1792,6 +1806,14 @@ public final class MobileHomeActivity extends Activity {
         description.setVisibility(View.GONE);
         description.setPadding(0,dp(5),0,0);
         card.addView(description);
+        HomeLivePreview preview=new HomeLivePreview(this);
+        homeLivePreview=preview;
+        preview.setVisibility(View.GONE);
+        preview.setOnClickListener(v->{
+            String url=homeLiveInfo==null?null:homeLiveInfo.url;
+            if(url!=null)openLive(url,"");
+        });
+        card.addView(preview,verticalSpace(10,0));
         Button watch=AppleStyle.button(this,"라이브 화면 열기",false);
         AppleStyle.quietAction(watch,true);
         watch.setMinimumHeight(dp(48));
@@ -1836,33 +1858,58 @@ public final class MobileHomeActivity extends Activity {
         quickRecordFinish=finish;
         card.addView(finish,verticalSpace(5,5));
         parent.addView(card,verticalSpace(0,10));
-        final int job=generation;
-        workers.execute(()->{
-            LiveBroadcastApi.LiveInfo info=null;
-            try{info=LiveBroadcastApi.current(this);}catch(Exception ignored){}
-            final LiveBroadcastApi.LiveInfo live=info;
-            handler.post(()->{
-                if(isFinishing()||job!=generation||!"home".equals(current))return;
-                if(live!=null&&live.open){
-                    signal.setText("방송 중");signal.setTextColor(AppleStyle.ACCENT);
-                    signal.setBackground(bg(AppleStyle.SOFT_RED,20));
-                    record.setVisibility(View.VISIBLE);
-                    audio.setVisibility(View.VISIBLE);
-                    schedule.setText("예약");
-                    watch.setText("라이브 시청");
-                    AppleStyle.accent(watch,true);
-                    LogosIcons.start(watch,LogosIcons.Icon.PLAY);
-                }else{
-                    signal.setText(live==null?"상태 미확인":"방송 대기");
-                    signal.setTextColor(AppleStyle.SECONDARY);
-                    signal.setBackground(bg(AppleStyle.CANVAS,20));
-                    description.setText(live==null?
-                        "연결 상태를 확인한 뒤 다시 열어 보세요.":"지금 진행 중인 예배 방송이 없어요.");
-                    description.setVisibility(View.VISIBLE);
+        homeLiveCheck=()->{
+            if(!foreground||preview!=homeLivePreview||homeLiveChecking||isFinishing())return;
+            homeLiveChecking=true;
+            workers.execute(()->{
+                LiveBroadcastApi.LiveInfo result=null;
+                try{result=LiveBroadcastApi.current(this);}catch(Exception ignored){}
+                LiveBroadcastApi.LiveInfo live=result;
+                handler.post(()->{
+                    if(preview!=homeLivePreview)return;
+                    homeLiveChecking=false;
+                    if(!foreground||isFinishing())return;
+                    homeLiveInfo=live;
+                    boolean open=live!=null&&live.open;
+                    signal.setText(open?"방송 중":live==null?"상태 미확인":"방송 대기");
+                    signal.setTextColor(open?AppleStyle.ACCENT:AppleStyle.SECONDARY);
+                    signal.setBackground(bg(open?AppleStyle.SOFT_RED:AppleStyle.CANVAS,20));
+                    description.setText(live==null?"방송 연결을 확인해 주세요.":"지금 진행 중인 예배 방송이 없어요.");
+                    description.setVisibility(open?View.GONE:View.VISIBLE);
+                    preview.setVisibility(open?View.VISIBLE:View.GONE);
+                    watch.setVisibility(open?View.GONE:View.VISIBLE);
                     watch.setText("라이브 상태 확인");
-                }
+                    record.setVisibility(open?View.VISIBLE:View.GONE);
+                    audio.setVisibility(open?View.VISIBLE:View.GONE);
+                    schedule.setText(open?"예약":"녹화 예약");
+                    preview.post(()->{
+                        if(preview!=homeLivePreview)return;
+                        syncHomeLivePreview();
+                        preview.retry();
+                    });
+                    handler.postDelayed(homeLiveCheck,AppSettings.pollMs(this));
+                });
             });
-        });
+        };
+        handler.post(homeLiveCheck);
+    }
+    private void syncHomeLivePreview(){
+        HomeLivePreview preview=homeLivePreview;
+        if(preview==null)return;
+        boolean eligible=homeLiveInfo!=null&&homeLiveInfo.open&&foreground&&!homeEditing&&
+            !inMiniPip&&preview.isShown()&&preview.getGlobalVisibleRect(new Rect());
+        preview.setStream(eligible?homeLiveInfo.url:null);
+    }
+    private void pauseHomeLive(){
+        if(homeLiveCheck!=null)handler.removeCallbacks(homeLiveCheck);
+        if(homeLivePreview!=null)homeLivePreview.setStream(null);
+    }
+    private void clearHomeLive(){
+        pauseHomeLive();
+        homeLivePreview=null;
+        homeLiveInfo=null;
+        homeLiveCheck=null;
+        homeLiveChecking=false;
     }
     private void renderNowPlaying(){
         PlaybackSessionService playback=PlaybackSessionService.get();
@@ -1989,7 +2036,8 @@ public final class MobileHomeActivity extends Activity {
         final int job=generation;
         workers.execute(()->{
             try{
-                java.util.List<ChurchGuideData.Entry> articles=ChurchGuideData.recentNewspaper(5);
+                java.util.List<ChurchGuideData.Entry> articles=ChurchGuideData.recentNewspaper(3);
+                TextView[] excerpts=new TextView[articles.size()];
                 handler.post(()->{
                     if(isFinishing()||job!=generation)return;
                     if(articles.isEmpty()){
@@ -1997,12 +2045,24 @@ public final class MobileHomeActivity extends Activity {
                         return;
                     }
                     list.removeAllViews();
-                    for(ChurchGuideData.Entry entry:articles)
-                        ChurchGuideActivity.addArticleRow(this,list,entry,()->{
+                    for(int i=0;i<articles.size();i++){
+                        ChurchGuideData.Entry entry=articles.get(i);
+                        LinearLayout item=ChurchGuideActivity.addArticleRow(this,list,entry,()->{
                             prepareInternalNavigation();
                             ChurchGuideActivity.openOfficial(this,entry.url);
                         });
+                        excerpts[i]=addHomeExcerpt(item,3);
+                    }
                 });
+                for(int i=0;i<articles.size()&&job==generation;i++){
+                    try{
+                        String excerpt=ChurchGuideData.newspaperExcerpt(articles.get(i));
+                        int index=i;
+                        handler.post(()->{
+                            if(job==generation&&excerpts[index]!=null)showHomeExcerpt(excerpts[index],excerpt);
+                        });
+                    }catch(java.io.IOException ignored){}
+                }
             }catch(java.io.IOException unavailable){
                 handler.post(()->{
                     if(isFinishing()||job!=generation)return;
@@ -2039,8 +2099,11 @@ public final class MobileHomeActivity extends Activity {
             prepareInternalNavigation();
             ChurchGuideActivity.openOfficial(this,entry.url);
         });
+        return addHomeExcerpt(item,2);
+    }
+    private TextView addHomeExcerpt(LinearLayout item,int maxLines){
         TextView excerpt=text("",14,AppleStyle.SECONDARY,false);
-        excerpt.setMaxLines(2);
+        excerpt.setMaxLines(maxLines);
         excerpt.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams spacing=new LinearLayout.LayoutParams(-1,-2);
         spacing.topMargin=dp(5);

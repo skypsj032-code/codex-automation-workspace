@@ -15,10 +15,11 @@ public final class HomeLayoutTest {
         List<HomeLayout.Card> ordered = HomeLayout.read("WORSHIP,BULLETIN,UNKNOWN,WORSHIP,NEWS");
         if (!HomeLayout.write(ordered).equals("WORSHIP,BULLETIN,NEWS"))
             throw new AssertionError("Saved order and unique valid cards should survive read and write");
-        if (!HomeLayout.addNewspaper(ordered) ||
-            !HomeLayout.write(ordered).equals("WORSHIP,BULLETIN,NEWS,NEWSPAPER") ||
-            HomeLayout.addNewspaper(ordered) || HomeLayout.addNewspaper(HomeLayout.read("")))
-            throw new AssertionError("Add Yonsei News once after the last church guide card");
+        HomeLayout.addLiveAndNews(ordered);
+        HomeLayout.addLiveAndNews(ordered);
+        if (!HomeLayout.write(ordered).equals("LIVE,WORSHIP,BULLETIN,NEWS,NEWSPAPER"))
+            throw new AssertionError("Restore missing live and news cards without duplicating or moving existing cards");
+        ordered.remove(HomeLayout.Card.LIVE);
         if (!HomeLayout.move(ordered, HomeLayout.Card.WORSHIP, 2) ||
             !HomeLayout.write(ordered).equals("BULLETIN,NEWS,WORSHIP,NEWSPAPER") ||
             !HomeLayout.move(ordered, HomeLayout.Card.NEWSPAPER, 0) ||

@@ -6,7 +6,7 @@ import java.util.List;
 
 final class HomeLayout {
     static final String PREF = "home_cards";
-    static final String NEWSPAPER_INTRODUCED = "home_newspaper_introduced";
+    static final String LIVE_AND_NEWS_INTRODUCED = "home_live_and_news_introduced";
 
     enum Card {
         SEARCH("영상 검색"),
@@ -33,7 +33,7 @@ final class HomeLayout {
     }
 
     private static final List<Card> DEFAULTS = Arrays.asList(
-        Card.SEARCH, Card.LIVE, Card.BULLETIN, Card.WORSHIP, Card.NEWS, Card.NEWSPAPER,
+        Card.LIVE, Card.BULLETIN, Card.NEWS, Card.NEWSPAPER, Card.SEARCH, Card.WORSHIP,
         Card.CONDOLENCE, Card.WEDDING, Card.BIRTH, Card.VIDEOS);
 
     static List<Card> read(String saved) {
@@ -56,15 +56,11 @@ final class HomeLayout {
         return encoded.toString();
     }
 
-    static boolean addNewspaper(List<Card> cards) {
-        if (cards.contains(Card.NEWSPAPER)) return false;
-        for (int i = cards.size() - 1; i >= 0; i--) {
-            if (cards.get(i).isChurchGuide()) {
-                cards.add(i + 1, Card.NEWSPAPER);
-                return true;
-            }
-        }
-        return false;
+    static void addLiveAndNews(List<Card> cards) {
+        if (!cards.contains(Card.LIVE)) cards.add(0, Card.LIVE);
+        int afterLive = cards.indexOf(Card.LIVE) + 1;
+        if (!cards.contains(Card.NEWS)) cards.add(afterLive, Card.NEWS);
+        if (!cards.contains(Card.NEWSPAPER)) cards.add(cards.indexOf(Card.NEWS) + 1, Card.NEWSPAPER);
     }
 
     static boolean move(List<Card> cards, Card card, int position) {
