@@ -1454,9 +1454,8 @@ public final class MobileHomeActivity extends Activity {
 
     private final class HomeTile extends LinearLayout {
         final HomeLayout.Card card;
-        final LinearLayout body, tools;
+        final LinearLayout body, editor, tools;
         final View up, down;
-        View countControl;
         private final android.graphics.Paint holdPaint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         private android.animation.ValueAnimator holdAnimator;
         private float holdProgress;
@@ -1465,6 +1464,7 @@ public final class MobileHomeActivity extends Activity {
             super(MobileHomeActivity.this);
             this.card=card;
             setOrientation(VERTICAL);
+            editor=column();
             tools=row();
             View remove=homeEditorAction(LogosIcons.Icon.MINUS,card.title+" 홈에서 빼기",()->removeHomeCard(card));
             ((ImageView)remove).setImageTintList(android.content.res.ColorStateList.valueOf(AppleStyle.ACCENT));
@@ -1478,7 +1478,8 @@ public final class MobileHomeActivity extends Activity {
             down=homeEditorAction(LogosIcons.Icon.DOWN,card.title+" 아래로 이동",()->moveHomeCard(card,homeCards.indexOf(card)+1));
             tools.addView(up);
             tools.addView(down);
-            addView(tools,new LinearLayout.LayoutParams(-1,-2));
+            editor.addView(tools,new LinearLayout.LayoutParams(-1,-2));
+            addView(editor,new LinearLayout.LayoutParams(-1,-2));
             body=new LinearLayout(MobileHomeActivity.this){
                 @Override public boolean onInterceptTouchEvent(MotionEvent event){
                     return homeEditing||super.onInterceptTouchEvent(event);
@@ -1521,8 +1522,7 @@ public final class MobileHomeActivity extends Activity {
         }
 
         void showControls(int index){
-            tools.setVisibility(homeEditing?View.VISIBLE:View.GONE);
-            if(countControl!=null)countControl.setVisibility(homeEditing?View.GONE:View.VISIBLE);
+            editor.setVisibility(homeEditing?View.VISIBLE:View.GONE);
             if(homeEditing&&body.hasFocus())body.clearFocus();
             body.setDescendantFocusability(homeEditing?ViewGroup.FOCUS_BLOCK_DESCENDANTS:ViewGroup.FOCUS_BEFORE_DESCENDANTS);
             body.setImportantForAccessibility(homeEditing?View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS:
@@ -1633,8 +1633,10 @@ public final class MobileHomeActivity extends Activity {
             tile.body.getLocationOnScreen(homeScreenLocation);
             int bodyX=homeScreenLocation[0],bodyY=homeScreenLocation[1];
             if(x>=bodyX&&x<bodyX+tile.body.getWidth()&&y>=bodyY&&y<bodyY+tile.body.getHeight())return card;
-            if(homeEditing&&x>=bodyX+dp(48)&&x<bodyX+tile.body.getWidth()-dp(96)&&y>=screenY(tile)&&y<bodyY)
-                return card;
+            if(homeEditing&&x>=bodyX+dp(48)&&x<bodyX+tile.body.getWidth()-dp(96)){
+                int toolsY=screenY(tile.tools);
+                if(y>=toolsY&&y<toolsY+tile.tools.getHeight())return card;
+            }
         }
         return null;
     }
@@ -1652,6 +1654,7 @@ public final class MobileHomeActivity extends Activity {
             homeEditing=true;
             updateHomeEditHeader();
             arrangeHomeCards(tile);
+            syncHomeLivePreview();
         }
         draggedTile=tile;
         dragY=dragStartY=cancel.getRawY();
@@ -1755,9 +1758,6 @@ public final class MobileHomeActivity extends Activity {
         addMenuAction(group,label,null,action);
     }
     private LinearLayout addMenuAction(LinearLayout group,String label,LogosIcons.Icon icon,Runnable action){
-        return addMenuAction(group,label,icon,action,null);
-    }
-    private LinearLayout addMenuAction(LinearLayout group,String label,LogosIcons.Icon icon,Runnable action,View trailing){
         if(group.getChildCount()>0){
             View separator=new View(this);separator.setBackgroundColor(AppleStyle.SEPARATOR);
             LinearLayout.LayoutParams line=new LinearLayout.LayoutParams(-1,dp(1));
@@ -1774,19 +1774,7 @@ public final class MobileHomeActivity extends Activity {
         item.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         item.addView(LogosIcons.image(this,LogosIcons.Icon.CHEVRON,AppleStyle.TERTIARY),
             new LinearLayout.LayoutParams(dp(24),dp(24)));
-        if(trailing==null){
-            group.addView(item,new LinearLayout.LayoutParams(-1,dp(50)));
-        }else{
-            item.setPadding(dp(16),0,dp(2),0);
-            item.setMinimumHeight(dp(50));
-            title.setSingleLine(false);
-            title.setMaxLines(2);
-            LinearLayout actions=row();
-            actions.setPadding(0,0,dp(8),0);
-            actions.addView(item,new LinearLayout.LayoutParams(0,-2,1));
-            actions.addView(trailing,new LinearLayout.LayoutParams(-2,-2));
-            group.addView(actions,new LinearLayout.LayoutParams(-1,-2));
-        }
+        group.addView(item,new LinearLayout.LayoutParams(-1,dp(50)));
         item.setOnClickListener(v->action.run());
         return item;
     }
@@ -2007,8 +1995,13 @@ public final class MobileHomeActivity extends Activity {
             AppSettings.prefs(this).edit().putInt(HOME_NEWS_OPTION,updated).apply();
             showHomeNews(preview,news,updated);
         });
-        tile.countControl=stepper;
-        addMenuAction(church,"교우소식",LogosIcons.Icon.NEWS,()->openChurchGuide(ChurchGuideActivity.NEWS),stepper);
+        LinearLayout countRow=row();
+        countRow.setPadding(dp(14),0,dp(8),dp(4));
+        countRow.addView(text("미리보기 개수",14,AppleStyle.SECONDARY,false),
+            new LinearLayout.LayoutParams(0,-2,1));
+        countRow.addView(stepper);
+        tile.editor.addView(countRow,new LinearLayout.LayoutParams(-1,-2));
+        addMenuAction(church,"교우소식",LogosIcons.Icon.NEWS,()->openChurchGuide(ChurchGuideActivity.NEWS));
         church.addView(preview,new LinearLayout.LayoutParams(-1,-2));
         showHomeNews(preview,news,HOME_NEWS_COUNTS[selected]);
     }
