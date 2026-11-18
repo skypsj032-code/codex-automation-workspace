@@ -105,11 +105,13 @@ public final class LogosNavigation {
      */
     public static void backOrHome(Activity activity){
         if(activity==null)return;
+        if(activity instanceof MobileHomeActivity){
+            activity.onBackPressed();
+            return;
+        }
         if(activity.isTaskRoot()){
-            if(!(activity instanceof MobileHomeActivity)){
-                go(activity,"home");
-                activity.finish();
-            }
+            go(activity,"home");
+            activity.finish();
         }else{
             activity.finish();
             LogosMotion.back(activity);

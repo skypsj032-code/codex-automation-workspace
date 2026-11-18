@@ -22,26 +22,36 @@ for label in '홈' '라이브' '보관함' '더보기';do
   grep -q "$label" qa10-home.xml || { echo "QA10_NAV_MISSING $label";exit 20; }
 done
 echo "QA10_HOME_FOUR_TAB_NAV_PASS"
-# Tap the actual nav tab, not an external am-start intent.
-MORE_XY=$(python3 - <<'PY'
+# Tap app controls by their accessibility labels.
+tap_menu() {
+  local xy
+  xy=$(python3 - "$1" "$2" <<'PY'
 import re
+import sys
 from xml.etree import ElementTree as ET
-root=ET.parse("qa10-home.xml").getroot()
+root=ET.parse(sys.argv[1]).getroot()
 for n in root.iter("node"):
- if n.attrib.get("content-desc")=="더보기 탭":
+ if n.attrib.get("content-desc")==sys.argv[2]:
   a,b,c,d=map(int,re.findall(r"\d+",n.attrib["bounds"]))
   print((a+c)//2,(b+d)//2)
   break
 PY
-)
-test -n "$MORE_XY"
-adb shell input tap $MORE_XY
+  )
+  test -n "$xy"
+  adb shell input tap $xy
+}
+tap_menu qa10-home.xml '더보기 탭'
 sleep 2
 adb shell uiautomator dump /sdcard/qa10-more.xml >/dev/null 2>&1 || true
 adb exec-out cat /sdcard/qa10-more.xml > qa10-more.xml || true
 adb exec-out screencap -p > qa10-more.png
 grep -q '둘러보기' qa10-more.xml || { echo QA10_MORE_NAV_DID_NOT_SWITCH;exit 21; }
+grep -q '교회주보' qa10-more.xml || { echo QA10_CHURCH_GUIDE_MISSING;exit 21; }
 adb shell input swipe 570 1800 560 610 450
+sleep 2
+adb shell uiautomator dump /sdcard/qa10-more.xml >/dev/null 2>&1 || true
+adb exec-out cat /sdcard/qa10-more.xml > qa10-more.xml || true
+tap_menu qa10-more.xml '음성 편집·말씀 정리'
 sleep 2
 adb shell uiautomator dump /sdcard/qa10-more-tools.xml >/dev/null 2>&1 || true
 adb exec-out cat /sdcard/qa10-more-tools.xml > qa10-more-tools.xml || true

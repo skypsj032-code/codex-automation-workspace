@@ -270,28 +270,29 @@ public final class MobileHomeActivity extends Activity {
             sermonQuery=state.getString("sermon_query","");
             sermonCategory=state.getString("sermon_category","");
             sermonTopic=state.getString("sermon_topic","");
-            String parent=state.getString("theme_home_parent","more");
-            choose("sermons");browseBack=parent;
+            choose("sermons");
         }else if(state!=null&&"search".equals(initial)){
             globalQuery=state.getString("video_query","");
             globalGroup=state.getString("video_group","");
-            choose("search");browseBack=state.getString("theme_home_parent","more");rebuildTabs();
+            choose("search");
         }else if(state!=null&&"ybs_search".equals(initial)){
-            browseBack=state.getString("theme_home_parent","more");
             showYbsSearch(state.getString("ybs_search_query",""));
         }else if(state!=null&&"ybs_group".equals(initial)){
-            browseBack=state.getString("theme_home_parent","more");
             showYbsGroup(state.getString("theme_home_key",""));
         }else if(state!=null&&"ybs_list".equals(initial)){
-            browseBack=state.getString("theme_home_parent","more");
             showYbsSection(state.getString("theme_home_key",""),state.getString("ybs_section",""));
         }else if(state!=null&&"category".equals(initial)){
             String key=state.getString("theme_home_key","");
             String name=categoryTitle(key);
-            if(name!=null)loadCategory(name,key,"home".equals(state.getString("theme_home_parent")));
+            if(name!=null)loadCategory(name,key,false);
             else choose("home");
-        }else if("live".equals(initial)||"more".equals(initial)||isBrowseMode(initial))choose(initial);
+        }else if("live".equals(initial)||"more".equals(initial)||"video_menu".equals(initial)||
+                 "audio_tools".equals(initial)||isBrowseMode(initial))choose(initial);
         else choose("home");
+        if(state!=null&&isBrowseMode(current)){
+            browseBack=state.getString("theme_home_parent","more");
+            rebuildTabs();
+        }
     }
     private void initializeCatalog(){
         catalogInitFailed=false;
@@ -342,6 +343,7 @@ public final class MobileHomeActivity extends Activity {
         if("ybs_list".equals(current)){showYbsGroup(currentKey);return;}
         if("ybs_group".equals(current)){choose("ybstv");return;}
         if("ybs_search".equals(current)){choose("ybstv");return;}
+        if("video_menu".equals(current)||"audio_tools".equals(current)){choose("more");return;}
         if(!"home".equals(current)){
             choose(isBrowseMode(current)?browseBack:"home");
             return;
@@ -651,12 +653,11 @@ public final class MobileHomeActivity extends Activity {
     }
     private void rebuildTabs(){
         updateHomeEditHeader();
-        // Main home/live use quiet four-tab navigation. Browse chips are only
-        // useful when viewing a specific content category or search page.
+        // Category shortcuts are only needed while browsing video lists.
         if(categoryScroll!=null){
-            categoryScroll.setVisibility(
-                "home".equals(current)||"live".equals(current)||
-                "more".equals(current)||"search".equals(current)?View.GONE:View.VISIBLE);
+            boolean showCategories=isBrowseMode(current)&&!"search".equals(current)&&
+                !"ybstv".equals(current)&&!"ybs_search".equals(current);
+            categoryScroll.setVisibility(showCategories?View.VISIBLE:View.GONE);
         }
         tabs.removeAllViews();
         addTab("worship","예배");
@@ -797,10 +798,9 @@ public final class MobileHomeActivity extends Activity {
         homeTiles.clear();
         homeEditing=false;
         if("worship".equals(mode))mode="sermons";
-        // Remember whether the current browse page was reached from Home or
-        // More, so the Android Back gesture returns to its actual parent.
+        // Keep the browse entry point across category changes and YBSTV screens.
         if(isBrowseMode(mode) && !isBrowseMode(current))
-            browseBack="home".equals(current)?"home":"more";
+            browseBack="home".equals(current)||"video_menu".equals(current)?current:"more";
         lastHomeBackAt=0L;
         boolean forward=tabOrder(mode)>=tabOrder(current);
         generation++;
@@ -830,27 +830,49 @@ public final class MobileHomeActivity extends Activity {
         }
         else if("sermons".equals(mode))renderSermons();
         else if("ybstv".equals(mode))renderYbsIndex();
+        else if("video_menu".equals(mode))renderVideoMenu();
+        else if("audio_tools".equals(mode))renderAudioTools();
         else if("more".equals(mode))renderMore();
     }
     private void renderMore(){
-        pageHeading("자주 쓰는 도구",null);
+        pageHeading("교회 안내",null);
+        LinearLayout church=menuGroup();
+        addMenuAction(church,"교회주보",LogosIcons.Icon.DOCUMENT,()->openChurchGuide(ChurchGuideActivity.BULLETINS));
+        addMenuAction(church,"교우소식",LogosIcons.Icon.NEWS,()->openChurchGuide(ChurchGuideActivity.NEWS));
+        addMenuAction(church,"예배안내",LogosIcons.Icon.CALENDAR,()->openChurchGuide(ChurchGuideActivity.WORSHIP));
+        addMenuAction(church,"연세뉴스",LogosIcons.Icon.NEWS,()->openChurchGuide(ChurchGuideActivity.NEWSPAPER));
+
+        pageHeading("영상",null);
+        LinearLayout videos=menuGroup();
+        addMenuAction(videos,"영상 검색",LogosIcons.Icon.SEARCH,()->choose("search"));
+        addMenuAction(videos,"영상 둘러보기",LogosIcons.Icon.PLAY,()->choose("video_menu"));
+
+        pageHeading("녹음·녹화",null);
         LinearLayout tools=menuGroup();
-        addMenuAction(tools,"영상 검색","search",null);
-        addMenuAction(tools,"녹화 예약 관리",null,RecordingScheduleActivity.class);
-        addMenuAction(tools,"음성·음악 편집",null,AudioEditorActivity.class);
-        addMenuAction(tools,"NotebookLM으로 말씀 정리",null,NotebookShareActivity.class);
-        addMenuAction(tools,"설정",null,SettingsActivity.class);
-        pageHeading("둘러보기","예배, 찬양, 기도음악과 지난 방송");
-        LinearLayout browse=menuGroup();
-        addMenuAction(browse,"예배 · 연도별 보기","sermons",null);
-        addMenuAction(browse,"YBSTV 전체 영상 분류","ybstv",null);
-        addMenuAction(browse,"찬양","praise",null);
-        addMenuAction(browse,"기도음악","prayer",null);
-        addMenuAction(browse,"다시보기","replay",null);
-        addMenuAction(browse,"YBSTV 뉴스 영상","news",null);
-        addMenuAction(browse,"문화·행사","culture",null);
-        addMenuAction(browse,"기획·특집","special",null);
-        addMenuAction(browse,"어린이","kids",null);
+        addMenuActivity(tools,"녹화·녹음 예약",LogosIcons.Icon.CALENDAR,RecordingScheduleActivity.class);
+        addMenuAction(tools,"음성 편집·말씀 정리",LogosIcons.Icon.EDIT,()->choose("audio_tools"));
+    }
+    private void renderVideoMenu(){
+        page.addView(AppleStyle.screenHeader(this,"영상 둘러보기"),verticalSpace(0,6));
+        pageHeading("예배·찬양",null);
+        LinearLayout worship=menuGroup();
+        addMenuAction(worship,"예배 · 연도별 보기",()->choose("sermons"));
+        addMenuAction(worship,"찬양",()->choose("praise"));
+        addMenuAction(worship,"기도음악",()->choose("prayer"));
+        addMenuAction(worship,"다시보기",()->choose("replay"));
+        pageHeading("방송 프로그램",null);
+        LinearLayout programs=menuGroup();
+        addMenuAction(programs,"YBSTV 뉴스 영상",()->choose("news"));
+        addMenuAction(programs,"문화·행사",()->choose("culture"));
+        addMenuAction(programs,"기획·특집",()->choose("special"));
+        addMenuAction(programs,"어린이",()->choose("kids"));
+        addMenuAction(programs,"YBSTV 세부 분류",()->choose("ybstv"));
+    }
+    private void renderAudioTools(){
+        page.addView(AppleStyle.screenHeader(this,"음성 편집·말씀 정리"),verticalSpace(0,6));
+        LinearLayout tools=menuGroup();
+        addMenuActivity(tools,"음성·음악 편집",LogosIcons.Icon.EDIT,AudioEditorActivity.class);
+        addMenuActivity(tools,"NotebookLM으로 말씀 정리",LogosIcons.Icon.DOCUMENT,NotebookShareActivity.class);
     }
     private void openChurchGuide(String screen){
         prepareInternalNavigation();
@@ -1709,10 +1731,10 @@ public final class MobileHomeActivity extends Activity {
         if(position>=0)moveHomeCard(card,position);
     }
 
-    private void addMenuAction(LinearLayout group,String label,String mode,Class<?> destination){
-        addMenuAction(group,label,()->{
-            if(destination!=null)LogosMotion.start(this,new Intent(this,destination));
-            else choose(mode);
+    private void addMenuActivity(LinearLayout group,String label,LogosIcons.Icon icon,Class<?> destination){
+        addMenuAction(group,label,icon,()->{
+            prepareInternalNavigation();
+            LogosMotion.start(this,new Intent(this,destination));
         });
     }
     private void addMenuAction(LinearLayout group,String label,Runnable action){
@@ -2713,8 +2735,8 @@ public final class MobileHomeActivity extends Activity {
         // A second transition here would slide in an empty intermediate screen.
         boolean pageAlreadyPrepared=isBrowseMode(current)&&
             !"category".equals(current);
-        if(!pageAlreadyPrepared)browseBack=fromHome?"home":"more";
-        else if(fromHome)browseBack="home";
+        if(fromHome)browseBack="home";
+        else if(!isBrowseMode(current))browseBack="more";
         lastHomeBackAt=0L;
         generation++;
         current="category";
