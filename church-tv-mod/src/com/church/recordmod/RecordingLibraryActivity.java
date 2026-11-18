@@ -523,9 +523,9 @@ public final class RecordingLibraryActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("선택한 파일")
             .setView(panel).setNegativeButton("취소",null)
             .setPositiveButton("음성 준비",(dialog,which)->{
-                Intent intent=NotebookShare.mediaIntent(this,entry.uri,entry.mime,entry.name);
-                intent.putExtra(NotebookShareActivity.EXTRA_PREPARE_ONLY,true);
-                LogosMotion.start(this,intent);
+                setResult(RESULT_OK,NotebookShare.mediaData(this,entry.uri,entry.mime,entry.name));
+                finish();
+                LogosMotion.back(this);
             }).show();
     }
 

@@ -13,7 +13,12 @@ public final class NotebookShareJvmTest {
   check(!NotebookShare.tryShareAudio(activity,media,"audio/mp4","말씀.m4a"),"missing receiver is reported for manual fallback");
   Intent screen=NotebookShare.mediaIntent(activity,media,"video/mp4","녹화.mp4");
   check(screen.target==NotebookShareActivity.class&&screen.data==media&&screen.clip.uri==media,
-      "library and player hand the selected video to the preparation screen");
+      "player hands the selected video to the preparation screen");
+  Intent selection=NotebookShare.mediaData(activity,media,"audio/mp4","녹음.m4a");
+  check(selection.target==null&&selection.data==media&&selection.clip.uri==media
+          &&(selection.flags&Intent.FLAG_GRANT_READ_URI_PERMISSION)!=0
+          &&"녹음.m4a".equals(selection.extras.get("notebook_media_name")),
+      "library selection returns readable media to its caller");
   System.out.println("NOTEBOOK_SHARE_INTENT_SIMULATION_PASS");
  }
 }

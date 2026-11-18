@@ -48,7 +48,10 @@ public final class NotebookShare {
         }
     }
     static Intent mediaIntent(Activity activity,Uri uri,String mime,String name){
-        Intent intent=new Intent(activity,NotebookShareActivity.class);
+        return mediaData(activity,uri,mime,name).setClass(activity,NotebookShareActivity.class);
+    }
+    static Intent mediaData(Activity activity,Uri uri,String mime,String name){
+        Intent intent=new Intent();
         intent.setData(uri);intent.putExtra("notebook_media_mime",mime);intent.putExtra("notebook_media_name",name);
         intent.setClipData(ClipData.newUri(activity.getContentResolver(),name==null?"음성 또는 영상":name,uri));
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
