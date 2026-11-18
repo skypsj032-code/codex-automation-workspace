@@ -5,7 +5,6 @@ import android.app.AlertDialog;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.os.Bundle;
-import android.text.InputFilter;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
@@ -54,7 +53,6 @@ public final class WidgetDurationActivity extends Activity {
         EditText field=new EditText(this);
         field.setSingleLine(true);
         field.setInputType(InputType.TYPE_CLASS_NUMBER);
-        field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(5)});
         field.setTextColor(AppleStyle.INK);
         field.setHintTextColor(AppleStyle.SECONDARY);
         field.setSelectAllOnFocus(true);
@@ -107,14 +105,13 @@ public final class WidgetDurationActivity extends Activity {
             14,AppleStyle.SECONDARY);
         root.addView(intro,margins(0,15));
 
-        TextView title=label("실제 녹화 길이 (분)",17,AppleStyle.INK);
+        TextView title=label("녹음·녹화 길이 직접 입력 (분)",17,AppleStyle.INK);
         title.setTypeface(null,1);
         root.addView(title,margins(4,6));
         durationInput=integerInput(AppSettings.widgetDuration(this),"0 = 무제한");
         root.addView(durationInput,margins(0,7));
         TextView hint=label(
-            "0분 = 자동 종료 없음. 알림창이나 위젯에서 직접 중지할 때까지 계속 녹화합니다.\n"+
-            "1~10080분은 설정한 길이에 맞춰 자동 저장합니다. 길이는 방송이 열린 후부터 계산합니다.",
+            "0분이면 직접 멈출 때까지 녹음하거나 녹화해요. 예를 들어 75를 입력하면 방송이 열린 뒤 75분 후에 저장해요.",
             12,AppleStyle.SECONDARY);
         root.addView(hint,margins(2,8));
 
@@ -123,10 +120,10 @@ public final class WidgetDurationActivity extends Activity {
         presets.setOnClickListener(v->{
             int[] minutes={0,30,60,120,180,360,720,1440};
             String[] names={"0분 · 계속 녹화","30분","1시간","2시간","3시간","6시간","12시간","24시간"};
-            int selected=0;
+            int selected=-1;
             try{
-                selected=java.util.Arrays.binarySearch(minutes,AppSettings.widgetDuration(this));
-                if(selected<0)selected=0;
+                selected=java.util.Arrays.binarySearch(minutes,Integer.parseInt(durationInput.getText().toString()));
+                if(selected<0)selected=-1;
             }catch(Exception ignored){}
             new AlertDialog.Builder(this).setTitle("녹화 길이 빠른 선택")
                 .setSingleChoiceItems(names,selected,(dialog,index)->{
@@ -180,12 +177,13 @@ public final class WidgetDurationActivity extends Activity {
             if(value<min||value>max)throw new NumberFormatException();
             return value;
         }catch(NumberFormatException error){
-            throw new IllegalArgumentException(name+"은(는) "+min+"~"+max+"분으로 설정해 주세요");
+            throw new IllegalArgumentException(max==Integer.MAX_VALUE?
+                "0 이상의 분 수를 입력해 주세요.":name+"은(는) "+min+"~"+max+"분으로 설정해 주세요");
         }
     }
     private void save(){
         try{
-            int duration=parse(durationInput,0,AppSettings.MAX_WIDGET_DURATION_MINUTES,"녹화 길이");
+            int duration=parse(durationInput,0,Integer.MAX_VALUE,"녹음·녹화 길이");
             int waiting=parse(waitInput,0,120,"방송 시작 대기");
             AppSettings.saveWidgetDuration(this,duration);
             AppSettings.saveWidgetWaitMinutes(this,waiting);

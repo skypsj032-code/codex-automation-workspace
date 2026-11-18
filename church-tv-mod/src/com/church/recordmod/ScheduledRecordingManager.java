@@ -92,10 +92,11 @@ public final class ScheduledRecordingManager {
                                         String mode,boolean wait){
         if(at<=System.currentTimeMillis()+5000)
             throw new IllegalArgumentException("현재 시각 이후로 예약해 주세요.");
-        if(duration<5||duration>360)
-            throw new IllegalArgumentException("녹화 시간은 5~360분이어야 합니다.");
+        if(duration<1)throw new IllegalArgumentException("예약 길이는 1분 이상으로 입력해 주세요.");
         if(!ONCE.equals(repeat)&&!DAILY.equals(repeat)&&!WEEKLY.equals(repeat))
             throw new IllegalArgumentException("반복 설정이 잘못됐습니다.");
+        if(!ONCE.equals(repeat)&&at+duration*60000L>SchedulePolicy.nextOccurrence(at,repeat,at))
+            throw new IllegalArgumentException("다음 반복 예약과 시간이 겹쳐요. 길이를 줄이거나 한 번만 예약해 주세요.");
         if(!"video".equals(mode)&&!RecordingService.MODE_AUDIO.equals(mode))
             throw new IllegalArgumentException("녹화 종류가 잘못됐습니다.");
         List<Job> jobs=list(c);

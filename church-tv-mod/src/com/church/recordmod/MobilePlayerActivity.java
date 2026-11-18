@@ -70,6 +70,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
     private Button audioOnlyButton;
     private Button recordAudio;
     private Button recordAction,recordDiscard;
+    private Button audioLength;
     private String uri="";
     private String title="연세중앙교회 영상";
     private String sourceDate="";
@@ -374,7 +375,13 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         storageActions=actionPanel();
         TextView storageTitle=text("저장",15,AppleStyle.INK,true);
         storageTitle.setPadding(dp(8),dp(3),dp(8),dp(2));
-        storageActions.addView(storageTitle);
+        LinearLayout storageHeader=row();
+        storageHeader.addView(storageTitle,new LinearLayout.LayoutParams(0,-2,1));
+        audioLength=RecordingDurationDialog.audioSetting(this);
+        AppleStyle.quietAction(audioLength,false);
+        audioLength.setMinimumHeight(dp(48));
+        storageHeader.addView(audioLength);
+        storageActions.addView(storageHeader);
         if(!live&&(uri.startsWith("https://")||uri.startsWith("http://"))){
             LinearLayout downloads=row();
             additionalActions=downloads;
@@ -874,6 +881,10 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         int display=show?View.VISIBLE:View.GONE;
         if(playbackActions!=null)playbackActions.setVisibility(audioOnly?View.GONE:display);
         if(recorderActions!=null)recorderActions.setVisibility(display);
+        if(audioLength!=null){
+            audioLength.setVisibility(show&&AppSettings.enabled(this,AppSettings.AUDIO_RECORD)?View.VISIBLE:View.GONE);
+            RecordingDurationDialog.updateAudioSetting(audioLength);
+        }
         if(additionalActions!=null)additionalActions.setVisibility(inPip?View.GONE:View.VISIBLE);
         if(storageActions!=null)storageActions.setVisibility(!inPip&&(show||additionalActions!=null)?View.VISIBLE:View.GONE);
         if(originalFallback!=null)originalFallback.setVisibility(display);

@@ -31,9 +31,9 @@ public final class SchedulePolicy {
         if(minutesA<=0||minutesB<=0)return false;
         long durationA=minutesA*60000L,durationB=minutesB*60000L;
         long anchor=Math.max(now,Math.max(atA,atB));
-        long after=anchor-Math.max(durationA,durationB)-1;
-        long horizon=anchor+9*DAY+Math.max(durationA,durationB);
-        long a=nextOccurrence(atA,repeatA,after),b=nextOccurrence(atB,repeatB,after);
+        long horizon=anchor+9*DAY;
+        long a=nextOccurrence(atA,repeatA,anchor-durationA);
+        long b=nextOccurrence(atB,repeatB,anchor-durationB);
         int steps=0;
         while(a>=0&&b>=0&&a<=horizon&&b<=horizon&&steps++<100){
             if(a<b+durationB&&b<a+durationA)return true;

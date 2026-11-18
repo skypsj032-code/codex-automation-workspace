@@ -197,8 +197,8 @@ public class ChurchQuickWidget extends AppWidgetProvider {
         v.setContentDescription(res(c,"church_widget_header","id"),
             status.isEmpty()?"로고스박스 홈 열기":status+" · 로고스박스 홈 열기");
         String length=AppSettings.widgetDurationLabel(AppSettings.widgetDuration(c));
-        v.setTextViewText(res(c,"church_widget_duration","id"),"녹화 길이\n"+length);
-        v.setContentDescription(res(c,"church_widget_duration","id"),"녹화 길이 설정 · "+length);
+        v.setTextViewText(res(c,"church_widget_duration","id"),"시간 설정\n"+length);
+        v.setContentDescription(res(c,"church_widget_duration","id"),"녹음·녹화 길이 설정 · "+length);
         return v;
     }
     static void showWatchCheck(Context context,boolean open){

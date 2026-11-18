@@ -56,7 +56,22 @@ public final class RecordingScheduleActivity extends Activity {
         chosen.setTimeInMillis(System.currentTimeMillis()+3600000L);
         chosen.set(Calendar.SECOND,0);
         chosen.set(Calendar.MILLISECOND,0);
+        if(b!=null){
+            chosen.setTimeInMillis(b.getLong("draft_start",chosen.getTimeInMillis()));
+            minutes=b.getInt("draft_duration",minutes);
+            mode=b.getString("draft_mode",mode);
+            repeat=b.getString("draft_repeat",repeat);
+            wait=b.getBoolean("draft_wait",wait);
+        }
         render();
+    }
+    @Override protected void onSaveInstanceState(Bundle out){
+        super.onSaveInstanceState(out);
+        out.putLong("draft_start",chosen.getTimeInMillis());
+        out.putInt("draft_duration",minutes);
+        out.putString("draft_mode",mode);
+        out.putString("draft_repeat",repeat);
+        out.putBoolean("draft_wait",wait);
     }
     @Override public void onBackPressed(){
         LogosNavigation.backOrHome(this);
@@ -324,7 +339,11 @@ public final class RecordingScheduleActivity extends Activity {
         slotDate.setText(dayText);
         slotStart.setText(clock.format(new Date(start)));
         slotEnd.setText(clock.format(new Date(end)));
-        slotEndLabel.setText(dayText.equals(day.format(new Date(end)))?"종료":"다음 날 종료");
+        Calendar endDay=(Calendar)chosen.clone();
+        endDay.setTimeInMillis(end);
+        boolean sameDay=chosen.get(Calendar.YEAR)==endDay.get(Calendar.YEAR)&&
+            chosen.get(Calendar.DAY_OF_YEAR)==endDay.get(Calendar.DAY_OF_YEAR);
+        slotEndLabel.setText(sameDay?"종료":new SimpleDateFormat("yyyy.M.d 종료",Locale.KOREA).format(new Date(end)));
         slotDetail.setText((audio?"음성 녹음":"영상 녹화")+" · "+minutes+"분 · "+cadence);
     }
     private void chooseDateTime(){
@@ -348,7 +367,7 @@ public final class RecordingScheduleActivity extends Activity {
     private void chooseDuration(){
         final int[] values={15,30,60,90,120,180,240,360};
         String[] labels=new String[values.length];
-        int selected=4;
+        int selected=-1;
         for(int i=0;i<values.length;i++){
             labels[i]=values[i]+"분";
             if(values[i]==minutes)selected=i;
@@ -356,7 +375,9 @@ public final class RecordingScheduleActivity extends Activity {
         new AlertDialog.Builder(this).setTitle(RecordingService.MODE_AUDIO.equals(mode)?"녹음 길이":"녹화 길이")
             .setSingleChoiceItems(labels,selected,(d,index)->{
                 minutes=values[index];updateLabels();d.dismiss();
-            }).setNegativeButton("취소",null).show();
+            }).setNeutralButton("직접 입력",(d,w)->RecordingDurationDialog.show(this,
+                RecordingService.MODE_AUDIO.equals(mode)?"예약 녹음 길이":"예약 녹화 길이",minutes,false,
+                value->{minutes=value;updateLabels();})).setNegativeButton("취소",null).show();
     }
     private void chooseRepeat(){
         String[] labels={"한 번만","매일 같은 시각","매주 같은 요일"};

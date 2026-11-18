@@ -96,7 +96,7 @@ public class RecordingService extends Service {
     private volatile long liveWaitDeadlineMillis;
     private volatile long scheduledStopMillis;
     private volatile int scheduleId=-1;
-    private volatile int widgetDurationMinutes=0;
+    private volatile int captureLimitMinutes=0;
     private volatile boolean fromQuickWidget=false;
     private volatile long startWallClock;
     private volatile long lastUiUpdate;
@@ -192,8 +192,11 @@ public class RecordingService extends Service {
         scheduleId=intent.getIntExtra(EXTRA_SCHEDULE_ID,-1);
         fromQuickWidget=intent.hasExtra(EXTRA_WIDGET_DURATION_MINUTES);
         int configured=intent.getIntExtra(EXTRA_WIDGET_DURATION_MINUTES,0);
-        widgetDurationMinutes=(fromQuickWidget && configured>=0 &&
-            configured<=AppSettings.MAX_WIDGET_DURATION_MINUTES)?configured:0;
+        captureLimitMinutes=0;
+        if(scheduleId<0){
+            if(fromQuickWidget)captureLimitMinutes=Math.max(0,configured);
+            else if(MODE_AUDIO.equals(intent.getStringExtra(EXTRA_MODE)))captureLimitMinutes=AppSettings.audioDuration(this);
+        }
         // Calendar reservations stop at their own absolute end time.
         // Widget duration is timed separately after the live stream opens.
         scheduledStopMillis=scheduleId>=0?liveWaitDeadlineMillis:0;
@@ -281,13 +284,12 @@ public class RecordingService extends Service {
             captureStartedAt=System.currentTimeMillis();
             boolean hls=isHls(workingUrl);
             captureNeedsRemux=audio || (hls && AppSettings.preferMp4(this));
-            // A widget's configured 90 minutes means 90 minutes of actual
-            // recording, not 90 minutes including live-start waiting.
-            if(fromQuickWidget && scheduleId<0 && widgetDurationMinutes>0){
+            // Start the duration timer when the stream opens.
+            if(scheduleId<0 && captureLimitMinutes>0){
                 long recordStarted=System.currentTimeMillis();
-                scheduledStopMillis=recordStarted+widgetDurationMinutes*60000L;
-                android.util.Log.i("ChurchRecorder","WIDGET_RECORD_STOP_POLICY min="+
-                    widgetDurationMinutes+" endsAt="+scheduledStopMillis);
+                scheduledStopMillis=recordStarted+captureLimitMinutes*60000L;
+                android.util.Log.i("ChurchRecorder",(fromQuickWidget?"WIDGET":"AUDIO")+"_RECORD_STOP_POLICY min="+
+                    captureLimitMinutes+" endsAt="+scheduledStopMillis);
             }else if(fromQuickWidget && scheduleId<0){
                 scheduledStopMillis=0;
                 android.util.Log.i("ChurchRecorder","WIDGET_RECORD_STOP_POLICY unlimited");
@@ -344,7 +346,7 @@ public class RecordingService extends Service {
             if((hls && AppSettings.preferMp4(this)) || audio) {
                 converted=File.createTempFile("church_final_",audio?".m4a":".mp4",cache);
                 try {
-                    StreamFinalizer.remux(captured,converted,audio,widgetLimitUs());
+                    StreamFinalizer.remux(captured,converted,audio,captureLimitUs());
                     finished=converted;
                     ext=audio?".m4a":".mp4";
                     mime=audio?"audio/mp4":"video/mp4";
@@ -464,7 +466,7 @@ public class RecordingService extends Service {
             progressHandler.removeCallbacks(progressTick);
             resolveLive=false;waitForLive=false;liveWaitDeadlineMillis=0;
             scheduledStopMillis=0;scheduleId=-1;
-            widgetDurationMinutes=0;fromQuickWidget=false;
+            captureLimitMinutes=0;fromQuickWidget=false;
             HttpURLConnection c=current;if(c!=null)c.disconnect();
             current=null;
             if(destStream!=null)try{destStream.close();}catch(IOException ignored){}
@@ -516,8 +518,8 @@ public class RecordingService extends Service {
         return scheduledStopMillis>0 &&
             System.currentTimeMillis()>=scheduledStopMillis;
     }
-    private long widgetLimitUs(){
-        return fromQuickWidget&&widgetDurationMinutes>0?widgetDurationMinutes*60_000_000L:Long.MAX_VALUE;
+    private long captureLimitUs(){
+        return captureLimitMinutes>0?captureLimitMinutes*60_000_000L:Long.MAX_VALUE;
     }
     /** Check the public liveflag rather than trying to bypass scheduled access. */
     private String waitForAvailableLive() throws Exception {
@@ -700,9 +702,9 @@ public class RecordingService extends Service {
         Set<String> seen=new HashSet<String>();
         int noUpdate=0,failures=0,variantDepth=0;
         boolean resolved=false;
-        boolean joinLiveEdge=widgetLimitUs()!=Long.MAX_VALUE;
+        boolean joinLiveEdge=captureLimitUs()!=Long.MAX_VALUE;
         // Raw transport streams can only be cut at complete segment boundaries.
-        long rawRemainingUs=!recordingAudioNow&&!AppSettings.preferMp4(this)?widgetLimitUs():Long.MAX_VALUE;
+        long rawRemainingUs=!recordingAudioNow&&!AppSettings.preferMp4(this)?captureLimitUs():Long.MAX_VALUE;
         while(running&&!Thread.currentThread().isInterrupted()&&!deadlineReached()){
             checkStorage();
             try{
@@ -912,7 +914,7 @@ public class RecordingService extends Service {
         String recorderMode=scheduleId>=0?"예약 녹화":
             (fromQuickWidget?(recordingAudioNow?"위젯 녹음":"위젯 녹화"):
                 (recordingAudioNow?"수동 녹음":"수동 녹화"));
-        String remaining=fromQuickWidget&&widgetDurationMinutes==0?
+        String remaining=fromQuickWidget&&captureLimitMinutes==0?
             " · 수동 종료": scheduledStopMillis>0?
             " · 남은 "+duration(Math.max(0,scheduledStopMillis-System.currentTimeMillis())):"";
         String detail=details && capturing?

@@ -22,6 +22,8 @@ public final class SchedulePolicyTest {
         expect(SchedulePolicy.overlaps(morning,30,"daily",morning+60*60000L,30,"weekly",now),false,"daily and weekly separate");
         long old=at(2023,1,1,9,0),future=at(2026,12,1,9,30);
         expect(SchedulePolicy.overlaps(old,60,"daily",future,30,"once",now),true,"old recurring schedule");
+        expect(SchedulePolicy.overlaps(old,1,"daily",future,365*24*60,"once",now),true,"long booking overlaps the next day's short reservation");
+        expect(SchedulePolicy.overlaps(morning,1,"once",morning+60000,365*24*60,"once",now),false,"one minute adjacent to a long booking");
         System.out.println("SCHEDULE_CONFLICT_POLICY_PASS");
     }
 }

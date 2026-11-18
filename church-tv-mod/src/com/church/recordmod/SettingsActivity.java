@@ -26,6 +26,7 @@ public class SettingsActivity extends Activity {
 
     private LinearLayout root;
     private Button widgetLengthButton;
+    private Button audioLengthButton;
 
     @Override public void onCreate(Bundle saved){
         renderedDark=AppleStyle.prepare(this);
@@ -40,6 +41,7 @@ public class SettingsActivity extends Activity {
     @Override public void onResume(){
         super.onResume();
         if(AppleStyle.refreshIfChanged(this,renderedDark))return;
+        if(audioLengthButton!=null)RecordingDurationDialog.updateAudioSetting(audioLengthButton);
         if(widgetLengthButton!=null)
             widgetLengthButton.setText("홈 위젯 녹화시간 · "+
                 AppSettings.widgetDurationLabel(AppSettings.widgetDuration(this)));
@@ -76,6 +78,8 @@ public class SettingsActivity extends Activity {
             "듣기 모드와 화면 잠금 중 연속 재생을 허용합니다.");
 
         section("녹화 · 보관함");
+        audioLengthButton=RecordingDurationDialog.audioSetting(this);
+        root.addView(audioLengthButton,full());
         toggle("라이브 영상 녹화","video_record",true,
             "지원하는 라이브 방송을 영상으로 저장합니다.");
         toggle("라이브 음성 녹음","audio_record",true,
