@@ -1,17 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="church_widget_surface">#FAF6F0</color>
-    <color name="church_widget_control">#F0E7E1</color>
-    <color name="church_widget_footer_surface">#F0E7E1</color>
-    <color name="church_widget_divider">#DCCFC7</color>
-    <color name="church_widget_text">#30252A</color>
-    <color name="church_widget_secondary">#6F565C</color>
-    <color name="church_widget_accent">#7E294C</color>
-    <color name="church_widget_accent_surface">#F1DAE5</color>
-    <color name="church_widget_live_highlight">#82405A</color>
-    <color name="church_widget_live_shadow">#502238</color>
-    <color name="church_widget_on_live">#FFF8F3</color>
-    <color name="church_widget_on_live_secondary">#F3CFDB</color>
+    <color name="church_widget_surface">#F7F5EF</color>
+    <color name="church_widget_control">#FFFDF8</color>
+    <color name="church_widget_footer_surface">#E7ECFB</color>
+    <color name="church_widget_divider">#D9DEEB</color>
+    <color name="church_widget_text">#172643</color>
+    <color name="church_widget_secondary">#505B72</color>
+    <color name="church_widget_accent">#234BCE</color>
+    <color name="church_widget_accent_surface">#E7ECFB</color>
+    <color name="church_widget_live_highlight">#234BCE</color>
+    <color name="church_widget_live_shadow">#203FAD</color>
+    <color name="church_widget_on_live">#FFFFFF</color>
+    <color name="church_widget_on_live_secondary">#E7ECFB</color>
     <color name="church_widget_press">#181C1C21</color>
     <string name="church_widget_live_label">라이브</string>
     <style name="ChurchWidgetShell">

@@ -365,19 +365,8 @@ public final class RecordingScheduleActivity extends Activity {
         date.show();
     }
     private void chooseDuration(){
-        final int[] values={15,30,60,90,120,180,240,360};
-        String[] labels=new String[values.length];
-        int selected=-1;
-        for(int i=0;i<values.length;i++){
-            labels[i]=values[i]+"분";
-            if(values[i]==minutes)selected=i;
-        }
-        new AlertDialog.Builder(this).setTitle(RecordingService.MODE_AUDIO.equals(mode)?"녹음 길이":"녹화 길이")
-            .setSingleChoiceItems(labels,selected,(d,index)->{
-                minutes=values[index];updateLabels();d.dismiss();
-            }).setNeutralButton("직접 입력",(d,w)->RecordingDurationDialog.show(this,
-                RecordingService.MODE_AUDIO.equals(mode)?"예약 녹음 길이":"예약 녹화 길이",minutes,false,
-                value->{minutes=value;updateLabels();})).setNegativeButton("취소",null).show();
+        RecordingDurationDialog.show(this,RecordingService.MODE_AUDIO.equals(mode)?"예약 녹음 길이":"예약 녹화 길이",
+            minutes,chosen.getTimeInMillis(),value->{minutes=value;updateLabels();});
     }
     private void chooseRepeat(){
         String[] labels={"한 번만","매일 같은 시각","매주 같은 요일"};

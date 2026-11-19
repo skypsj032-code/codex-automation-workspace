@@ -90,18 +90,12 @@ public final class WidgetDurationActivity extends Activity {
         sc.setFillViewport(true);
         sc.setBackgroundColor(AppleStyle.CANVAS);
         LinearLayout root=vertical();
-        root.setPadding(dp(18),dp(20),dp(18),dp(30));
+        root.setPadding(dp(18),dp(6),dp(18),dp(24));
         sc.addView(root);
         setContentView(sc);
-        Button backTop=action("뒤로");
-        LogosIcons.start(backTop, LogosIcons.Icon.BACK);
-        backTop.setOnClickListener(v->finish());
-        root.addView(backTop,margins(0,17));
-        TextView heading=label("위젯 녹화 설정",23,AppleStyle.INK);
-        heading.setTypeface(null,1);
-        root.addView(heading,margins(0,9));
+        root.addView(AppleStyle.screenHeader(this,"위젯 녹화 설정"),margins(0,12));
         TextView intro=label(
-            "위젯의 라이브 녹화 또는 라이브 녹음을 누르면 현재 방송을 녹화합니다. 방송이 없으면 녹화할 수 없어요.",
+            "홈 위젯에서 시작하는 라이브 녹화와 녹음에 적용돼요.",
             14,AppleStyle.SECONDARY);
         root.addView(intro,margins(0,15));
 
@@ -160,12 +154,8 @@ public final class WidgetDurationActivity extends Activity {
         AppleStyle.accent(save,true);
         save.setOnClickListener(v->save());
         root.addView(save,margins(3,11));
-        Button back=action("뒤로 가기");
-        back.setOnClickListener(v->finish());
-        root.addView(back,margins(0,10));
         root.addView(label(
-            "무제한 녹화도 인터넷, 방송 서버, 휴대폰 용량·배터리·안드로이드 정책에 따라 중단될 수 있어요. "+
-            "시스템을 우회하거나 파일 손실을 완전히 방지하지는 않습니다.",
+            "연결 상태, 남은 용량이나 배터리에 따라 일찍 종료될 수 있어요.",
             12,AppleStyle.SECONDARY),margins(8,0));
     }
 

@@ -70,28 +70,28 @@ public class SettingsActivity extends Activity {
             new String[]{"세로 화면 (기본)","가로 화면","자동 회전"},
             new String[]{"portrait","landscape","auto"},
             "일반 화면에 적용됩니다. 전체화면에서는 가로로 볼 수 있어요.");
-        toggle("홈으로 나가면 작은창으로 보기","pip_home",true,
-            "방송 재생 중 홈 버튼이나 제스처로 나가면 작은창으로 전환합니다.");
-        toggle("플레이어의 작은창 버튼","pip_button",true,
-            "영상 화면에서 직접 작은창을 켜는 버튼을 표시합니다.");
         toggle("화면을 꺼도 소리 재생","background_audio",true,
-            "듣기 모드와 화면 잠금 중 연속 재생을 허용합니다.");
+            "화면을 잠가도 듣던 방송이 이어져요.");
+        toggle("홈으로 나가면 작은창으로 보기","pip_home",true,
+            "앱을 나가면 영상을 작은창으로 계속 봐요.");
+        toggle("플레이어에 작은창 버튼 표시","pip_button",true,
+            "재생 화면에서 작은창을 직접 열 수 있어요.");
 
         section("녹화 · 보관함");
         audioLengthButton=RecordingDurationDialog.audioSetting(this);
         root.addView(audioLengthButton,full());
         toggle("라이브 영상 녹화","video_record",true,
-            "지원하는 라이브 방송을 영상으로 저장합니다.");
+            "라이브를 영상 파일로 저장해요.");
         toggle("라이브 음성 녹음","audio_record",true,
-            "지원하는 라이브 방송에서 소리만 저장합니다.");
+            "라이브의 소리를 음성 파일로 저장해요.");
         toggle("화면 잠금 중 녹화 유지","background_record",true,
-            "다른 앱을 열거나 화면을 꺼도 녹화·녹음을 계속합니다.");
+            "화면을 잠그거나 앱을 바꿔도 계속 저장해요.");
         toggle("Wi-Fi에서만 녹화 시작","wifi_only",false,
-            "모바일 데이터 사용을 원하지 않을 때 켜 주세요.");
+            "Wi-Fi에 연결되어야 녹화를 시작해요.");
         toggle("Wi-Fi에서만 다운로드","download_wifi_only",false,
-            "Wi-Fi 연결이 끊기면 다시 연결한 뒤 다운로드할 수 있어요.");
+            "Wi-Fi가 끊기면 연결될 때까지 다운로드를 기다려요.");
         toggle("녹화·녹음 알림에 자세한 정보 표시","notification_detail",true,
-            "저장 용량과 진행 정보를 함께 표시합니다. 녹화·녹음 중에는 경과 시간과 중지 버튼이 보여요.");
+            "진행 알림에서 경과 시간과 파일 크기를 볼 수 있어요.");
         Button library=AppleStyle.button(this,"내 보관함 열기",false);
         library.setOnClickListener(v->LogosMotion.start(this,
             new android.content.Intent(this,RecordingLibraryActivity.class)));
@@ -122,7 +122,24 @@ public class SettingsActivity extends Activity {
             new String[]{"off","video","audio"},
             "라이브 영상이 열렸을 때만 녹화를 시도합니다.");
 
-        section("고급 설정");
+        LinearLayout settingsList=root;
+        LinearLayout advanced=new LinearLayout(this);
+        advanced.setOrientation(LinearLayout.VERTICAL);
+        advanced.setVisibility(View.GONE);
+        Button advancedToggle=AppleStyle.button(this,"고급 설정",false);
+        LogosIcons.end(advancedToggle,LogosIcons.Icon.CHEVRON);
+        advancedToggle.setContentDescription("고급 설정 펼치기");
+        advancedToggle.setOnClickListener(v->{
+            boolean open=advanced.getVisibility()!=View.VISIBLE;
+            advanced.setVisibility(open?View.VISIBLE:View.GONE);
+            advancedToggle.setContentDescription(open?"고급 설정 접기":"고급 설정 펼치기");
+            LogosIcons.end(advancedToggle,open?LogosIcons.Icon.DOWN:LogosIcons.Icon.CHEVRON);
+        });
+        LinearLayout.LayoutParams advancedSpace=full();
+        advancedSpace.topMargin=dp(16);
+        settingsList.addView(advancedToggle,advancedSpace);
+        settingsList.addView(advanced,full());
+        root=advanced;
         selection("영상 재생 방식","playback_engine",
             new String[]{"휴대폰 전용 플레이어 (권장)","기존 TV용 플레이어"},
             new String[]{"mobile","tv"},
@@ -132,7 +149,8 @@ public class SettingsActivity extends Activity {
             new String[]{"mp4","ts"},
             "방송과 같은 형식으로 저장하면 일부 휴대폰에서 재생이 어려울 수 있어요.");
         toggle("추가 플레이어 조작 표시","show_controls",true,
-            "작은창, 듣기 모드, 녹화 옵션을 표시합니다.");
+            "재생 화면에 작은창과 녹화 옵션을 표시해요.");
+        root=settingsList;
         if(android.os.Build.VERSION.SDK_INT>=33 &&
             checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=
                 android.content.pm.PackageManager.PERMISSION_GRANTED){
@@ -285,7 +303,7 @@ public class SettingsActivity extends Activity {
         });
         head.addView(sw);
         card.addView(head,full());
-        TextView detail=makeText(description,11,AppleStyle.SECONDARY);
+        TextView detail=makeText(description,13,AppleStyle.SECONDARY);
         detail.setPadding(0,dp(3),0,0);
         card.addView(detail,full());
         addSettingRow(card);
@@ -313,7 +331,7 @@ public class SettingsActivity extends Activity {
         TextView current=makeText(labelFor(key,choices,values),13,AppleStyle.ACCENT);
         current.setPadding(0,dp(6),0,dp(4));
         card.addView(current,full());
-        card.addView(makeText(detail,11,AppleStyle.SECONDARY),full());
+        card.addView(makeText(detail,13,AppleStyle.SECONDARY),full());
         card.setOnClickListener(v->{
             String saved=AppSettings.get(this,key,defaultValue);
             int selected=0;

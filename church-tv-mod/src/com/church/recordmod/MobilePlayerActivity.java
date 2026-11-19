@@ -49,8 +49,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
     private LinearLayout topBar;
     private LinearLayout playbackActions;
     private LinearLayout recorderActions;
-    private LinearLayout additionalActions;
-    private LinearLayout storageActions;
+    private LinearLayout downloadActions;
     private Button originalFallback;
     private TextView playerHeading,listenPosition,listenDuration;
     private LinearLayout listenTimeline;
@@ -111,6 +110,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         LogosIcons.start(recordAction,icon);
         recordAudio.setVisibility(active?View.GONE:View.VISIBLE);
         recordDiscard.setVisibility(active&&!saving?View.VISIBLE:View.GONE);
+        audioLength.setVisibility(!active&&AppSettings.enabled(this,AppSettings.AUDIO_RECORD)?View.VISIBLE:View.GONE);
         if(recordingStatus!=null){
             recordingStatus.setVisibility(active?View.VISIBLE:View.GONE);
             recordingStatus.setText(saving&&!RecordingService.discardingNow()?
@@ -237,9 +237,12 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         p.leftMargin=dp(4);p.rightMargin=dp(4);
         row.addView(b,p);
     }
-    private LinearLayout actionPanel(){
+    private LinearLayout actionPanel(String title){
         LinearLayout panel=column();
         panel.setPadding(dp(8),dp(8),dp(8),dp(8));
+        TextView heading=text(title,15,AppleStyle.INK,true);
+        heading.setPadding(dp(8),dp(4),dp(8),dp(4));
+        panel.addView(heading);
         panel.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,16));
         return panel;
     }
@@ -372,32 +375,10 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         addRow(mediaActions,playbackControls,2);
         addRow(root,mediaActions,8);
 
-        storageActions=actionPanel();
-        TextView storageTitle=text("저장",15,AppleStyle.INK,true);
-        storageTitle.setPadding(dp(8),dp(3),dp(8),dp(2));
-        LinearLayout storageHeader=row();
-        storageHeader.addView(storageTitle,new LinearLayout.LayoutParams(0,-2,1));
-        audioLength=RecordingDurationDialog.audioSetting(this);
-        AppleStyle.quietAction(audioLength,false);
-        audioLength.setMinimumHeight(dp(48));
-        storageHeader.addView(audioLength);
-        storageActions.addView(storageHeader);
-        if(!live&&(uri.startsWith("https://")||uri.startsWith("http://"))){
-            LinearLayout downloads=row();
-            additionalActions=downloads;
-            addDownloadButton(downloads,false);
-            addDownloadButton(downloads,true);
-            addRow(storageActions,downloads,0);
-        }
-
-        recorderActions=column();
-        if(additionalActions!=null){
-            View separator=new View(this);
-            separator.setBackgroundColor(AppleStyle.SEPARATOR);
-            LinearLayout.LayoutParams line=new LinearLayout.LayoutParams(-1,1);
-            line.setMargins(dp(8),dp(4),dp(8),dp(2));
-            recorderActions.addView(separator,line);
-        }
+        recorderActions=actionPanel("녹화·녹음");
+        recordingStatus=text("",13,AppleStyle.SECONDARY,false);
+        recordingStatus.setPadding(dp(8),dp(2),dp(8),dp(6));
+        recorderActions.addView(recordingStatus);
         LinearLayout tools=row();
         recordAction=button("영상 녹화");
         recordAction.setOnClickListener(v->{
@@ -414,13 +395,22 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         recordDiscard.setOnClickListener(v->RecordingDiscardActivity.confirm(this,RecordingService.captureToken()));
         addSpacedButton(tools,recordDiscard);
         addRow(recorderActions,tools,0);
-        addRow(storageActions,recorderActions,0);
-        recordingStatus=text("",13,AppleStyle.SECONDARY,false);
-        recordingStatus.setPadding(dp(4),dp(8),dp(4),0);
-        storageActions.addView(recordingStatus);
+        audioLength=RecordingDurationDialog.audioSetting(this);
+        AppleStyle.quietAction(audioLength,false);
+        LogosIcons.start(audioLength,LogosIcons.Icon.CLOCK);
+        LinearLayout.LayoutParams lengthSize=new LinearLayout.LayoutParams(-2,-2);
+        lengthSize.gravity=Gravity.END;
+        recorderActions.addView(audioLength,lengthSize);
         refreshRecordButtons();
-
-        addRow(root,storageActions,12);
+        addRow(root,recorderActions,12);
+        if(!live&&(uri.startsWith("https://")||uri.startsWith("http://"))){
+            downloadActions=actionPanel("다운로드");
+            LinearLayout downloads=row();
+            addDownloadButton(downloads,false);
+            addDownloadButton(downloads,true);
+            addRow(downloadActions,downloads,0);
+            addRow(root,downloadActions,8);
+        }
         if(audioOnly)applyListeningMode();
 
         fullscreen=new FullscreenPlayer(this,frame,scroller,video,new FullscreenPlayer.Host(){
@@ -601,6 +591,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         applyListeningMode();
     }
     private void applyListeningMode(){
+        if(!inPip&&(fullscreen==null||!fullscreen.isActive()))AppleStyle.applySystemBars(this);
         if(audioOnly)clearMiniHandoff();
         if(audioOnly&&nativeController!=null)nativeController.hide();
         playerHeading.setText(audioOnly?"듣기 모드":live?"라이브 방송":"영상 재생");
@@ -881,12 +872,8 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         int display=show?View.VISIBLE:View.GONE;
         if(playbackActions!=null)playbackActions.setVisibility(audioOnly?View.GONE:display);
         if(recorderActions!=null)recorderActions.setVisibility(display);
-        if(audioLength!=null){
-            audioLength.setVisibility(show&&AppSettings.enabled(this,AppSettings.AUDIO_RECORD)?View.VISIBLE:View.GONE);
-            RecordingDurationDialog.updateAudioSetting(audioLength);
-        }
-        if(additionalActions!=null)additionalActions.setVisibility(inPip?View.GONE:View.VISIBLE);
-        if(storageActions!=null)storageActions.setVisibility(!inPip&&(show||additionalActions!=null)?View.VISIBLE:View.GONE);
+        if(audioLength!=null)RecordingDurationDialog.updateAudioSetting(audioLength);
+        if(downloadActions!=null)downloadActions.setVisibility(inPip?View.GONE:View.VISIBLE);
         if(originalFallback!=null)originalFallback.setVisibility(display);
         // The video itself and the settings button remain reachable.
         if(audioOnlyButton!=null && show){

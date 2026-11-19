@@ -70,10 +70,22 @@ public final class AppleStyle {
     }
     public static void window(Activity activity){
         syncSystemSplash(activity);
+        applySystemBars(activity);
+    }
+    static void applySystemBars(Activity activity){
         activity.getWindow().setStatusBarColor(Build.VERSION.SDK_INT<23?0xff20232b:CANVAS);
         activity.getWindow().setNavigationBarColor(Build.VERSION.SDK_INT<26?0xff20232b:SURFACE);
+        View decor=activity.getWindow().getDecorView();
+        if(Build.VERSION.SDK_INT>=30){
+            android.view.WindowInsetsController controller=decor.getWindowInsetsController();
+            if(controller!=null){
+                int mask=android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|
+                    android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                controller.setSystemBarsAppearance(darkMode?0:mask,mask);
+                return;
+            }
+        }
         if(Build.VERSION.SDK_INT>=23){
-            View decor=activity.getWindow().getDecorView();
             int flags=decor.getSystemUiVisibility();
             if(darkMode)flags&=~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
             else flags|=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
@@ -125,8 +137,8 @@ public final class AppleStyle {
         button.setTextSize(14);
         button.setTextColor(buttonText(primary));
         button.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
-        button.setMinHeight(dp(c,46));
-        button.setMinimumHeight(dp(c,46));
+        button.setMinHeight(dp(c,48));
+        button.setMinimumHeight(dp(c,48));
         button.setPadding(dp(c,11),0,dp(c,11),0);
         button.setBackground(buttonBackground(c,primary));
         button.setStateListAnimator(null);

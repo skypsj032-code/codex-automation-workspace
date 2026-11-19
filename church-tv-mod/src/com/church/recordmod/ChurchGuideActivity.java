@@ -264,7 +264,7 @@ public final class ChurchGuideActivity extends Activity {
             body.setLineSpacing(dp(3), 1.04f);
             LinearLayout.LayoutParams spacing = full();
             spacing.topMargin = dp(7);
-            item.addView(body, spacing);
+            insertBeforeDate(item, body, spacing);
             newsBodies.add(body);
         }
         loadNewsBodies();
@@ -343,14 +343,27 @@ public final class ChurchGuideActivity extends Activity {
     }
 
     static LinearLayout addNewsRow(Activity activity, LinearLayout list, ChurchGuideData.Entry entry, Runnable open) {
-        return addGuideRow(activity, list, ChurchGuideData.newsDisplayTitle(entry.title), entry.date, open);
+        String name = ChurchGuideData.newsDisplayTitle(entry.title).replaceFirst("^\\d+\\.\\s+(?=\\S)", "");
+        String topic = "";
+        switch (ChurchGuideData.newsTopic(name, "")) {
+            case CONDOLENCE: topic = "조의"; break;
+            case WEDDING: topic = "결혼"; break;
+            case BIRTH: topic = "출산"; break;
+            case BUSINESS: topic = "개업"; break;
+            default: break;
+        }
+        return addGuideRow(activity, list, name, topic, entry.date, open);
     }
 
     static LinearLayout addArticleRow(Activity activity, LinearLayout list, ChurchGuideData.Entry entry, Runnable open) {
-        return addGuideRow(activity, list, entry.title, entry.date, open);
+        String name = ChurchGuideData.newsDisplayTitle(entry.title);
+        int end = name.startsWith("[") ? name.indexOf(']') : -1;
+        if (end > 1 && end < name.length() - 1)
+            return addGuideRow(activity, list, name.substring(end + 1).trim(), name.substring(1, end).trim(), entry.date, open);
+        return addGuideRow(activity, list, name, "", entry.date, open);
     }
 
-    private static LinearLayout addGuideRow(Activity activity, LinearLayout list, String name, String date, Runnable open) {
+    private static LinearLayout addGuideRow(Activity activity, LinearLayout list, String name, String topic, String date, Runnable open) {
         LinearLayout item = new LinearLayout(activity);
         item.setOrientation(LinearLayout.VERTICAL);
         int side = AppleStyle.dp(activity, 15);
@@ -359,14 +372,25 @@ public final class ChurchGuideActivity extends Activity {
         item.setMinimumHeight(AppleStyle.dp(activity, 48));
         item.setFocusable(true);
         AppleStyle.quietAction(item, false);
+        if (!topic.isEmpty()) {
+            TextView caption = AppleStyle.label(activity, topic, 12, AppleStyle.ACCENT, true);
+            caption.setPadding(0, 0, 0, AppleStyle.dp(activity, 3));
+            item.addView(caption, full());
+        }
         TextView title = AppleStyle.label(activity, name, 16, AppleStyle.INK, true);
         LogosIcons.end(title, LogosIcons.Icon.CHEVRON);
         item.addView(title, full());
-        if (!date.isEmpty())
-            item.addView(AppleStyle.label(activity, date, 12, AppleStyle.SECONDARY, false), full());
+        TextView dateLabel = AppleStyle.label(activity, date, 12, AppleStyle.SECONDARY, false);
+        dateLabel.setPadding(0, AppleStyle.dp(activity, 4), 0, 0);
+        dateLabel.setVisibility(date.isEmpty() ? View.GONE : View.VISIBLE);
+        item.addView(dateLabel, full());
         item.setOnClickListener(v -> open.run());
         addRow(list, item);
         return item;
+    }
+
+    static void insertBeforeDate(LinearLayout item, TextView text, LinearLayout.LayoutParams spacing) {
+        item.addView(text, item.getChildCount() - 1, spacing);
     }
 
     private void officialLink(String label, String url) {

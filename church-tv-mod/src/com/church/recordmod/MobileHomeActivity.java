@@ -100,6 +100,7 @@ public final class MobileHomeActivity extends Activity {
     private final android.util.LruCache<String,HomeNewsSummary> homeNewsSummaries=new android.util.LruCache<>(90);
     private java.util.List<HomeLayout.Card> homeCards;
     private Button homeEdit;
+    private TextView appTitle;
     private boolean homeEditing;
     private final java.util.Map<HomeLayout.Card,HomeTile> homeTiles=new java.util.EnumMap<>(HomeLayout.Card.class);
     private Button addHomeCard;
@@ -583,6 +584,7 @@ public final class MobileHomeActivity extends Activity {
         appHeader=head;
         head.setPadding(dp(19),dp(6),dp(12),dp(3));
         TextView big=text("로고스박스",32,AppleStyle.INK,true);
+        appTitle=big;
         big.setIncludeFontPadding(false);
         if(Build.VERSION.SDK_INT>=28)big.setAccessibilityHeading(true);
         big.setAccessibilityDelegate(new View.AccessibilityDelegate(){
@@ -603,18 +605,17 @@ public final class MobileHomeActivity extends Activity {
             }
         });
         head.addView(big,new LinearLayout.LayoutParams(0,-2,1));
-        homeEdit=AppleStyle.button(this,"완료",false);
-        AppleStyle.quietAction(homeEdit,false);
+        homeEdit=AppleStyle.button(this,"완료",true);
         homeEdit.setTextSize(13);
         homeEdit.setMinimumHeight(dp(48));
         homeEdit.setOnClickListener(v->setHomeEditing(false));
-        head.addView(homeEdit,new LinearLayout.LayoutParams(-2,-2));
         addHomeCard=AppleStyle.button(this,"카드 추가",false);
         AppleStyle.quietAction(addHomeCard,false);
         addHomeCard.setTextSize(13);
         addHomeCard.setMinimumHeight(dp(48));
         addHomeCard.setOnClickListener(v->showHomeCardChoices());
         head.addView(addHomeCard,new LinearLayout.LayoutParams(-2,-2));
+        head.addView(homeEdit,new LinearLayout.LayoutParams(-2,-2));
         // Reservation belongs in tools, not in a second oversized header action.
         // Keep a single, predictable settings shortcut here.
         android.widget.ImageButton settings=LogosIcons.button(this,LogosIcons.Icon.SETTINGS,"설정 열기");
@@ -665,7 +666,7 @@ public final class MobileHomeActivity extends Activity {
         updateHomeEditHeader();
         // Category shortcuts are only needed while browsing video lists.
         if(categoryScroll!=null){
-            boolean showCategories=isBrowseMode(current)&&!"search".equals(current)&&
+            boolean showCategories=isBrowseMode(current)&&!"search".equals(current)&&!"sermons".equals(current)&&
                 !"ybstv".equals(current)&&!"ybs_search".equals(current);
             categoryScroll.setVisibility(showCategories?View.VISIBLE:View.GONE);
         }
@@ -896,7 +897,7 @@ public final class MobileHomeActivity extends Activity {
         sermonResults=java.util.Collections.emptyList();sermonYears=java.util.Collections.emptyList();
         sermonPendingSnapshot=null;
         page.removeAllViews();
-        pageHeading("예배","말씀을 주제와 연도, 예배 종류로 찾아보세요");
+        page.addView(AppleStyle.screenHeader(this,"예배 다시보기"),verticalSpace(0,10));
         LinearLayout searchRow=row();
         EditText search=new EditText(this);
         search.setSingleLine(true);search.setTextSize(16);search.setTextColor(AppleStyle.INK);
@@ -915,33 +916,25 @@ public final class MobileHomeActivity extends Activity {
         submit.setOnClickListener(v->doSearch.run());
         search.setOnEditorActionListener((v,action,event)->{doSearch.run();return true;});
         page.addView(searchRow,verticalSpace(0,13));
-        boolean largerText=getResources().getConfiguration().fontScale>=1.35f;
-        LinearLayout filters=largerText?column():row();
-        Button topicButton=AppleStyle.button(this,"주제",false);
-        LogosIcons.end(topicButton,LogosIcons.Icon.DOWN);
-        topicButton.setContentDescription("말씀 주제 선택, 현재 "+(sermonTopic.isEmpty()?"전체":sermonTopic));
-        topicButton.setOnClickListener(v->pickSermonTopic());
-        Button yearButton=AppleStyle.button(this,"연도",false);
+        LinearLayout filters=row();
+        String year=sermonYear==0?"전체 연도":sermonYear+"년";
+        Button yearButton=AppleStyle.button(this,year,false);
         LogosIcons.end(yearButton,LogosIcons.Icon.DOWN);
-        yearButton.setContentDescription("예배 연도 선택, 현재 "+(sermonYear==0?"전체":sermonYear+"년"));
+        yearButton.setContentDescription("예배 연도 선택, 현재 "+year);
         yearButton.setOnClickListener(v->pickSermonYear());
-        Button categoryButton=AppleStyle.button(this,"예배",false);
-        LogosIcons.end(categoryButton,LogosIcons.Icon.DOWN);
-        categoryButton.setContentDescription("예배 종류 선택, 현재 "+(sermonCategory.isEmpty()?"전체":sermonCategory));
-        categoryButton.setOnClickListener(v->pickSermonCategory());
-        for(Button filter:new Button[]{topicButton,yearButton,categoryButton}){
-            filter.setMinHeight(dp(48));filter.setTextSize(14);
-            LinearLayout.LayoutParams size=largerText?new LinearLayout.LayoutParams(-1,-2):new LinearLayout.LayoutParams(0,-2,1);
-            if(largerText)size.bottomMargin=dp(4);else size.rightMargin=dp(4);filters.addView(filter,size);
-        }
-        page.addView(filters,verticalSpace(0,5));
-        String selection=(sermonTopic.isEmpty()?"전체 주제":sermonTopic)+" · "+
-            (sermonYear==0?"전체 연도":sermonYear+"년")+" · "+(sermonCategory.isEmpty()?"전체 예배":sermonCategory);
-        TextView selected=text(selection,13,AppleStyle.SECONDARY,false);selected.setPadding(dp(3),dp(4),dp(3),dp(4));page.addView(selected);
-        if(!sermonQuery.isEmpty()||!sermonTopic.isEmpty()||!sermonCategory.isEmpty()||sermonYear!=0){
-            Button reset=button("조건 초기화");reset.setMinHeight(dp(48));
-            reset.setOnClickListener(v->{sermonQuery="";sermonTopic="";sermonCategory="";sermonYear=0;generation++;renderSermons();});
-            page.addView(reset,verticalSpace(0,6));
+        int applied=(sermonTopic.isEmpty()?0:1)+(sermonCategory.isEmpty()?0:1);
+        Button filterButton=AppleStyle.button(this,applied==0?"필터":"필터 · "+applied,false);
+        LogosIcons.end(filterButton,LogosIcons.Icon.DOWN);
+        filterButton.setContentDescription("말씀 주제와 예배 종류 필터");
+        filterButton.setOnClickListener(v->pickSermonFilters());
+        LinearLayout.LayoutParams yearSize=new LinearLayout.LayoutParams(0,-2,1);
+        yearSize.setMarginEnd(dp(8));
+        filters.addView(yearButton,yearSize);
+        filters.addView(filterButton,new LinearLayout.LayoutParams(0,-2,1));
+        page.addView(filters,verticalSpace(0,8));
+        if(applied>0){
+            String selected=sermonTopic+(applied==2?" · ":"")+sermonCategory;
+            page.addView(text(selected,13,AppleStyle.SECONDARY,false),verticalSpace(0,7));
         }
         publisherHint=null;publisherRetry=null;
         if(!sermonTopic.isEmpty()){
@@ -1035,6 +1028,21 @@ public final class MobileHomeActivity extends Activity {
             })
             .setNeutralButton("연세말씀사에서 보기",(dialog,which)->openSermonPublisher())
             .setNegativeButton("닫기",null).show();
+    }
+    private void pickSermonFilters(){
+        String[] labels={
+            "말씀 주제 · "+(sermonTopic.isEmpty()?"전체":sermonTopic),
+            "예배 종류 · "+(sermonCategory.isEmpty()?"전체":sermonCategory)
+        };
+        android.app.AlertDialog.Builder dialog=new android.app.AlertDialog.Builder(this).setTitle("예배 필터")
+            .setItems(labels,(d,index)->{
+                if(index==0)pickSermonTopic();else pickSermonCategory();
+            }).setNegativeButton("닫기",null);
+        if(!sermonQuery.isEmpty()||!sermonTopic.isEmpty()||!sermonCategory.isEmpty()||sermonYear!=0)
+            dialog.setNeutralButton("조건 초기화",(d,index)->{
+                sermonQuery="";sermonTopic="";sermonCategory="";sermonYear=0;generation++;renderSermons();
+            });
+        dialog.show();
     }
     private void openSermonPublisher(){
         try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(SermonTopics.publisherUrl(sermonTopic))));}
@@ -1138,11 +1146,14 @@ public final class MobileHomeActivity extends Activity {
             return;
         }
         boolean complete=sync.catalog().isComplete(),running=sync.isRunning(),failed=sync.hasFailed();
-        String message=sermonResults.isEmpty()?
-            (complete&&!running&&!failed?"선택한 조건에 맞는 예배가 없어요.":"확인된 예배를 보여드릴게요."):
-            "예배 "+sermonResults.size()+"개";
-        if(!complete&&(running||!failed))message+="\n예배 목록을 불러오고 있어요.";
-        else if(running)message+="\n새 말씀을 확인하고 있어요.";
+        String message;
+        if(sermonResults.isEmpty()){
+            message=complete&&!running&&!failed?"선택한 조건에 맞는 예배가 없어요.":
+                failed?"확인된 예배가 없어요.":"예배 목록을 불러오는 중…";
+        }else{
+            message="예배 "+sermonResults.size()+"개";
+            if(!failed&&(!complete||running))message+=" · 더 확인 중";
+        }
         if(failed)message+="\n일부 목록을 확인하지 못했어요. 연도가 더 있을 수 있어요.";
         if(sync.hasStorageError())message+="\n목록을 휴대폰에 저장하지 못했어요.";
         if(sermonPendingSnapshot!=null)message+="\n새로 확인한 예배는 아래에 이어서 표시돼요.";
@@ -1455,7 +1466,7 @@ public final class MobileHomeActivity extends Activity {
     private final class HomeTile extends LinearLayout {
         final HomeLayout.Card card;
         final LinearLayout body, editor, tools;
-        final View up, down;
+        final View up, down, dragHandle;
         private final android.graphics.Paint holdPaint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         private android.animation.ValueAnimator holdAnimator;
         private float holdProgress;
@@ -1466,10 +1477,15 @@ public final class MobileHomeActivity extends Activity {
             setOrientation(VERTICAL);
             editor=column();
             tools=row();
-            View remove=homeEditorAction(LogosIcons.Icon.MINUS,card.title+" 홈에서 빼기",()->removeHomeCard(card));
+            View remove=homeEditorAction(LogosIcons.Icon.CLOSE,card.title+" 홈에서 빼기",()->removeHomeCard(card));
             ((ImageView)remove).setImageTintList(android.content.res.ColorStateList.valueOf(AppleStyle.ACCENT));
             tools.addView(remove);
-            TextView label=text(card.title,13,AppleStyle.SECONDARY,true);
+            TextView label=text(card.title,15,AppleStyle.INK,true);
+            LogosIcons.start(label,LogosIcons.Icon.DRAG);
+            label.setMinimumHeight(dp(48));
+            label.setGravity(Gravity.CENTER_VERTICAL);
+            label.setContentDescription(card.title+" · 길게 눌러 이동");
+            dragHandle=label;
             label.setMaxLines(2);
             label.setEllipsize(TextUtils.TruncateAt.END);
             tools.addView(label,new LinearLayout.LayoutParams(0,-2,1));
@@ -1480,15 +1496,7 @@ public final class MobileHomeActivity extends Activity {
             tools.addView(down);
             editor.addView(tools,new LinearLayout.LayoutParams(-1,-2));
             addView(editor,new LinearLayout.LayoutParams(-1,-2));
-            body=new LinearLayout(MobileHomeActivity.this){
-                @Override public boolean onInterceptTouchEvent(MotionEvent event){
-                    return homeEditing||super.onInterceptTouchEvent(event);
-                }
-                @Override public boolean onTouchEvent(MotionEvent event){
-                    return homeEditing||super.onTouchEvent(event);
-                }
-            };
-            body.setOrientation(VERTICAL);
+            body=column();
             addView(body,new LinearLayout.LayoutParams(-1,-2));
         }
 
@@ -1524,9 +1532,7 @@ public final class MobileHomeActivity extends Activity {
         void showControls(int index){
             editor.setVisibility(homeEditing?View.VISIBLE:View.GONE);
             if(homeEditing&&body.hasFocus())body.clearFocus();
-            body.setDescendantFocusability(homeEditing?ViewGroup.FOCUS_BLOCK_DESCENDANTS:ViewGroup.FOCUS_BEFORE_DESCENDANTS);
-            body.setImportantForAccessibility(homeEditing?View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS:
-                View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+            body.setVisibility(homeEditing?View.GONE:View.VISIBLE);
             up.setEnabled(index>0);
             down.setEnabled(index<homeCards.size()-1);
             setBackground(homeEditing?AppleStyle.bordered(MobileHomeActivity.this,AppleStyle.SURFACE,15):null);
@@ -1545,6 +1551,8 @@ public final class MobileHomeActivity extends Activity {
     }
 
     private void updateHomeEditHeader(){
+        appTitle.setText(homeEditing?"홈 편집":"로고스박스");
+        appTitle.setTextSize(homeEditing?24:32);
         homeEdit.setVisibility(homeEditing?View.VISIBLE:View.GONE);
         addHomeCard.setVisibility(homeEditing?View.VISIBLE:View.GONE);
         addHomeCard.setEnabled(homeCards.size()<HomeLayout.Card.values().length);
@@ -1630,13 +1638,10 @@ public final class MobileHomeActivity extends Activity {
         for(HomeLayout.Card card:homeCards){
             HomeTile tile=homeTiles.get(card);
             if(tile==null||!tile.isAttachedToWindow())continue;
-            tile.body.getLocationOnScreen(homeScreenLocation);
-            int bodyX=homeScreenLocation[0],bodyY=homeScreenLocation[1];
-            if(x>=bodyX&&x<bodyX+tile.body.getWidth()&&y>=bodyY&&y<bodyY+tile.body.getHeight())return card;
-            if(homeEditing&&x>=bodyX+dp(48)&&x<bodyX+tile.body.getWidth()-dp(96)){
-                int toolsY=screenY(tile.tools);
-                if(y>=toolsY&&y<toolsY+tile.tools.getHeight())return card;
-            }
+            View handle=homeEditing?tile.dragHandle:tile.body;
+            handle.getLocationOnScreen(homeScreenLocation);
+            int left=homeScreenLocation[0],top=homeScreenLocation[1];
+            if(x>=left&&x<left+handle.getWidth()&&y>=top&&y<top+handle.getHeight())return card;
         }
         return null;
     }
@@ -2001,20 +2006,22 @@ public final class MobileHomeActivity extends Activity {
             new LinearLayout.LayoutParams(0,-2,1));
         countRow.addView(stepper);
         tile.editor.addView(countRow,new LinearLayout.LayoutParams(-1,-2));
-        addMenuAction(church,"교우소식",LogosIcons.Icon.NEWS,()->openChurchGuide(ChurchGuideActivity.NEWS));
+        homeNewsHeader(church,"교우소식",ChurchGuideActivity.NEWS);
         church.addView(preview,new LinearLayout.LayoutParams(-1,-2));
         showHomeNews(preview,news,HOME_NEWS_COUNTS[selected]);
     }
 
-    private void homeNewspaperCard(LinearLayout church){
+    private void homeNewsHeader(LinearLayout church,String label,String screen){
         TextView more=text("더 보기",13,AppleStyle.SECONDARY,false);
         more.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LinearLayout header=addMenuAction(church,"연세뉴스",LogosIcons.Icon.NEWS,
-            ()->openChurchGuide(ChurchGuideActivity.NEWSPAPER));
+        LinearLayout header=addMenuAction(church,label,LogosIcons.Icon.NEWS,()->openChurchGuide(screen));
         LinearLayout.LayoutParams spacing=new LinearLayout.LayoutParams(-2,-2);
         spacing.setMarginEnd(dp(4));
         header.addView(more,1,spacing);
-        header.setContentDescription("연세뉴스 더 보기");
+        header.setContentDescription(label+" 더 보기");
+    }
+    private void homeNewspaperCard(LinearLayout church){
+        homeNewsHeader(church,"연세뉴스",ChurchGuideActivity.NEWSPAPER);
         LinearLayout list=column();
         church.addView(list,new LinearLayout.LayoutParams(-1,-2));
         loadHomeNewspaper(list);
@@ -2101,7 +2108,7 @@ public final class MobileHomeActivity extends Activity {
         LinearLayout.LayoutParams spacing=new LinearLayout.LayoutParams(-1,-2);
         spacing.topMargin=dp(5);
         spacing.bottomMargin=dp(3);
-        item.addView(excerpt,1,spacing);
+        ChurchGuideActivity.insertBeforeDate(item,excerpt,spacing);
         excerpt.setVisibility(View.GONE);
         return excerpt;
     }

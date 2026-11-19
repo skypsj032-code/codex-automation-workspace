@@ -69,7 +69,7 @@ final class FullscreenPlayer {
     private SeekBar seek;
     private boolean active,pip,locked,visible=true,crop,draggingSeek;
     private boolean gesturesEnabled;
-    private int priorOrientation,priorFlags;
+    private int priorOrientation,priorFlags,priorBarsBehavior;
     private float priorBrightness;
     private float selectedSpeed=1f,temporaryOldSpeed=1f;
     private boolean temporarySpeed;
@@ -227,6 +227,10 @@ final class FullscreenPlayer {
         }catch(Exception ignored){}
         priorOrientation=activity.getRequestedOrientation();
         priorFlags=activity.getWindow().getDecorView().getSystemUiVisibility();
+        if(Build.VERSION.SDK_INT>=30){
+            android.view.WindowInsetsController bars=activity.getWindow().getInsetsController();
+            if(bars!=null)priorBarsBehavior=bars.getSystemBarsBehavior();
+        }
         priorBrightness=activity.getWindow().getAttributes().screenBrightness;
         root.setBackgroundColor(Color.BLACK);normalUi.setVisibility(View.GONE);layer.setVisibility(View.VISIBLE);
         immersive();
@@ -247,13 +251,18 @@ final class FullscreenPlayer {
         root.setBackgroundColor(AppleStyle.CANVAS);
         WindowManager.LayoutParams attrs=activity.getWindow().getAttributes();
         attrs.screenBrightness=priorBrightness;activity.getWindow().setAttributes(attrs);
-        activity.getWindow().getDecorView().setSystemUiVisibility(priorFlags);
+        restoreSystemBars();
+        AppleStyle.applySystemBars(activity);
         try{activity.setRequestedOrientation(priorOrientation);}catch(Exception ignored){}
         video.setScaleX(1f);video.setScaleY(1f);
         normalUi.requestLayout();
         host.restoreVideoPosition();
-        if(normalUi instanceof android.widget.ScrollView)
-            ((android.widget.ScrollView)normalUi).post(()->normalUi.requestLayout());
+        normalUi.post(()->{
+            if(!active&&!pip&&!activity.isFinishing()){
+                AppleStyle.applySystemBars(activity);
+                normalUi.requestLayout();
+            }
+        });
     }
     void onPictureInPicture(boolean inPip){
         pip=inPip;
@@ -273,10 +282,29 @@ final class FullscreenPlayer {
         active=false;
     }
     private void immersive(){
+        if(Build.VERSION.SDK_INT>=30){
+            android.view.WindowInsetsController bars=activity.getWindow().getInsetsController();
+            if(bars!=null){
+                bars.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                bars.hide(android.view.WindowInsets.Type.systemBars());
+                return;
+            }
+        }
         activity.getWindow().getDecorView().setSystemUiVisibility(
             View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION|
             View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_FULLSCREEN|
             View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+    }
+    private void restoreSystemBars(){
+        if(Build.VERSION.SDK_INT>=30){
+            android.view.WindowInsetsController bars=activity.getWindow().getInsetsController();
+            if(bars!=null){
+                bars.setSystemBarsBehavior(priorBarsBehavior);
+                bars.show(android.view.WindowInsets.Type.systemBars());
+                return;
+            }
+        }
+        activity.getWindow().getDecorView().setSystemUiVisibility(priorFlags);
     }
     private void layoutVideo(){
         if(!active||pip)return;
