@@ -1671,6 +1671,12 @@ public final class MobileHomeActivity extends Activity {
 
     private HomeLayout.Card homeCardAt(float x,float y){
         if(!isHomeTouch(x,y))return null;
+        if(!homeEditing&&homeLivePreview!=null&&homeLivePreview.isShown()){
+            homeLivePreview.getLocationOnScreen(homeScreenLocation);
+            int left=homeScreenLocation[0],top=homeScreenLocation[1];
+            if(x>=left&&x<left+homeLivePreview.getWidth()&&y>=top&&y<top+homeLivePreview.getHeight())
+                return null;
+        }
         for(HomeLayout.Card card:homeCards){
             HomeTile tile=homeTiles.get(card);
             if(tile==null||!tile.isAttachedToWindow())continue;
@@ -1925,14 +1931,16 @@ public final class MobileHomeActivity extends Activity {
     private void syncHomeLivePreview(){
         HomeLivePreview preview=homeLivePreview;
         if(preview==null)return;
-        boolean eligible=homeLiveInfo!=null&&homeLiveInfo.open&&foreground&&!homeEditing&&
-            !inMiniPip&&preview.isShown()&&preview.getGlobalVisibleRect(homeLiveVisibleArea);
-        preview.setStream(eligible?homeLiveInfo.url:null);
+        String stream=homeLiveInfo!=null&&homeLiveInfo.open?homeLiveInfo.url:null;
+        boolean visible=stream!=null&&foreground&&!homeEditing&&!inMiniPip&&preview.isShown()&&
+            preview.getGlobalVisibleRect(homeLiveVisibleArea)&&
+            homeLiveVisibleArea.height()>=preview.getHeight()/2;
+        preview.setStream(stream,visible);
     }
     private void pauseHomeLive(){
         handler.removeCallbacks(homeLiveAfterScroll);
         if(homeLiveCheck!=null)handler.removeCallbacks(homeLiveCheck);
-        if(homeLivePreview!=null)homeLivePreview.setStream(null);
+        if(homeLivePreview!=null)homeLivePreview.setStream(null,false);
     }
     private void clearHomeLive(){
         pauseHomeLive();

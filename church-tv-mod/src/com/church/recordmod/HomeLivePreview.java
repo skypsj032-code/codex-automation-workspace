@@ -4,52 +4,191 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Matrix;
 import android.graphics.SurfaceTexture;
+import android.media.AudioManager;
 import android.media.MediaPlayer;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.TextureView;
 import android.view.View;
+import android.view.ViewConfiguration;
+import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
-/** A muted preview with its own player, independent of the app's listening session. */
+/** Starts decoding when the user previews the live stream. */
 final class HomeLivePreview extends FrameLayout implements TextureView.SurfaceTextureListener {
+    static final long KEEP_PLAYING_MS = 10000;
+    private static final String IDLE = "길게 눌러 무음으로 보기\n10초간 누르면 계속 재생돼요";
     private final TextureView video;
     private final TextView status;
+    private final Button sound, stop;
+    private final AudioManager audioManager;
+    private final AudioManager.OnAudioFocusChangeListener audioFocus = change -> {
+        if (change < 0) post(() -> setSound(false));
+    };
+    private final int touchSlop;
     private MediaPlayer player;
     private String stream;
+    private float downX, downY;
+    private boolean inViewport, touching, held, continuing, audible;
+    private final Runnable startHold = () -> {
+        if (!touching || stream == null || !inViewport) return;
+        held = true;
+        setSound(false);
+        retry();
+    };
+    private final Runnable keepPlaying = () -> {
+        if (touching && held && !continuing) {
+            continuing = true;
+            updateControls();
+            performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+            announceForAccessibility("계속 재생");
+        }
+    };
 
     HomeLivePreview(Context context) {
         super(context);
+        audioManager = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+        touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
         setBackground(AppleStyle.rounded(context, Color.BLACK, 12));
         setClipToOutline(true);
         video = new TextureView(context);
         video.setSurfaceTextureListener(this);
         addView(video, new LayoutParams(-1, -1));
-        status = AppleStyle.label(context, "방송 연결 중…", 14, Color.WHITE, true);
+        status = AppleStyle.label(context, IDLE, 14, Color.WHITE, true);
         status.setGravity(Gravity.CENTER);
+        int space = AppleStyle.dp(context, 8);
+        status.setPadding(space * 2, space, space * 2, space);
         status.setBackgroundColor(Color.BLACK);
         addView(status, new LayoutParams(-1, -1));
-        TextView muted = AppleStyle.label(context, "무음", 12, Color.WHITE, true);
-        int space = AppleStyle.dp(context, 8);
-        muted.setPadding(space, space / 2, space, space / 2);
-        muted.setBackground(AppleStyle.rounded(context, 0xd9000000, 9));
-        LayoutParams badge = new LayoutParams(-2, -2, Gravity.END | Gravity.BOTTOM);
-        badge.setMargins(space, space, space, space);
-        addView(muted, badge);
-        setContentDescription("라이브 미리보기 · 눌러서 소리와 함께 보기");
+        sound = previewButton("소리 켜기", Gravity.END);
+        sound.setOnClickListener(v -> {
+            if (setSound(!audible)) {
+                continuing = true;
+                retry();
+            }
+            updateControls();
+        });
+        stop = previewButton("미리보기 멈추기", Gravity.START);
+        stop.setOnClickListener(v -> stopPreview());
+        setContentDescription("라이브 미리보기. 길게 누르면 무음으로 재생, 탭하면 크게 보기");
+        setOnLongClickListener(v -> {
+            if (!inViewport || stream == null) return false;
+            if (continuing) stopPreview();
+            else {
+                setSound(false);
+                continuing = true;
+                updateControls();
+                retry();
+            }
+            return true;
+        });
         setFocusable(true);
+        updateControls();
     }
 
-    void setStream(String url) {
-        if (android.text.TextUtils.equals(stream, url)) return;
-        stream = url;
+    private Button previewButton(String title, int edge) {
+        Button button = AppleStyle.button(getContext(), title, false);
+        button.setTextColor(Color.WHITE);
+        button.setTextSize(12);
+        button.setBackground(AppleStyle.rounded(getContext(), 0xe6222835, 11));
+        int space = AppleStyle.dp(getContext(), 8);
+        LayoutParams layout = new LayoutParams(-2, -2, edge | Gravity.BOTTOM);
+        layout.setMargins(space, space, space, space);
+        addView(button, layout);
+        return button;
+    }
+
+    void setStream(String url, boolean visible) {
+        if (!android.text.TextUtils.equals(stream, url)) {
+            stream = url;
+            stopPreview();
+        }
+        if (inViewport == visible) return;
+        inViewport = visible;
+        if (visible) retry();
+        else {
+            endHold();
+            setSound(false);
+            release();
+        }
+    }
+
+    @Override public boolean onTouchEvent(MotionEvent event) {
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                if (stream == null || !inViewport) return false;
+                touching = true;
+                downX = event.getX();
+                downY = event.getY();
+                postDelayed(startHold, ViewConfiguration.getLongPressTimeout());
+                postDelayed(keepPlaying, KEEP_PLAYING_MS);
+                return true;
+            case MotionEvent.ACTION_MOVE:
+                if (Math.abs(event.getX() - downX) > touchSlop ||
+                    Math.abs(event.getY() - downY) > touchSlop) endHold();
+                return true;
+            case MotionEvent.ACTION_UP:
+                boolean tap = touching && !held;
+                if (held && event.getEventTime() - event.getDownTime() >= KEEP_PLAYING_MS)
+                    keepPlaying.run();
+                endHold();
+                if (tap) performClick();
+                return true;
+            case MotionEvent.ACTION_CANCEL:
+            case MotionEvent.ACTION_POINTER_DOWN:
+                endHold();
+                return true;
+            default:
+                return true;
+        }
+    }
+
+    private void endHold() {
+        removeCallbacks(startHold);
+        removeCallbacks(keepPlaying);
+        touching = false;
+        if (!held) return;
+        held = false;
+        if (!continuing) release();
+    }
+
+    private void stopPreview() {
+        endHold();
+        continuing = false;
+        setSound(false);
         release();
-        retry();
+        updateControls();
+    }
+
+    private boolean setSound(boolean enabled) {
+        if (enabled != audible) {
+            if (enabled) {
+                if (stream == null || !inViewport || audioManager == null ||
+                    audioManager.requestAudioFocus(audioFocus, AudioManager.STREAM_MUSIC,
+                        AudioManager.AUDIOFOCUS_GAIN_TRANSIENT) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+                    return false;
+                PlaybackSessionService other = PlaybackSessionService.get();
+                if (other != null && other.isPlaying()) other.userPause();
+            } else if (audioManager != null) {
+                audioManager.abandonAudioFocus(audioFocus);
+            }
+            audible = enabled;
+            if (player != null) player.setVolume(enabled ? 1f : 0f, enabled ? 1f : 0f);
+            updateControls();
+        }
+        return true;
+    }
+
+    private void updateControls() {
+        sound.setText(audible ? "소리 끄기" : "소리 켜기");
+        stop.setVisibility(continuing ? View.VISIBLE : View.GONE);
     }
 
     void retry() {
-        if (stream == null || player != null || !video.isAvailable()) return;
+        if (stream == null || !inViewport || (!held && !continuing) ||
+            player != null || !video.isAvailable()) return;
         try {
             player = new MediaPlayer();
             Surface surface = new Surface(video.getSurfaceTexture());
@@ -60,7 +199,7 @@ final class HomeLivePreview extends FrameLayout implements TextureView.SurfaceTe
             }
             status.setText("방송 연결 중…");
             player.setDataSource(stream);
-            player.setVolume(0f, 0f);
+            player.setVolume(audible ? 1f : 0f, audible ? 1f : 0f);
             player.setOnPreparedListener(ready -> {
                 if (ready == player) ready.start();
             });
@@ -97,12 +236,13 @@ final class HomeLivePreview extends FrameLayout implements TextureView.SurfaceTe
         player = null;
         if (previous != null) previous.release();
         status.setVisibility(View.VISIBLE);
-        status.setText("방송 연결 중…");
+        status.setText(IDLE);
     }
 
     private void showUnavailable() {
         release();
-        status.setText("눌러서 라이브 보기");
+        setSound(false);
+        status.setText("미리보기를 연결하지 못했어요\n탭해서 라이브 화면 열기");
     }
 
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
@@ -114,6 +254,8 @@ final class HomeLivePreview extends FrameLayout implements TextureView.SurfaceTe
     @Override public void onSurfaceTextureSizeChanged(SurfaceTexture texture, int width, int height) {}
     @Override public void onSurfaceTextureUpdated(SurfaceTexture texture) {}
     @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture texture) {
+        endHold();
+        setSound(false);
         release();
         return true;
     }
