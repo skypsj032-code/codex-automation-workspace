@@ -103,7 +103,11 @@ if not entry_match:raise SystemExit('Intro onCreate missing for re-entry guard')
 entry_method=entry_match.group()
 base_hook='    invoke-static {p0}, Lcom/church/recordmod/AppSettings;->base(Landroid/app/Activity;)V'
 if entry_method.count(base_hook)!=1:raise SystemExit('Intro settings hook missing')
-entry_method=entry_method.replace(base_hook,base_hook+'\n    invoke-static {p0}, Lcom/church/recordmod/SplashMotion;->install(Landroid/app/Activity;)V',1)
+# Home and the local library do not need a successful app-info request. Keep
+# the request for the legacy app, and use the existing guarded reveal path.
+entry_method=entry_method.replace(base_hook,base_hook+
+    '\n    invoke-static {p0}, Lcom/church/recordmod/SplashMotion;->install(Landroid/app/Activity;)V'+
+    '\n    invoke-direct {p0}, Lyonsei_church/yonsei/tv/view/Intro/IntroActivity;->goMainActivity()V',1)
 super_call='    invoke-super {p0, p1}, Landroid/app/Activity;->onCreate(Landroid/os/Bundle;)V'
 if entry_method.count(super_call)!=1:raise SystemExit('Intro super.onCreate not found exactly once')
 entry_guard='''
@@ -426,9 +430,9 @@ manifest.write_text(s,encoding='utf8')
 # Bump version metadata saved in apktool.yml.
 meta=root/'apktool.yml'
 y=meta.read_text(encoding='utf8')
-y,n=re.subn(r'(?m)^(\s*versionCode:\s*)[^\n]+$',lambda m:m.group(1)+"10900",y,count=1)
+y,n=re.subn(r'(?m)^(\s*versionCode:\s*)[^\n]+$',lambda m:m.group(1)+"10901",y,count=1)
 if n!=1:raise SystemExit('apktool.yml versionCode not found')
-y,n=re.subn(r'(?m)^(\s*versionName:\s*)[^\n]+$',lambda m:m.group(1)+"5.26.42",y,count=1)
+y,n=re.subn(r'(?m)^(\s*versionName:\s*)[^\n]+$',lambda m:m.group(1)+"5.26.43",y,count=1)
 if n!=1:raise SystemExit('apktool.yml versionName not found')
 meta.write_text(y,encoding='utf8')
 

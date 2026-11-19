@@ -5,6 +5,8 @@ import android.app.AlertDialog;
 import android.app.PendingIntent;
 import android.app.PictureInPictureParams;
 import android.app.RemoteAction;
+import android.content.BroadcastReceiver;
+import android.content.IntentFilter;
 import android.content.res.Configuration;
 import android.graphics.Rect;
 import android.graphics.drawable.Icon;
@@ -15,6 +17,8 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.net.ConnectivityManager;
+import android.net.NetworkInfo;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -221,6 +225,12 @@ public final class MobileHomeActivity extends Activity {
     private LiveBroadcastApi.LiveInfo homeLiveInfo;
     private Runnable homeLiveCheck;
     private boolean homeLiveChecking;
+    private final Rect homeLiveVisibleArea=new Rect();
+    private final Runnable homeLiveAfterScroll=this::syncHomeLivePreview;
+    private boolean homeNeedsReconnect,homeNetworkRegistered;
+    private final BroadcastReceiver homeNetworkChange=new BroadcastReceiver(){
+        @Override public void onReceive(Context context,Intent intent){ refreshHomeOnReconnect(); }
+    };
     private final Runnable liveTimer=new Runnable(){
         @Override public void run(){
             if(!foreground || !"live".equals(current) || liveOpened)return;
@@ -402,6 +412,11 @@ public final class MobileHomeActivity extends Activity {
         if(miniPlayer!=null)miniPlayer.resetAfterOpen();
         foreground=true;internalNavigation=false;miniPipExitPending=false;
         AppSettings.applyOrientation(this);
+        IntentFilter connection=new IntentFilter(ConnectivityManager.CONNECTIVITY_ACTION);
+        if(Build.VERSION.SDK_INT>=33)registerReceiver(homeNetworkChange,connection,Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(homeNetworkChange,connection);
+        homeNetworkRegistered=true;
+        refreshHomeOnReconnect();
         if("live".equals(current) && !liveOpened && !liveFetching)fetchLive();
         if(homeLiveCheck!=null)handler.post(homeLiveCheck);
         handler.removeCallbacks(recordingStatusPoll);
@@ -412,6 +427,10 @@ public final class MobileHomeActivity extends Activity {
     @Override public void onPause(){
         if(homeDrag!=null)homeDrag.cancel();
         foreground=false;
+        if(homeNetworkRegistered){
+            unregisterReceiver(homeNetworkChange);
+            homeNetworkRegistered=false;
+        }
         pauseHomeLive();
         handler.removeCallbacks(liveTimer);
         handler.removeCallbacks(recordingStatusPoll);
@@ -421,6 +440,16 @@ public final class MobileHomeActivity extends Activity {
     }
     @Override public boolean dispatchTouchEvent(MotionEvent event){
         return homeDrag!=null&&homeDrag.onTouchEvent(event)||super.dispatchTouchEvent(event);
+    }
+    private boolean hasNetwork(){
+        ConnectivityManager connectivity=(ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
+        NetworkInfo network=connectivity==null?null:connectivity.getActiveNetworkInfo();
+        return network!=null&&network.isConnected();
+    }
+    private void refreshHomeOnReconnect(){
+        if(!foreground||!"home".equals(current))return;
+        if(!hasNetwork()){homeNeedsReconnect=true;return;}
+        if(homeNeedsReconnect&&!homeEditing&&!inMiniPip&&!isFinishing())choose("home");
     }
     @Override public void onDestroy(){
         if(visibleHome.get()==this)visibleHome.clear();
@@ -1027,7 +1056,8 @@ public final class MobileHomeActivity extends Activity {
                 if(!chosen.equals(sermonTopic)){sermonTopic=chosen;generation++;renderSermons();}
             })
             .setNeutralButton("연세말씀사에서 보기",(dialog,which)->openSermonPublisher())
-            .setNegativeButton("닫기",null).show();
+            .setNegativeButton("뒤로",(dialog,which)->pickSermonFilters())
+            .setOnCancelListener(dialog->pickSermonFilters()).show();
     }
     private void pickSermonFilters(){
         String[] labels={
@@ -1060,7 +1090,8 @@ public final class MobileHomeActivity extends Activity {
             .setSingleChoiceItems(labels,selected,(dialog,which)->{
                 String chosen=which==0?"":labels[which];dialog.dismiss();
                 if(!chosen.equals(sermonCategory)){sermonCategory=chosen;generation++;renderSermons();}
-            }).setNegativeButton("닫기",null).show();
+            }).setNegativeButton("뒤로",(dialog,which)->pickSermonFilters())
+            .setOnCancelListener(dialog->pickSermonFilters()).show();
     }
     private void pickSermonYear(){
         if(sermonYears.isEmpty()){Toast.makeText(this,"확인된 연도가 아직 없어요. 목록을 확인하고 있어요.",Toast.LENGTH_SHORT).show();return;}
@@ -1163,7 +1194,11 @@ public final class MobileHomeActivity extends Activity {
     }
     private void attachSermonScroll(ScrollView target){
         target.getViewTreeObserver().addOnScrollChangedListener(()->{
-            if(target==scroll)syncHomeLivePreview();
+            if(target==scroll&&homeLivePreview!=null){
+                // ponytail: Wait for scrolling to settle before opening or closing a media session.
+                handler.removeCallbacks(homeLiveAfterScroll);
+                handler.postDelayed(homeLiveAfterScroll,280);
+            }
             maybeExpandSermons(target);maybeExpandGlobalSearch(target);
         });
     }
@@ -1548,6 +1583,7 @@ public final class MobileHomeActivity extends Activity {
         updateHomeEditHeader();
         arrangeHomeCards(anchor);
         syncHomeLivePreview();
+        if(!editing)refreshHomeOnReconnect();
     }
 
     private void updateHomeEditHeader(){
@@ -1890,10 +1926,11 @@ public final class MobileHomeActivity extends Activity {
         HomeLivePreview preview=homeLivePreview;
         if(preview==null)return;
         boolean eligible=homeLiveInfo!=null&&homeLiveInfo.open&&foreground&&!homeEditing&&
-            !inMiniPip&&preview.isShown()&&preview.getGlobalVisibleRect(new Rect());
+            !inMiniPip&&preview.isShown()&&preview.getGlobalVisibleRect(homeLiveVisibleArea);
         preview.setStream(eligible?homeLiveInfo.url:null);
     }
     private void pauseHomeLive(){
+        handler.removeCallbacks(homeLiveAfterScroll);
         if(homeLiveCheck!=null)handler.removeCallbacks(homeLiveCheck);
         if(homeLivePreview!=null)homeLivePreview.setStream(null);
     }
@@ -1959,14 +1996,24 @@ public final class MobileHomeActivity extends Activity {
         LinearLayout item=addMenuAction(church,label,LogosIcons.Icon.DOCUMENT,
             ()->openChurchGuide(ChurchGuideActivity.BULLETINS));
         TextView date=text("",13,AppleStyle.SECONDARY,false);
-        date.setSingleLine(true);
-        date.setEllipsize(TextUtils.TruncateAt.END);
-        date.setMaxWidth(dp(160));
         date.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         date.setVisibility(View.GONE);
-        LinearLayout.LayoutParams position=new LinearLayout.LayoutParams(-2,-2);
-        position.setMarginEnd(dp(8));
-        item.addView(date,1,position);
+        Configuration config=getResources().getConfiguration();
+        if(config.fontScale>=1.3f||config.screenWidthDp<360){
+            TextView title=(TextView)item.getChildAt(0);
+            item.removeView(title);
+            LinearLayout copy=column();
+            copy.addView(title,new LinearLayout.LayoutParams(-1,-2));
+            date.setPaddingRelative(dp(26),0,dp(6),dp(5));
+            copy.addView(date,new LinearLayout.LayoutParams(-1,-2));
+            item.addView(copy,0,new LinearLayout.LayoutParams(0,-2,1));
+            item.getLayoutParams().height=ViewGroup.LayoutParams.WRAP_CONTENT;
+            item.setMinimumHeight(dp(50));
+        }else{
+            LinearLayout.LayoutParams position=new LinearLayout.LayoutParams(-2,-2);
+            position.setMarginEnd(dp(8));
+            item.addView(date,1,position);
+        }
         final int job=generation;
         // ponytail: Refresh when Home is rendered; a missing date leaves the row usable.
         workers.execute(()->{
@@ -2441,6 +2488,7 @@ public final class MobileHomeActivity extends Activity {
      * the network feed loads. Only the feed itself fades in after data arrives.
      */
     private void loadHome(){
+        homeNeedsReconnect=!hasNetwork();
         ChurchGuideData.Archive archive=new ChurchGuideData.Archive(ChurchGuideData::news);
         java.util.Map<ChurchGuideData.NewsTopic,LinearLayout> topics=new java.util.EnumMap<>(ChurchGuideData.NewsTopic.class);
         for(HomeLayout.Card card:homeCards)buildHomeTile(card,archive,topics);
@@ -2645,7 +2693,7 @@ public final class MobileHomeActivity extends Activity {
         cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
         cover.setBackground(bg(AppleStyle.CANVAS,13));
         panel.addView(cover,new LinearLayout.LayoutParams(-1,dp(170)));
-        loadImage(cover,image);
+        loadImage(cover,image,650);
         TextView desc=text("추천 영상 바로보기",14,AppleStyle.INK,true);
         LogosIcons.start(desc,LogosIcons.Icon.PLAY);
         desc.setPadding(dp(5),dp(10),0,0);
@@ -2691,7 +2739,7 @@ public final class MobileHomeActivity extends Activity {
         photo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         LinearLayout.LayoutParams imageSize=new LinearLayout.LayoutParams(dp(largerText?160:84),dp(largerText?90:56));
         playTarget.addView(photo,imageSize);
-        loadImage(photo,item.optString("thumbnail",""));
+        loadImage(photo,item.optString("thumbnail",""),imageSize.width);
         LinearLayout info=column();
         info.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         playTarget.addView(info,largerText?new LinearLayout.LayoutParams(-1,-2):new LinearLayout.LayoutParams(0,-2,1));
@@ -3178,9 +3226,10 @@ public final class MobileHomeActivity extends Activity {
             Toast.makeText(this,"영상을 열지 못했어요. 다시 시도해 주세요.",Toast.LENGTH_LONG).show();
         }
     }
-    private void loadImage(ImageView image,String url){
+    private void loadImage(ImageView image,String url,int targetPx){
         if(url==null||(!url.startsWith("https://")&&!url.startsWith("http://")))return;
-        Bitmap cached=imageCache.get(url);
+        String cacheKey=targetPx+"\n"+url;
+        Bitmap cached=imageCache.get(cacheKey);
         if(cached!=null){image.setImageBitmap(cached);return;}
         imageWorkers.execute(()->{
             HttpURLConnection conn=null;
@@ -3201,12 +3250,12 @@ public final class MobileHomeActivity extends Activity {
                 options.inJustDecodeBounds=true;
                 BitmapFactory.decodeByteArray(bytes,0,bytes.length,options);
                 options.inSampleSize=1;
-                while(options.outWidth/options.inSampleSize>650
-                   || options.outHeight/options.inSampleSize>650)options.inSampleSize*=2;
+                while(Math.max(options.outWidth,options.outHeight)/options.inSampleSize/2>=targetPx)
+                    options.inSampleSize*=2;
                 options.inJustDecodeBounds=false;
                 final Bitmap bmp=BitmapFactory.decodeByteArray(bytes,0,bytes.length,options);
                 if(bmp==null)return;
-                imageCache.put(url,bmp);
+                imageCache.put(cacheKey,bmp);
                 handler.post(()->{if(!isFinishing()&&image.getParent()!=null)image.setImageBitmap(bmp);});
             }catch(Exception ignored){}
             finally{if(conn!=null)conn.disconnect();}

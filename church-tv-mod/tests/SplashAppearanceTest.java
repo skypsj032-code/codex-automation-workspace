@@ -14,9 +14,10 @@ public final class SplashAppearanceTest {
         same(ThemePalette.forDark(false).canvas,SplashAppearance.background(false),"light background");
         same(0xff000000,SplashAppearance.background(true),"dark background");
         same(0,SplashAppearance.lightPixel(0xff000000),"black background is transparent");
-        same(0xff172233,SplashAppearance.lightPixel(0xffffffff),"white lettering becomes dark");
-        same(0xffb51e3b,SplashAppearance.lightPixel(0xffff0020),"red mark keeps the brand color");
-        same(0x80172233,SplashAppearance.lightPixel(0xff808080),"antialiasing is retained");
+        same(ThemePalette.LIGHT_INK,SplashAppearance.lightPixel(0xffffffff),"white lettering becomes dark");
+        same(ThemePalette.BRAND,SplashAppearance.lightPixel(0xffff0020),"red mark keeps the brand color");
+        same(0x80000000|(ThemePalette.LIGHT_INK&0x00ffffff),
+            SplashAppearance.lightPixel(0xff808080),"antialiasing is retained");
         same(0,SplashAppearance.lightPixel(0x00ffffff),"transparent pixel remains transparent");
         System.out.println("SPLASH_APPEARANCE_PASS");
     }
