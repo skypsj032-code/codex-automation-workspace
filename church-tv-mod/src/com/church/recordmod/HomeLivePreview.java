@@ -1,9 +1,12 @@
 package com.church.recordmod;
 
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Matrix;
 import android.graphics.SurfaceTexture;
+import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
 import android.view.Gravity;
@@ -70,7 +73,8 @@ final class HomeLivePreview extends FrameLayout implements TextureView.SurfaceTe
             }
             updateControls();
         });
-        stop = previewButton("미리보기 멈추기", Gravity.START);
+        stop = previewButton("멈추기", Gravity.START);
+        stop.setContentDescription("미리보기 멈추기");
         stop.setOnClickListener(v -> stopPreview());
         setContentDescription("라이브 미리보기. 길게 누르면 무음으로 재생, 탭하면 크게 보기");
         setOnLongClickListener(v -> {
@@ -92,10 +96,18 @@ final class HomeLivePreview extends FrameLayout implements TextureView.SurfaceTe
         Button button = AppleStyle.button(getContext(), title, false);
         button.setTextColor(Color.WHITE);
         button.setTextSize(12);
-        button.setBackground(AppleStyle.rounded(getContext(), 0xe6222835, 11));
-        int space = AppleStyle.dp(getContext(), 8);
+        Context context = getContext();
+        int space = AppleStyle.dp(context, 8);
+        int verticalInset = AppleStyle.dp(context, 9);
+        int touchWidth = AppleStyle.dp(context, 48);
+        button.setMinWidth(touchWidth);
+        button.setMinimumWidth(touchWidth);
+        RippleDrawable background = new RippleDrawable(ColorStateList.valueOf(0x33ffffff),
+            AppleStyle.rounded(context, 0xe6222835, 9), null);
+        button.setBackground(new InsetDrawable(background, 0, verticalInset, 0, verticalInset));
+        button.setPaddingRelative(space, verticalInset, space, verticalInset);
         LayoutParams layout = new LayoutParams(-2, -2, edge | Gravity.BOTTOM);
-        layout.setMargins(space, space, space, space);
+        layout.setMargins(space, 0, space, 0);
         addView(button, layout);
         return button;
     }
