@@ -60,6 +60,7 @@ public class RecordingService extends Service {
     public static volatile boolean activeNow=false;
     public static volatile boolean recordingAudioNow=false;
     public static volatile boolean finishingNow=false;
+    private static RecordingService instance;
     private static volatile RecordingEnd currentEnd;
     static long captureToken(){
         RecordingEnd end=currentEnd;
@@ -84,8 +85,13 @@ public class RecordingService extends Service {
     static String widgetStatus(){
         if(finishingNow)return finishingLabel();
         long start=captureStartElapsed;
-        if(start<=0)return widgetState;
+        if(!activeNow||start<=0)return widgetState;
         return (recordingAudioNow?"녹음 중":"녹화 중")+" · "+duration(SystemClock.elapsedRealtime()-start);
+    }
+    // Called on the main thread by in-process controls, including the watch listener.
+    static boolean requestFinish(long token,boolean discard){
+        RecordingService service=instance;
+        return service!=null&&service.finishCapture(token,discard);
     }
     public static void showQuickCheck(android.content.Context context,String text){
         widgetState=text==null?"라이브 방송 확인 중":text;
@@ -139,6 +145,7 @@ public class RecordingService extends Service {
 
     @Override public void onCreate(){
         super.onCreate();
+        instance=this;
         if(Build.VERSION.SDK_INT>=26) {
             NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
             nm.createNotificationChannel(new NotificationChannel(CHANNEL,
@@ -160,19 +167,8 @@ public class RecordingService extends Service {
             if(ACTION_STOP_SCHEDULE.equals(intent.getAction())&&
                  (scheduleId<0||scheduleId!=intent.getIntExtra(EXTRA_SCHEDULE_ID,-1)))
                 return START_NOT_STICKY;
-            RecordingEnd end=currentEnd;
-            if(task==null||end==null){stopSelf();return START_NOT_STICKY;}
-            if(!end.request(intent.getLongExtra(EXTRA_CAPTURE_TOKEN,discard?0:end.token),discard))
-                return START_NOT_STICKY;
-            finishingNow=true;
-            state=discard?"저장하지 않고 취소하는 중":recordingAudioNow?"녹음 중지 · 파일 저장 중":"녹화 중지 · 파일 저장 중";
-            lastUiUpdate=0;
-            updateStatus();
-            PlaybackSessionService.recordingStateChanged();
-            running=false;
-            Thread t=task;if(t!=null)t.interrupt();
-            HttpURLConnection c=current;if(c!=null)c.disconnect();
-            if(t==null)stopSelf();
+            if(task==null||currentEnd==null){stopSelf();return START_NOT_STICKY;}
+            finishCapture(intent.getLongExtra(EXTRA_CAPTURE_TOKEN,discard?0:captureToken()),discard);
             return START_NOT_STICKY;
         }
         if(!ACTION_START.equals(intent.getAction()))return START_NOT_STICKY;
@@ -248,6 +244,26 @@ public class RecordingService extends Service {
         },"ChurchRecorder");
         task.start();
         return START_NOT_STICKY;
+    }
+
+    private boolean finishCapture(long token,boolean discard){
+        RecordingEnd end=currentEnd;
+        if(token==0||task==null||end==null||!end.request(token,discard))return false;
+        finishingNow=true;
+        state=discard?"저장하지 않고 취소하는 중":recordingAudioNow?"녹음 중지 · 파일 저장 중":"녹화 중지 · 파일 저장 중";
+        lastUiUpdate=0;
+        running=false;
+        interruptCapture();
+        updateStatus();
+        PlaybackSessionService.recordingStateChanged();
+        return true;
+    }
+
+    private void interruptCapture(){
+        Thread worker=task;if(worker!=null)worker.interrupt();
+        HttpURLConnection connection=current;
+        // ponytail: Close only the current connection. Its existing timeout bounds slow teardown.
+        if(connection!=null)new Thread(connection::disconnect,"ChurchRecorderDisconnect").start();
     }
 
     /** Network streaming is independent of any Activity or screen visibility. */
@@ -462,7 +478,7 @@ public class RecordingService extends Service {
             if(destStream!=null){try{destStream.close();}catch(IOException ignored){}destStream=null;}
             if(!published)try{finishOutput(false);}catch(IOException ignored){}
         }finally{
-            running=false;activeNow=false;recordingAudioNow=false;
+            running=false;finishingNow=true;
             progressHandler.removeCallbacks(progressTick);
             resolveLive=false;waitForLive=false;liveWaitDeadlineMillis=0;
             scheduledStopMillis=0;scheduleId=-1;
@@ -492,6 +508,7 @@ public class RecordingService extends Service {
             if(cpu!=null&&cpu.isHeld())cpu.release();
             state=outcome;
             widgetState=outcome;
+            activeNow=false;recordingAudioNow=false;
             if(audio)WearCaptureSync.publish(this);
             NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
             nm.notify(ID+1,notifyBuild(state,false));
@@ -997,10 +1014,10 @@ public class RecordingService extends Service {
         ChurchQuickWidget.updateAll(this);
     }
     @Override public void onDestroy() {
+        if(instance==this)instance=null;
         progressHandler.removeCallbacksAndMessages(null);
         running=false;
-        Thread t=task;if(t!=null)t.interrupt();
-        HttpURLConnection c=current;if(c!=null)c.disconnect();
+        interruptCapture();
         super.onDestroy();
     }
     @Override public IBinder onBind(Intent intent){return null;}

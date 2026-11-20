@@ -106,8 +106,6 @@ public class ChurchQuickWidget extends AppWidgetProvider {
         return accepted;
     }
 
-    static String lastResult(){return result;}
-
     private static int flags(){
         int f=PendingIntent.FLAG_UPDATE_CURRENT;
         if(Build.VERSION.SDK_INT>=23)f|=PendingIntent.FLAG_IMMUTABLE;

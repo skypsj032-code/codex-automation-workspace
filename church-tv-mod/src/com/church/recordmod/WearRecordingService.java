@@ -51,22 +51,13 @@ public final class WearRecordingService extends WearableListenerService {
                 queued = ChurchQuickWidget.handleQuickAction(this, new Intent(ChurchQuickWidget.ACTION_AUDIO));
                 detail = queued ? "휴대폰에 녹음 시작을 요청했어요." : "휴대폰에서 녹음을 시작하지 못했어요.";
             }
-        } else if (command.startsWith(RecordingLink.SAVE)) {
-            long token = Long.parseLong(command.substring(RecordingLink.SAVE.length()));
-            // ponytail: Control the current audio capture only. A new capture needs a fresh token.
-            if (RecordingService.recordingAudioNow && token != 0 && token == RecordingService.captureToken()) {
-                Intent stop = new Intent(ChurchQuickWidget.ACTION_STOP);
-                stop.putExtra(RecordingService.EXTRA_CAPTURE_TOKEN, token);
-                queued = ChurchQuickWidget.handleQuickAction(this, stop);
-                detail = queued ? "휴대폰에 중지·저장을 요청했어요." : "";
-            }
-        } else if (command.startsWith(RecordingLink.DISCARD)) {
-            long token = Long.parseLong(command.substring(RecordingLink.DISCARD.length()));
-            if (RecordingService.recordingAudioNow && RecordingService.activeNow && !RecordingService.finishingNow &&
-                token != 0 && token == RecordingService.captureToken()) {
-                queued = RecordingDiscardActivity.request(this, token, true);
-            }
-            detail = queued ? "휴대폰에 녹음 취소를 요청했어요." : "현재 녹음을 다시 확인해 주세요.";
+        } else if (command.startsWith(RecordingLink.SAVE) || command.startsWith(RecordingLink.DISCARD)) {
+            boolean discard = command.startsWith(RecordingLink.DISCARD);
+            long token = Long.parseLong(command.substring((discard ? RecordingLink.DISCARD : RecordingLink.SAVE).length()));
+            queued = RecordingService.recordingAudioNow && RecordingService.requestFinish(token, discard);
+            if (queued) detail = discard ? "휴대폰에서 녹음을 취소하고 있어요." : "휴대폰에서 녹음을 저장하고 있어요.";
+            else if (RecordingService.recordingAudioNow && !RecordingService.finishingNow)
+                detail = "녹음 상태가 바뀌었어요. 버튼을 다시 눌러 주세요.";
         } else if (RecordingLink.PAUSE.equals(command)) {
             if (player != null) player.userPause();
         } else if (RecordingLink.RESUME.equals(command)) {
@@ -81,11 +72,11 @@ public final class WearRecordingService extends WearableListenerService {
         }
 
         boolean active = RecordingService.activeNow;
-        String state = !active ? RecordingLink.IDLE : RecordingService.finishingNow
-            ? RecordingLink.FINISHING : RecordingService.recordingAudioNow
+        String state = RecordingService.finishingNow ? RecordingLink.FINISHING : !active
+            ? RecordingLink.IDLE : RecordingService.recordingAudioNow
             ? RecordingLink.AUDIO : RecordingLink.VIDEO;
         if (detail.isEmpty()) {
-            detail = active ? RecordingService.widgetStatus() : ChurchQuickWidget.lastResult();
+            detail = RecordingService.widgetStatus();
             if (detail.isEmpty()) detail = active ? "휴대폰 녹음 확인 중…" : "휴대폰 연결됨";
         }
         JSONObject reply = new JSONObject();
