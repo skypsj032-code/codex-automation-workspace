@@ -6,15 +6,15 @@ import java.util.List;
 public final class HomeLayoutTest {
     public static void main(String[] args) {
         List<HomeLayout.Card> cards = HomeLayout.read(null);
-        if (!cards.containsAll(Arrays.asList(HomeLayout.Card.SEARCH, HomeLayout.Card.LIVE,
+        if (!cards.containsAll(Arrays.asList(HomeLayout.Card.LIVE,
             HomeLayout.Card.BULLETIN, HomeLayout.Card.WORSHIP, HomeLayout.Card.NEWS, HomeLayout.Card.NEWSPAPER,
             HomeLayout.Card.CONDOLENCE, HomeLayout.Card.WEDDING, HomeLayout.Card.BIRTH, HomeLayout.Card.VIDEOS)))
             throw new AssertionError("Upgrade should keep the existing cards and introduce the topic cards");
         if (!HomeLayout.read("").isEmpty())
             throw new AssertionError("A user can hide every card");
-        List<HomeLayout.Card> ordered = HomeLayout.read("WORSHIP,BULLETIN,UNKNOWN,WORSHIP,NEWS");
+        List<HomeLayout.Card> ordered = HomeLayout.read("WORSHIP,SEARCH,BULLETIN,UNKNOWN,WORSHIP,NEWS");
         if (!HomeLayout.write(ordered).equals("WORSHIP,BULLETIN,NEWS"))
-            throw new AssertionError("Saved order and unique valid cards should survive read and write");
+            throw new AssertionError("The old search card must be removed without changing the other cards' order");
         HomeLayout.addLiveAndNews(ordered);
         HomeLayout.addLiveAndNews(ordered);
         if (!HomeLayout.write(ordered).equals("LIVE,WORSHIP,BULLETIN,NEWS,NEWSPAPER"))

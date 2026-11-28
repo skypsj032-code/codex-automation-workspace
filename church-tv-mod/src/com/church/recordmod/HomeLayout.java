@@ -9,7 +9,6 @@ final class HomeLayout {
     static final String LIVE_AND_NEWS_INTRODUCED = "home_live_and_news_introduced";
 
     enum Card {
-        SEARCH("영상 검색"),
         LIVE("실시간 예배"),
         BULLETIN("교회주보"),
         WORSHIP("예배안내"),
@@ -33,7 +32,7 @@ final class HomeLayout {
     }
 
     private static final List<Card> DEFAULTS = Arrays.asList(
-        Card.LIVE, Card.BULLETIN, Card.NEWS, Card.NEWSPAPER, Card.SEARCH, Card.WORSHIP,
+        Card.LIVE, Card.BULLETIN, Card.NEWS, Card.NEWSPAPER, Card.WORSHIP,
         Card.CONDOLENCE, Card.WEDDING, Card.BIRTH, Card.VIDEOS);
 
     static List<Card> read(String saved) {

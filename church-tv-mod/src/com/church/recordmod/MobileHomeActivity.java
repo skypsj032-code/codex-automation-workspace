@@ -103,6 +103,7 @@ public final class MobileHomeActivity extends Activity {
     private volatile int homeNewsRequest=0;
     private final android.util.LruCache<String,HomeNewsSummary> homeNewsSummaries=new android.util.LruCache<>(90);
     private java.util.List<HomeLayout.Card> homeCards;
+    private LinearLayout homeSearchBar;
     private Button homeEdit;
     private TextView appTitle;
     private boolean homeEditing;
@@ -1682,6 +1683,11 @@ public final class MobileHomeActivity extends Activity {
 
     private boolean isHomeTouch(float x,float y){
         if(!"home".equals(current)||isFinishing()||scroll==null)return false;
+        if(homeCards.isEmpty()&&homeSearchBar!=null&&homeSearchBar.isShown()){
+            homeSearchBar.getLocationOnScreen(homeScreenLocation);
+            int left=homeScreenLocation[0],top=homeScreenLocation[1];
+            if(x>=left&&x<left+homeSearchBar.getWidth()&&y>=top&&y<top+homeSearchBar.getHeight())return false;
+        }
         scroll.getLocationOnScreen(homeScreenLocation);
         int left=homeScreenLocation[0],top=homeScreenLocation[1];
         return x>=left&&x<left+scroll.getWidth()&&y>=top&&y<top+scroll.getHeight();
@@ -2005,18 +2011,13 @@ public final class MobileHomeActivity extends Activity {
         pp.leftMargin=dp(6);playing.addView(playPause,pp);
         page.addView(playing,verticalSpace(0,11));
     }
-    private void homeSearch(LinearLayout parent){
-        Button search=AppleStyle.button(this,"영상 검색",false);
-        search.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
-        search.setTextColor(AppleStyle.SECONDARY);
-        search.setMinimumHeight(dp(48));
-        search.setPadding(dp(15),dp(6),dp(15),dp(6));
-        search.setBackground(new android.graphics.drawable.RippleDrawable(
-            android.content.res.ColorStateList.valueOf(AppleStyle.SEPARATOR),
-            AppleStyle.rounded(this,AppleStyle.SURFACE,13),null));
-        LogosIcons.start(search,LogosIcons.Icon.SEARCH);
-        search.setOnClickListener(v->choose("search"));
-        parent.addView(search,verticalSpace(0,10));
+    private LinearLayout createHomeSearchBar(){
+        LinearLayout search=row();
+        EditText field=videoSearchField("설교 제목 검색","");
+        LogosIcons.start(field,LogosIcons.Icon.SEARCH);
+        search.addView(field,new LinearLayout.LayoutParams(0,dp(51),1));
+        addVideoSearchSubmit(search,field);
+        return search;
     }
     private void homeBulletinCard(LinearLayout church,String label){
         LinearLayout item=addMenuAction(church,label,LogosIcons.Icon.DOCUMENT,
@@ -2515,6 +2516,8 @@ public final class MobileHomeActivity extends Activity {
      */
     private void loadHome(){
         homeNeedsReconnect=!hasNetwork();
+        page.setFocusableInTouchMode(true);
+        page.requestFocus();
         ChurchGuideData.Archive archive=new ChurchGuideData.Archive(ChurchGuideData::news);
         java.util.Map<ChurchGuideData.NewsTopic,LinearLayout> topics=new java.util.EnumMap<>(ChurchGuideData.NewsTopic.class);
         for(HomeLayout.Card card:homeCards)buildHomeTile(card,archive,topics);
@@ -2527,7 +2530,6 @@ public final class MobileHomeActivity extends Activity {
         HomeTile tile=new HomeTile(card);
         homeTiles.put(card,tile);
         switch(card){
-            case SEARCH: homeSearch(tile.body); break;
             case LIVE: renderHomeLiveCard(tile.body); break;
             case VIDEOS: loadHomeVideoFeed(tile.body); break;
             case BULLETIN: homeBulletinCard(tile.body,card.title); break;
@@ -2557,6 +2559,12 @@ public final class MobileHomeActivity extends Activity {
             if(tile.getParent() instanceof ViewGroup)((ViewGroup)tile.getParent()).removeView(tile);
         }
         page.removeAllViews();
+        if(!homeEditing){
+            if(homeSearchBar==null)homeSearchBar=createHomeSearchBar();
+            if(homeSearchBar.getParent() instanceof ViewGroup)
+                ((ViewGroup)homeSearchBar.getParent()).removeView(homeSearchBar);
+            page.addView(homeSearchBar,verticalSpace(0,10));
+        }
         if(homeCards.isEmpty()){
             pageHeading("홈 카드가 없어요",homeEditing?"상단의 카드 추가에서 원하는 카드를 골라 주세요.":
                 "화면을 3초 동안 꾹 눌러 카드를 추가할 수 있어요.");
@@ -2970,19 +2978,32 @@ public final class MobileHomeActivity extends Activity {
           },this::loadReplay);
     }
 
-    private void renderSearch(){
-        pageHeading("영상 검색","로고스박스와 YBSTV 영상을 함께 찾아요");
-        LinearLayout box=row();
+    private EditText videoSearchField(String hint,String value){
         EditText field=new EditText(this);
         field.setSingleLine(true);
         field.setTextColor(AppleStyle.INK);
         field.setHintTextColor(AppleStyle.SECONDARY);
         field.setTextSize(16);
-        field.setHint("검색어 입력");field.setText(globalQuery);
+        field.setHint(hint);field.setText(value);
         field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(100)});
         field.setPadding(dp(10),0,dp(10),0);
         field.setBackground(bg(AppleStyle.SURFACE,10));
-        field.setImeOptions(3);
+        field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        return field;
+    }
+    private void addVideoSearchSubmit(LinearLayout box,EditText field){
+        Button go=button("검색");
+        LinearLayout.LayoutParams goParams=new LinearLayout.LayoutParams(dp(80),dp(51));
+        goParams.leftMargin=dp(7);
+        box.addView(go,goParams);
+        Runnable search=()->submitVideoSearch(field,field.getText().toString());
+        go.setOnClickListener(v->search.run());
+        field.setOnEditorActionListener((v,action,event)->{search.run();return true;});
+    }
+    private void renderSearch(){
+        pageHeading("영상 검색","로고스박스와 YBSTV 영상을 함께 찾아요");
+        LinearLayout box=row();
+        EditText field=videoSearchField("검색어 입력",globalQuery);
         box.addView(field,new LinearLayout.LayoutParams(0,dp(51),1));
         if(!globalQuery.isEmpty()){
             Button reset=button("");AppleStyle.quietAction(reset,false);
@@ -2991,10 +3012,7 @@ public final class MobileHomeActivity extends Activity {
             box.addView(reset,new LinearLayout.LayoutParams(dp(48),dp(51)));
             reset.setOnClickListener(v->resetVideoSearch());
         }
-        Button go=button("검색");
-        LinearLayout.LayoutParams goParams=new LinearLayout.LayoutParams(dp(80),dp(51));
-        goParams.leftMargin=dp(7);
-        box.addView(go,goParams);
+        addVideoSearchSubmit(box,field);
         page.addView(box,verticalSpace(4,8));
         LinearLayout recent=column();
         page.addView(recent,new LinearLayout.LayoutParams(-1,-2));
@@ -3015,9 +3033,6 @@ public final class MobileHomeActivity extends Activity {
                 resetVideoSearch();
             });
         }
-        Runnable search=()->submitVideoSearch(field,field.getText().toString());
-        go.setOnClickListener(v->search.run());
-        field.setOnEditorActionListener((v,action,event)->{search.run();return true;});
         handler.removeCallbacks(searchTrendsPoll);
         trendsList=null;trendsField=null;
         if(globalQuery.isEmpty()&&!SearchTrends.endpoint(this).isEmpty())renderSearchTrends(field);
@@ -3044,12 +3059,19 @@ public final class MobileHomeActivity extends Activity {
     }
     private void submitVideoSearch(EditText field,String input,boolean countForTrends){
         String query=VideoSearch.clean(input);
-        if(query.isEmpty()){Toast.makeText(this,"검색어를 입력해 주세요",Toast.LENGTH_SHORT).show();return;}
-        java.util.List<String> entries=recentSearches();
-        VideoSearch.remember(entries,query);saveRecentSearches(entries);
+        boolean fromHome="home".equals(current);
+        if(query.isEmpty()&&!fromHome){Toast.makeText(this,"검색어를 입력해 주세요",Toast.LENGTH_SHORT).show();return;}
+        if(!query.isEmpty()){
+            java.util.List<String> entries=recentSearches();
+            VideoSearch.remember(entries,query);saveRecentSearches(entries);
+        }
         ((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(field.getWindowToken(),0);
-        searchResults(query);
-        shareSearch=countForTrends&&!SearchTrends.endpoint(this).isEmpty()&&SearchTrends.participating(this);
+        if(fromHome){
+            field.clearFocus();
+            globalGroup="B139";globalQuery=query;
+            choose("search");
+        }else searchResults(query);
+        shareSearch=!query.isEmpty()&&countForTrends&&!SearchTrends.endpoint(this).isEmpty()&&SearchTrends.participating(this);
     }
     private void renderSearchTrends(EditText field){
         LinearLayout group=menuGroup(page);
