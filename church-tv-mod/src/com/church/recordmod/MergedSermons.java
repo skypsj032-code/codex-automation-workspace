@@ -18,7 +18,16 @@ import java.util.regex.Pattern;
 /** Incrementally merges the official app and YBSTV feeds without dropping either. */
 final class MergedSermons {
     static final int LOGOS=1,YBS=2;
-    interface Source {List<Entry> load(int page)throws Exception;}
+    interface Source {
+        List<Entry> load(int page)throws Exception;
+        default boolean accepts(Entry entry){return true;}
+    }
+    static Source filtered(Source source,Filter filter){
+        return new Source(){
+            public List<Entry> load(int page)throws Exception{return source.load(page);}
+            public boolean accepts(Entry entry){return filter.accepts(entry);}
+        };
+    }
     interface BoundedSource extends Source {int lastPage();void restoreLastPage(int page);}
     interface Progress {void update(int done,int total);}
     interface Cancel {boolean cancelled();}
@@ -241,7 +250,7 @@ final class MergedSermons {
             signature=nextSignature;page++;
             List<Entry> matches=new ArrayList<>();
             for(Entry entry:valid)if((year==0||yearOf(entry.date)==year)&&
-                (filter==null||filter.accepts(entry)))matches.add(entry);
+                (filter==null||filter.accepts(entry))&&cursor.source.accepts(entry))matches.add(entry);
             if(!matches.isEmpty()){
                 Collections.sort(matches,NEWEST);
                 return new PageResult(matches,signature,false,page,false);

@@ -1,0 +1,16 @@
+name = "logosbox-search-trends"
+main = "worker.mjs"
+compatibility_date = "2026-11-20"
+
+[triggers]
+crons = ["0 * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "logosbox-search-trends"
+database_id = "00000000-0000-0000-0000-000000000000"
+
+[[ratelimits]]
+name = "VOTE_LIMIT"
+namespace_id = "6028419357"
+simple = { limit = 20, period = 60 }

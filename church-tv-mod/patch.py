@@ -2,12 +2,20 @@
 """Patch an Apktool-decoded copy of Yonsei Church Smart TV v1.0.7.
 Personal testing only. It intentionally doesn't bypass DRM or private authentication.
 """
+import os
 import re
 import sys
 from pathlib import Path
 
 root=Path(sys.argv[1])
 if not root.is_dir(): raise SystemExit('decoded APK folder missing')
+trends_url=os.environ.get('LOGOSBOX_TRENDS_URL','').strip()
+if trends_url:
+    if not re.fullmatch(r'https://[A-Za-z0-9.-]+/v1/trends',trends_url):
+        raise SystemExit('LOGOSBOX_TRENDS_URL must be an HTTPS /v1/trends endpoint')
+    (root/'res/values/logosbox_trends.xml').write_text(
+        f'<resources><string name="logosbox_trends_url" translatable="false">{trends_url}</string></resources>\n',
+        encoding='utf8')
 activity=root/'smali/yonsei_church/yonsei/tv/view/playback/activity/PlaybackActivity.smali'
 fragment=root/'smali/yonsei_church/yonsei/tv/view/playback/fragment/PlaybackVideoFragment.smali'
 manifest=root/'AndroidManifest.xml'
@@ -430,9 +438,9 @@ manifest.write_text(s,encoding='utf8')
 # Bump version metadata saved in apktool.yml.
 meta=root/'apktool.yml'
 y=meta.read_text(encoding='utf8')
-y,n=re.subn(r'(?m)^(\s*versionCode:\s*)[^\n]+$',lambda m:m.group(1)+"10905",y,count=1)
+y,n=re.subn(r'(?m)^(\s*versionCode:\s*)[^\n]+$',lambda m:m.group(1)+"10906",y,count=1)
 if n!=1:raise SystemExit('apktool.yml versionCode not found')
-y,n=re.subn(r'(?m)^(\s*versionName:\s*)[^\n]+$',lambda m:m.group(1)+"5.26.47",y,count=1)
+y,n=re.subn(r'(?m)^(\s*versionName:\s*)[^\n]+$',lambda m:m.group(1)+"5.26.48",y,count=1)
 if n!=1:raise SystemExit('apktool.yml versionName not found')
 meta.write_text(y,encoding='utf8')
 

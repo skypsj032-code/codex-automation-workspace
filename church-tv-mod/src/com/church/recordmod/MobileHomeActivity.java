@@ -158,8 +158,10 @@ public final class MobileHomeActivity extends Activity {
     };
     private static final class DownloadBinding {
         final Button button;final String title,date,url,content,alternate;
-        DownloadBinding(Button button,String title,String date,String url,String content,String alternate){
+        final boolean audio;
+        DownloadBinding(Button button,String title,String date,String url,String content,String alternate,boolean audio){
             this.button=button;this.title=title;this.date=date;this.url=url;this.content=content;this.alternate=alternate;
+            this.audio=audio;
         }
     }
     private final java.util.List<DownloadBinding> downloadButtons=new java.util.ArrayList<>();
@@ -169,10 +171,15 @@ public final class MobileHomeActivity extends Activity {
     private String globalQuery="";
     private String globalGroup="";
     private boolean globalLoading,globalMore;
-    private final java.util.Set<String> globalSeen=new java.util.HashSet<>();
+    private final java.util.Map<String,View> globalResults=new java.util.HashMap<>();
+    private static final String VIDEO_SEARCH_HISTORY="video_search_history";
     private LinearLayout globalItems;
     private TextView globalStatus;
     private Button globalNext;
+    private boolean shareSearch;
+    private LinearLayout trendsList;
+    private EditText trendsField;
+    private final Runnable searchTrendsPoll=this::refreshSearchTrends;
     private String browseBack="more";
     private long lastHomeBackAt=0L;
     private boolean foreground=false;
@@ -423,6 +430,7 @@ public final class MobileHomeActivity extends Activity {
         handler.post(recordingStatusPoll);
         handler.removeCallbacks(miniPlayerPoll);handler.post(miniPlayerPoll);
         handler.removeCallbacks(sermonCatalogPoll);handler.post(sermonCatalogPoll);
+        handler.removeCallbacks(searchTrendsPoll);handler.post(searchTrendsPoll);
     }
     @Override public void onPause(){
         if(homeDrag!=null)homeDrag.cancel();
@@ -436,6 +444,7 @@ public final class MobileHomeActivity extends Activity {
         handler.removeCallbacks(recordingStatusPoll);
         handler.removeCallbacks(miniPlayerPoll);
         handler.removeCallbacks(sermonCatalogPoll);
+        handler.removeCallbacks(searchTrendsPoll);
         super.onPause();
     }
     @Override public boolean dispatchTouchEvent(MotionEvent event){
@@ -1274,7 +1283,12 @@ public final class MobileHomeActivity extends Activity {
                 else openYbsVideo(website,false,entry.identity(),entry.alternateTitle);};
             Runnable save=()->{if(!entry.streamUrl.isEmpty())startOfflineDownload(entry.streamUrl,entry.title,entry.date,entry.thumbnail,entry.identity(),entry.alternateTitle);
                 else openYbsVideo(website,true,entry.identity(),entry.alternateTitle);};
-            addVideo(item,"B139",play,save);
+            Runnable saveAudio="search".equals(current)?()->{
+                if(!entry.streamUrl.isEmpty())startOfflineDownload(entry.streamUrl,entry.title,entry.date,
+                    entry.thumbnail,entry.identity(),entry.alternateTitle,true);
+                else openYbsVideo(website,true,entry.identity(),entry.alternateTitle,true);
+            }:null;
+            addVideo(item,"B139",play,save,saveAudio);
         }catch(Exception error){android.util.Log.w("LogosboxSermons","Cannot render sermon",error);}
     }
     private void renderYbsIndex(){
@@ -1459,7 +1473,8 @@ public final class MobileHomeActivity extends Activity {
             JSONObject item=new JSONObject();
             item.put("title",video.title);item.put("url",video.pageUrl);
             item.put("date",video.date);item.put("thumbnail",video.thumbnail);
-            addVideo(item,"",()->openYbsVideo(video,false),()->openYbsVideo(video,true));
+            Runnable audio="ybs_search".equals(current)?()->openYbsVideo(video,true,"","",true):null;
+            addVideo(item,"",()->openYbsVideo(video,false),()->openYbsVideo(video,true),audio);
         }catch(Exception ignored){}
     }
     private void openYbsVideo(YbsCatalog.Video video){openYbsVideo(video,false);}
@@ -1467,6 +1482,9 @@ public final class MobileHomeActivity extends Activity {
         openYbsVideo(video,download,"","");
     }
     private void openYbsVideo(YbsCatalog.Video video,boolean download,String content,String alternate){
+        openYbsVideo(video,download,content,alternate,false);
+    }
+    private void openYbsVideo(YbsCatalog.Video video,boolean download,String content,String alternate,boolean audio){
         if(ybsOpening)return;
         ybsOpening=true;
         final int job=generation;
@@ -1478,7 +1496,7 @@ public final class MobileHomeActivity extends Activity {
             handler.post(()->{
                 ybsOpening=false;
                 if(job!=generation||isFinishing())return;
-                if(result!=null){if(download)startOfflineDownload(result,video.title,video.date,video.thumbnail,content,alternate);
+                if(result!=null){if(download)startOfflineDownload(result,video.title,video.date,video.thumbnail,content,alternate,audio);
                     else openStream(result,video.title,video.date,video.thumbnail,content,alternate);}
                 else new android.app.AlertDialog.Builder(this).setTitle(download?"다운로드할 수 없어요":"영상 열기")
                     .setMessage(download?"이 영상은 앱에서 다운로드할 수 없어요. YBSTV에서 시청할 수 있어요.":
@@ -2727,6 +2745,9 @@ public final class MobileHomeActivity extends Activity {
         addVideo(item,key,customAction,null);
     }
     private void addVideo(final JSONObject item,String key,Runnable customAction,Runnable customDownload){
+        addVideo(item,key,customAction,customDownload,null);
+    }
+    private void addVideo(final JSONObject item,String key,Runnable customAction,Runnable customDownload,Runnable customAudio){
         final String url=item.optString("url","");
         final String name=item.optString("title","영상");
         final String offlineDate=item.optString("offline_date",item.optString("date",""));
@@ -2734,13 +2755,13 @@ public final class MobileHomeActivity extends Activity {
         if(url.isEmpty())return;
         LinearLayout card=row();
         boolean largerText=getResources().getConfiguration().fontScale>=1.35f;
-        if(largerText)card.setOrientation(LinearLayout.VERTICAL);
+        if(largerText||customAudio!=null)card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(9),dp(10),dp(9),dp(10));
         card.setBackground(bg(AppleStyle.SURFACE,16));
         LinearLayout playTarget=row();
         if(largerText)playTarget.setOrientation(LinearLayout.VERTICAL);
         playTarget.setFocusable(true);playTarget.setContentDescription(name+" "+item.optString("date","")+" 재생");
-        card.addView(playTarget,largerText?new LinearLayout.LayoutParams(-1,-2):new LinearLayout.LayoutParams(0,-2,1));
+        card.addView(playTarget,largerText||customAudio!=null?new LinearLayout.LayoutParams(-1,-2):new LinearLayout.LayoutParams(0,-2,1));
         ImageView photo=new ImageView(this);
         photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
         photo.setBackground(bg(AppleStyle.CANVAS,10));
@@ -2765,30 +2786,49 @@ public final class MobileHomeActivity extends Activity {
             TextView match=text(topicLabel,12,AppleStyle.SECONDARY,false);match.setPadding(0,dp(4),0,0);info.addView(match);
         }
         if(customDownload!=null||url.startsWith("https://")||url.startsWith("http://")){
-            Button download=button("다운로드");download.setTextSize(12);
-            LogosIcons.start(download,LogosIcons.Icon.DOWNLOAD);
-            download.setContentDescription(name+" 다운로드");
-            download.setMinWidth(0);download.setMinimumWidth(0);
-            LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-2,-2);
-            download.setMinimumHeight(dp(48));size.leftMargin=largerText?0:dp(6);
-            size.topMargin=largerText?dp(6):0;card.addView(download,size);
-            DownloadBinding binding=new DownloadBinding(download,name,offlineDate,url,content,alternate);
-            downloadButtons.add(binding);
-            handler.removeCallbacks(refreshDownloadLabels);handler.postDelayed(refreshDownloadLabels,150);
-            download.setOnClickListener(v->playSavedOr(content,name,alternate,offlineDate,url,()->{
+            LinearLayout actions=card;
+            if(customAudio!=null){
+                actions=largerText?column():row();
+                card.addView(actions,verticalSpace(8,0));
+            }
+            Button download=bindDownload(actions,name,offlineDate,url,content,alternate,false,customAudio!=null);
+            if(customAudio==null){
+                LinearLayout.LayoutParams size=(LinearLayout.LayoutParams)download.getLayoutParams();
+                if(largerText)size.topMargin=dp(6);else size.leftMargin=dp(6);
+            }
+            download.setOnClickListener(v->playSavedOr(content,name,alternate,offlineDate,url,false,()->{
                 if(customDownload!=null)customDownload.run();
                 else startOfflineDownload(url,name,offlineDate,item.optString("thumbnail",""),content,alternate);
             }));
+            if(customAudio!=null){
+                Button audio=bindDownload(actions,name,offlineDate,url,content,alternate,true,true);
+                LinearLayout.LayoutParams size=(LinearLayout.LayoutParams)audio.getLayoutParams();
+                if(largerText)size.topMargin=dp(4);else size.leftMargin=dp(6);
+                audio.setOnClickListener(v->playSavedOr(content,name,alternate,offlineDate,url,true,customAudio));
+            }
         }
         resultsParent().addView(card,verticalSpace(2,8));
-        playTarget.setOnClickListener(v->playSavedOr(content,name,alternate,offlineDate,url,()->{
+        playTarget.setOnClickListener(v->playSavedOr(content,name,alternate,offlineDate,url,false,()->{
             if(customAction!=null)customAction.run();else openVideo(item,key);
         }));
     }
-    private void playSavedOr(String content,String title,String alternate,String date,String url,Runnable fallback){
+    private Button bindDownload(LinearLayout parent,String name,String date,String url,String content,
+                                String alternate,boolean audio,boolean split){
+        String label=audio?"음성 다운로드":split?"영상 다운로드":"다운로드";
+        Button action=button(label);action.setTextSize(12);
+        LogosIcons.start(action,LogosIcons.Icon.DOWNLOAD);
+        action.setContentDescription(name+" "+label);
+        action.setMinWidth(0);action.setMinimumWidth(0);action.setMinimumHeight(dp(48));
+        parent.addView(action,split&&parent.getOrientation()==LinearLayout.HORIZONTAL?
+            new LinearLayout.LayoutParams(0,-2,1):new LinearLayout.LayoutParams(-2,-2));
+        downloadButtons.add(new DownloadBinding(action,name,date,url,content,alternate,audio));
+        handler.removeCallbacks(refreshDownloadLabels);handler.postDelayed(refreshDownloadLabels,150);
+        return action;
+    }
+    private void playSavedOr(String content,String title,String alternate,String date,String url,boolean audio,Runnable fallback){
         final int job=generation;
         savedLookup.execute(()->{
-            OfflineStore.Item saved=OfflineStore.findSermon(this,content,title,alternate,date,url);
+            OfflineStore.Item saved=OfflineStore.findSermon(this,content,title,alternate,date,url,audio);
             handler.post(()->{
                 if(job!=generation||isFinishing())return;
                 if(saved==null){fallback.run();return;}
@@ -2808,7 +2848,10 @@ public final class MobileHomeActivity extends Activity {
         startOfflineDownload(url,title,date,thumbnail,"","");
     }
     private void startOfflineDownload(String url,String title,String date,String thumbnail,String content,String alternate){
-        Toast.makeText(this,OfflineDownloadService.request(this,url,title,date,thumbnail,content,alternate),Toast.LENGTH_LONG).show();
+        startOfflineDownload(url,title,date,thumbnail,content,alternate,false);
+    }
+    private void startOfflineDownload(String url,String title,String date,String thumbnail,String content,String alternate,boolean audio){
+        Toast.makeText(this,OfflineDownloadService.request(this,url,title,date,thumbnail,content,alternate,audio),Toast.LENGTH_LONG).show();
         refreshDownloadButtons();
     }
     private void refreshDownloadButtons(){
@@ -2825,12 +2868,12 @@ public final class MobileHomeActivity extends Activity {
                     String label="다운로드";
                     for(OfflineStore.Item item:saved){
                         if(OfflineIdentity.matches(item.identity,item.title,item.date,binding.content,binding.title,
-                            binding.alternate,binding.date,binding.url)){
+                            binding.alternate,binding.date,binding.url,binding.audio)){
                             label="저장본 재생";break;
                         }
                     }
                     if(!label.equals("저장본 재생"))for(OfflineQueue.Job job:jobs)if(
-                        OfflineIdentity.matches(job.id,job.title,job.date,binding.content,binding.title,binding.alternate,binding.date,binding.url)){
+                        OfflineIdentity.matches(job.id,job.title,job.date,binding.content,binding.title,binding.alternate,binding.date,binding.url,binding.audio)){
                         label="downloading".equals(job.state)?"저장 중":
                             "waiting".equals(job.state)?"대기 중":"다시 시도";break;
                     }
@@ -2842,7 +2885,8 @@ public final class MobileHomeActivity extends Activity {
                 if(pageGeneration!=generation||isFinishing())return;
                 for(int i=0;i<Math.min(bindings.size(),labels.size());i++){
                     DownloadBinding binding=bindings.get(i);String label=labels.get(i);
-                    binding.button.setText(label);binding.button.setContentDescription(binding.title+" "+label);
+                    String kind=("search".equals(current)||"ybs_search".equals(current))?(binding.audio?"음성 ":"영상 "):"";
+                    binding.button.setText(kind+label);binding.button.setContentDescription(binding.title+" "+kind+label);
                     LogosIcons.start(binding.button,"저장본 재생".equals(label)?LogosIcons.Icon.PLAY:LogosIcons.Icon.DOWNLOAD);
                 }
                 if(downloadButtons.size()!=bindings.size())handler.post(refreshDownloadLabels);
@@ -2935,15 +2979,26 @@ public final class MobileHomeActivity extends Activity {
         field.setHintTextColor(AppleStyle.SECONDARY);
         field.setTextSize(16);
         field.setHint("검색어 입력");field.setText(globalQuery);
+        field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(100)});
         field.setPadding(dp(10),0,dp(10),0);
         field.setBackground(bg(AppleStyle.SURFACE,10));
         field.setImeOptions(3);
         box.addView(field,new LinearLayout.LayoutParams(0,dp(51),1));
+        if(!globalQuery.isEmpty()){
+            Button reset=button("");AppleStyle.quietAction(reset,false);
+            LogosIcons.start(reset,LogosIcons.Icon.CLOSE);reset.setContentDescription("검색어 지우기");
+            reset.setPadding(dp(16),0,0,0);reset.setMinWidth(0);reset.setMinimumWidth(0);
+            box.addView(reset,new LinearLayout.LayoutParams(dp(48),dp(51)));
+            reset.setOnClickListener(v->resetVideoSearch());
+        }
         Button go=button("검색");
         LinearLayout.LayoutParams goParams=new LinearLayout.LayoutParams(dp(80),dp(51));
         goParams.leftMargin=dp(7);
         box.addView(go,goParams);
         page.addView(box,verticalSpace(4,8));
+        LinearLayout recent=column();
+        page.addView(recent,new LinearLayout.LayoutParams(-1,-2));
+        renderRecentSearches(recent,field,globalQuery.isEmpty(),false);
         LinearLayout filters=row();
         AppleStyle.segmentBar(filters);
         page.addView(filters,verticalSpace(0,8));
@@ -2952,67 +3007,196 @@ public final class MobileHomeActivity extends Activity {
             Button filter=AppleStyle.segment(filters,name,key.equals(globalGroup));
             filter.setContentDescription(name+" 영상 필터");
             filter.setOnClickListener(v->{
-                String query=field.getText().toString().trim();
+                String query=VideoSearch.clean(field.getText().toString());
                 if(key.equals(globalGroup)&&query.equals(globalQuery))return;
                 globalGroup=key;
                 ((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(field.getWindowToken(),0);
                 if(!query.isEmpty()){searchResults(query);return;}
-                generation++;
-                if(globalFeed!=null){globalFeed.close();globalFeed=null;}
-                globalQuery="";downloadButtons.clear();page.removeAllViews();renderSearch();
+                resetVideoSearch();
             });
         }
-        Runnable search=()->{
-            String q=field.getText().toString().trim();
-            if(q.isEmpty()){Toast.makeText(this,"검색어를 입력해 주세요",Toast.LENGTH_SHORT).show();return;}
-            ((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE))
-                .hideSoftInputFromWindow(field.getWindowToken(),0);
-            searchResults(q);
-        };
+        Runnable search=()->submitVideoSearch(field,field.getText().toString());
         go.setOnClickListener(v->search.run());
         field.setOnEditorActionListener((v,action,event)->{search.run();return true;});
+        handler.removeCallbacks(searchTrendsPoll);
+        trendsList=null;trendsField=null;
+        if(globalQuery.isEmpty()&&!SearchTrends.endpoint(this).isEmpty())renderSearchTrends(field);
+    }
+    private void resetVideoSearch(){
+        generation++;
+        if(globalFeed!=null){globalFeed.close();globalFeed=null;}
+        globalQuery="";globalResults.clear();shareSearch=false;
+        downloadButtons.clear();page.removeAllViews();renderSearch();
+    }
+    private java.util.List<String> recentSearches(){
+        java.util.List<String> entries=new java.util.ArrayList<>();
+        try{
+            JSONArray stored=new JSONArray(AppSettings.prefs(this).getString(VIDEO_SEARCH_HISTORY,"[]"));
+            for(int i=0;i<stored.length();i++)entries.add(stored.getString(i));
+        }catch(org.json.JSONException ignored){}
+        return entries;
+    }
+    private void saveRecentSearches(java.util.List<String> entries){
+        AppSettings.prefs(this).edit().putString(VIDEO_SEARCH_HISTORY,new JSONArray(entries).toString()).apply();
+    }
+    private void submitVideoSearch(EditText field,String input){
+        submitVideoSearch(field,input,true);
+    }
+    private void submitVideoSearch(EditText field,String input,boolean countForTrends){
+        String query=VideoSearch.clean(input);
+        if(query.isEmpty()){Toast.makeText(this,"검색어를 입력해 주세요",Toast.LENGTH_SHORT).show();return;}
+        java.util.List<String> entries=recentSearches();
+        VideoSearch.remember(entries,query);saveRecentSearches(entries);
+        ((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(field.getWindowToken(),0);
+        searchResults(query);
+        shareSearch=countForTrends&&!SearchTrends.endpoint(this).isEmpty()&&SearchTrends.participating(this);
+    }
+    private void renderSearchTrends(EditText field){
+        LinearLayout group=menuGroup(page);
+        TextView heading=text("실시간 검색 순위",16,AppleStyle.INK,true);
+        heading.setPadding(dp(14),dp(12),dp(14),0);group.addView(heading);
+        TextView period=text("최근 24시간",12,AppleStyle.SECONDARY,false);
+        period.setPadding(dp(14),dp(4),dp(14),dp(4));group.addView(period);
+        trendsField=field;
+        trendsList=column();group.addView(trendsList,new LinearLayout.LayoutParams(-1,-2));
+        showTrendsMessage(trendsList,"순위를 불러오는 중이에요");
+        Button consent=button(SearchTrends.participating(this)?"집계 참여 끄기":"집계 참여하기");
+        AppleStyle.quietAction(consent,false);consent.setTextSize(13);
+        group.addView(consent,new LinearLayout.LayoutParams(-1,dp(48)));
+        consent.setOnClickListener(v->{
+            if(SearchTrends.participating(this)){
+                SearchTrends.setParticipating(this,false);consent.setText("집계 참여하기");return;
+            }
+            new android.app.AlertDialog.Builder(this).setTitle("검색 순위 집계에 참여할까요?")
+                .setMessage("공개 영상 제목과 일치하는 검색어와 임시 앱 식별값을 집계 서버로 보내요. 같은 검색어를 여러 기기에서 검색하면 순위에 표시돼요.")
+                .setNegativeButton("취소",null).setPositiveButton("참여",(dialog,which)->{
+                    SearchTrends.setParticipating(this,true);consent.setText("집계 참여 끄기");
+                }).show();
+        });
+        handler.post(searchTrendsPoll);
+    }
+    private void showTrendsMessage(LinearLayout list,String message){
+        TextView status=text(message,13,AppleStyle.SECONDARY,false);
+        status.setPadding(dp(14),dp(8),dp(14),dp(8));list.addView(status);
+    }
+    private void refreshSearchTrends(){
+        if(!foreground||!"search".equals(current)||trendsList==null)return;
+        final LinearLayout list=trendsList;
+        final EditText field=trendsField;
+        final String endpoint=SearchTrends.endpoint(this);
+        workers.execute(()->{
+            java.util.List<String> values=null;
+            try{values=SearchTrends.read(endpoint);}catch(Exception ignored){}
+            final java.util.List<String> terms=values;
+            handler.post(()->{
+                if(!foreground||!"search".equals(current)||list!=trendsList||isFinishing())return;
+                list.removeAllViews();
+                if(terms==null)showTrendsMessage(list,"지금 순위를 불러오지 못했어요");
+                else if(terms.isEmpty())showTrendsMessage(list,"아직 집계된 검색어가 없어요");
+                else for(int i=0;i<terms.size();i++){
+                    String term=terms.get(i);
+                    Button action=button((i+1)+"   "+term);AppleStyle.quietAction(action,false);
+                    action.setTextSize(14);action.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+                    action.setContentDescription((i+1)+"위 "+term+" 검색");
+                    list.addView(action,new LinearLayout.LayoutParams(-1,dp(48)));
+                    action.setOnClickListener(v->submitVideoSearch(field,term,false));
+                }
+                handler.removeCallbacks(searchTrendsPoll);
+                handler.postDelayed(searchTrendsPoll,60000);
+            });
+        });
+    }
+    private void renderRecentSearches(LinearLayout panel,EditText field,boolean open,boolean showAll){
+        panel.removeAllViews();
+        java.util.List<String> entries=recentSearches();
+        if(entries.isEmpty())return;
+        LinearLayout group=menuGroup(panel);
+        LinearLayout header=row();group.addView(header,new LinearLayout.LayoutParams(-1,-2));
+        Button toggle=button("최근 검색");AppleStyle.quietAction(toggle,false);
+        toggle.setMinHeight(dp(48));toggle.setMinimumHeight(dp(48));toggle.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+        LogosIcons.start(toggle,open?LogosIcons.Icon.DOWN:LogosIcons.Icon.CHEVRON);
+        toggle.setContentDescription(open?"최근 검색 접기":"최근 검색 펼치기");
+        header.addView(toggle,new LinearLayout.LayoutParams(0,-2,1));
+        toggle.setOnClickListener(v->renderRecentSearches(panel,field,!open,false));
+        if(!open)return;
+        Button clear=button("전체 삭제");AppleStyle.quietAction(clear,false);clear.setTextSize(13);
+        header.addView(clear,new LinearLayout.LayoutParams(-2,dp(48)));
+        clear.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("최근 검색을 모두 삭제할까요?")
+            .setNegativeButton("취소",null).setPositiveButton("삭제",(dialog,which)->{
+                saveRecentSearches(java.util.Collections.emptyList());renderRecentSearches(panel,field,true,false);
+            }).show());
+        for(int i=0;i<(showAll?entries.size():Math.min(3,entries.size()));i++){
+            String query=entries.get(i);
+            LinearLayout line=row();group.addView(line,new LinearLayout.LayoutParams(-1,-2));
+            Button reuse=button(query);AppleStyle.quietAction(reuse,false);reuse.setTextSize(14);
+            reuse.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);reuse.setSingleLine(true);reuse.setEllipsize(TextUtils.TruncateAt.END);
+            line.addView(reuse,new LinearLayout.LayoutParams(0,dp(48),1));
+            reuse.setOnClickListener(v->submitVideoSearch(field,query));
+            Button remove=button("");AppleStyle.quietAction(remove,false);
+            LogosIcons.start(remove,LogosIcons.Icon.CLOSE);remove.setContentDescription(query+" 검색 기록 삭제");
+            remove.setPadding(dp(16),0,0,0);remove.setMinWidth(0);remove.setMinimumWidth(0);
+            line.addView(remove,new LinearLayout.LayoutParams(dp(48),dp(48)));
+            remove.setOnClickListener(v->{
+                java.util.List<String> saved=recentSearches();
+                VideoSearch.remove(saved,query);saveRecentSearches(saved);
+                renderRecentSearches(panel,field,true,showAll);
+            });
+        }
+        if(!showAll&&entries.size()>3){
+            Button more=button("검색 기록 더 보기");AppleStyle.quietAction(more,false);more.setTextSize(13);
+            group.addView(more,new LinearLayout.LayoutParams(-1,dp(48)));
+            more.setOnClickListener(v->renderRecentSearches(panel,field,true,true));
+        }
     }
     private void searchResults(String q){
         generation++;
         if(globalFeed!=null)globalFeed.close();
-        globalQuery=q;globalSeen.clear();globalLoading=false;globalMore=true;
+        globalQuery=q;globalResults.clear();globalLoading=false;globalMore=true;shareSearch=false;
         downloadButtons.clear();page.removeAllViews();renderSearch();
         globalStatus=text("로고스박스와 YBSTV에서 검색하고 있어요…",13,AppleStyle.SECONDARY,false);
         globalStatus.setPadding(dp(3),dp(5),dp(3),dp(8));page.addView(globalStatus);
         globalItems=column();page.addView(globalItems,verticalSpace(0,4));
         globalNext=button("결과 더 보기");globalNext.setVisibility(View.GONE);
         globalNext.setOnClickListener(v->loadMoreGlobalSearch(true));page.addView(globalNext,verticalSpace(6,14));
-        final String query=q;
         final YbsCatalog.Group group=YbsCatalog.group(globalGroup);
-        final String queryLower=query.toLowerCase(java.util.Locale.ROOT);
-        MergedSermons.Source logos=number->{
-            JSONArray data=new JSONArray(request("tv_list.php?mt="+encoded(userId)+"&pg="+number+
-                "&key="+(group==null?"S000":group.key)+"&sw="+encoded(query)+"&list_qty="+(group==null?50:100)));
-            java.util.List<MergedSermons.Entry> result=new java.util.ArrayList<>();
-            for(int i=0;i<data.length();i++){
-                JSONObject item=data.optJSONObject(i);if(item==null)continue;
-                String url=item.optString("url",""),title=item.optString("title","");
-                if(!url.isEmpty()&&!title.isEmpty())result.add(new MergedSermons.Entry(item.optString("seq",""),title,
-                    item.optString("date",""),item.optString("thumbnail",""),url,"",MergedSermons.LOGOS));
-            }
-            return result;
-        };
-        MergedSermons.Source ybs=number->{
-            String html=requestYbs(YbsCatalog.searchUrl(query,number),5000,8000);
-            java.util.List<MergedSermons.Entry> result=new java.util.ArrayList<>();
-            for(YbsCatalog.Video item:YbsCatalog.parseList(html,null)){
-                YbsCatalog.Section section=YbsCatalog.sectionForUrl(item.pageUrl);
-                result.add(new MergedSermons.Entry(YbsCatalog.sequence(item.pageUrl),item.title,item.date,item.thumbnail,
-                    "",item.pageUrl,MergedSermons.YBS,section==null?"":section.title));
-            }
-            return result;
-        };
-        // The Logos category endpoint returns the full category even when sw is supplied.
-        MergedSermons.Filter matches=group==null?null:entry->entry.source==MergedSermons.LOGOS?
-            entry.title.toLowerCase(java.util.Locale.ROOT).contains(queryLower):
+        final String folded=VideoSearch.fold(q);
+        final String anchor=VideoSearch.anchor(q);
+        MergedSermons.Filter titleMatches=entry->VideoSearch.fold(entry.title).contains(folded);
+        java.util.List<MergedSermons.Source> sources=new java.util.ArrayList<>();
+        MergedSermons.Source logos=number->searchLogos(q,group,number);
+        // Category endpoints return the full category even when a query is supplied.
+        sources.add(group==null?logos:MergedSermons.filtered(logos,titleMatches));
+        sources.add(number->searchYbs(q,number));
+        if(!anchor.isEmpty()){
+            if(group==null)sources.add(MergedSermons.filtered(number->searchLogos(anchor,null,number),titleMatches));
+            sources.add(MergedSermons.filtered(number->searchYbs(anchor,number),titleMatches));
+        }
+        MergedSermons.Filter category=group==null?null:entry->entry.source==MergedSermons.LOGOS||
             group.sections.contains(YbsCatalog.sectionForUrl(entry.detailUrl));
-        globalFeed=new MergedSermons(java.util.Arrays.asList(logos,ybs),0,matches,group!=null);
+        globalFeed=new MergedSermons(sources,0,category,group!=null||!anchor.isEmpty());
         loadMoreGlobalSearch(false);
+    }
+    private java.util.List<MergedSermons.Entry> searchLogos(String query,YbsCatalog.Group group,int number)throws Exception{
+        JSONArray data=new JSONArray(request("tv_list.php?mt="+encoded(userId)+"&pg="+number+
+            "&key="+(group==null?"S000":group.key)+"&sw="+encoded(query)+"&list_qty="+(group==null?50:100)));
+        java.util.List<MergedSermons.Entry> result=new java.util.ArrayList<>();
+        for(int i=0;i<data.length();i++){
+            JSONObject item=data.optJSONObject(i);if(item==null)continue;
+            String url=item.optString("url",""),title=item.optString("title","");
+            if(!url.isEmpty()&&!title.isEmpty())result.add(new MergedSermons.Entry(item.optString("seq",""),title,
+                item.optString("date",""),item.optString("thumbnail",""),url,"",MergedSermons.LOGOS));
+        }
+        return result;
+    }
+    private java.util.List<MergedSermons.Entry> searchYbs(String query,int number)throws Exception{
+        String html=requestYbs(YbsCatalog.searchUrl(query,number),5000,8000);
+        java.util.List<MergedSermons.Entry> result=new java.util.ArrayList<>();
+        for(YbsCatalog.Video item:YbsCatalog.parseList(html,null)){
+            YbsCatalog.Section section=YbsCatalog.sectionForUrl(item.pageUrl);
+            result.add(new MergedSermons.Entry(YbsCatalog.sequence(item.pageUrl),item.title,item.date,item.thumbnail,
+                "",item.pageUrl,MergedSermons.YBS,section==null?"":section.title));
+        }
+        return result;
     }
     private void maybeExpandGlobalSearch(ScrollView target){
         if(target!=scroll||!"search".equals(current)||globalLoading||!globalMore||globalItems==null)return;
@@ -3035,20 +3219,42 @@ public final class MobileHomeActivity extends Activity {
                 if(batch==null){globalStatus.setText("검색하지 못했어요. 다시 시도해 주세요.");
                     globalNext.setText("다시 시도");globalNext.setVisibility(View.VISIBLE);return;}
                 contentTarget=globalItems;
-                try{for(MergedSermons.Entry entry:batch.entries)if(globalSeen.add(entry.identity()))addMergedSermon(entry);}
+                try{for(MergedSermons.Entry entry:batch.entries){
+                    if(shareSearch){
+                        String term=SearchTrends.publicTerm(entry.title,globalQuery);
+                        if(!term.isEmpty()){
+                            shareSearch=false;
+                            final String endpoint=SearchTrends.endpoint(this);
+                            workers.execute(()->{
+                                try{SearchTrends.vote(this,endpoint,term);}catch(Exception ignored){}
+                            });
+                        }
+                    }
+                    View previous=globalResults.get(entry.identity());
+                    int count=globalItems.getChildCount();
+                    addMergedSermon(entry);
+                    if(count==globalItems.getChildCount())continue;
+                    View card=globalItems.getChildAt(count);
+                    if(previous!=null){
+                        int position=globalItems.indexOfChild(previous);
+                        removeDownloadBindings(previous);globalItems.removeView(previous);
+                        globalItems.removeView(card);globalItems.addView(card,position);
+                    }
+                    globalResults.put(entry.identity(),card);
+                }}
                 finally{contentTarget=null;}
                 globalMore=batch.more;
                 String label=globalGroup.isEmpty()?"전체":categoryTitle(globalGroup);
-                String status=label+" · "+globalSeen.size()+"개";
-                if(globalSeen.isEmpty()&&!batch.more)status+=" · 검색 결과가 없어요";
+                String status=label+" · "+globalResults.size()+"개";
+                if(globalResults.isEmpty()&&!batch.more)status+=" · 검색 결과가 없어요";
                 if(batch.failures>0)status+="\n일부 검색을 불러오지 못했어요. 다시 시도할 수 있어요.";
                 else if(batch.initialPending)status+="\n다른 검색 결과도 확인하고 있어요.";
                 globalStatus.setText(status);
                 globalNext.setVisibility(batch.more?View.VISIBLE:View.GONE);
-                globalNext.setText(batch.failures>0?"검색 계속하기 · 다시 시도":globalSeen.isEmpty()?"계속 찾아보기":"결과 더 보기");
+                globalNext.setText(batch.failures>0?"검색 계속하기 · 다시 시도":globalResults.isEmpty()?"계속 찾아보기":"결과 더 보기");
                 if(batch.more&&batch.autoMore&&(batch.initialPending||batch.pagesChecked==0))
                     handler.postDelayed(()->{if(job==generation)loadMoreGlobalSearch(false);},250);
-                else if(batch.more&&batch.autoMore&&!globalSeen.isEmpty()&&!batch.entries.isEmpty()){
+                else if(batch.more&&batch.autoMore&&!globalResults.isEmpty()&&!batch.entries.isEmpty()){
                     final ScrollView target=scroll;target.post(()->maybeExpandGlobalSearch(target));
                 }
             });
