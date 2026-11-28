@@ -1,6 +1,7 @@
 package com.church.recordmod;
 
 import java.util.List;
+import java.util.Iterator;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
@@ -34,6 +35,7 @@ final class VideoSearch {
 
     static void remove(List<String> history,String query){
         String folded=fold(query);
-        history.removeIf(previous->fold(previous).equals(folded));
+        Iterator<String> entries=history.iterator();
+        while(entries.hasNext())if(fold(entries.next()).equals(folded))entries.remove();
     }
 }

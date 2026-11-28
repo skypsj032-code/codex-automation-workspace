@@ -11,7 +11,6 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.StringJoiner;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -34,13 +33,16 @@ final class SearchTrends {
     }
     static String publicTerm(String title,String query){
         if(!TERM.matcher(query).matches()||!VideoSearch.matches(title,query))return "";
-        StringJoiner spaced=new StringJoiner("[\\s\\p{Z}]*","(?iu)","");
+        StringBuilder spaced=new StringBuilder();
         for(int offset=0;offset<query.length();){
             int letter=query.codePointAt(offset);
-            if(letter!=' ')spaced.add(Pattern.quote(new String(Character.toChars(letter))));
+            if(letter!=' '){
+                if(spaced.length()>0)spaced.append("[\\s\\p{Z}]*");
+                spaced.append(Pattern.quote(new String(Character.toChars(letter))));
+            }
             offset+=Character.charCount(letter);
         }
-        Matcher match=Pattern.compile(spaced.toString()).matcher(title);
+        Matcher match=Pattern.compile("(?iu)"+spaced).matcher(title);
         if(!match.find())return "";
         String label=VideoSearch.clean(match.group());
         return TERM.matcher(label).matches()?label:"";
