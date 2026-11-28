@@ -8,7 +8,7 @@ crons = ["0 * * * *"]
 [[d1_databases]]
 binding = "DB"
 database_name = "logosbox-search-trends"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "914a9ac7-4ad4-4783-b6d9-bcded2bd6b1f"
 
 [[ratelimits]]
 name = "VOTE_LIMIT"

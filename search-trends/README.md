@@ -14,15 +14,15 @@ npx wrangler d1 execute logosbox-search-trends --local --file schema.sql
 npx wrangler dev
 ```
 
-## 배포 및 앱 연결
+## 운영 주소 및 배포
 
-무료 계정에 Wrangler로 로그인한 뒤 D1 데이터베이스를 만든다. 생성된 데이터베이스 ID를 `wrangler.toml`의 `database_id`에 적용한 뒤 스키마를 초기화하고 Worker를 배포한다.
+운영 주소는 https://logosbox-search-trends.search-trends.workers.dev/v1/trends 이다. `wrangler.toml`에는 운영 데이터베이스 연결이 설정돼 있다.
 
 ```sh
-npx wrangler login
-npx wrangler d1 create logosbox-search-trends
-npx wrangler d1 execute logosbox-search-trends --remote --file schema.sql
+npx wrangler login --scopes account:read user:read workers:write workers_scripts:write d1:write
 npx wrangler deploy
 ```
 
-새로 디코딩한 APK를 패치할 때 배포 주소의 `https://…/v1/trends` 전체를 `LOGOSBOX_TRENDS_URL` 환경 변수에 넣는다. 이 설정이 있으면 영상 검색 첫 화면에서 순위를 표시한다.
+새 계정에 별도로 설치할 때는 D1 데이터베이스를 생성하고 `wrangler.toml`의 ID를 교체한 뒤 `npx wrangler d1 execute logosbox-search-trends --remote --file schema.sql`로 스키마를 초기화한다.
+
+APK는 운영 주소를 기본으로 사용한다. 다른 서버를 연결할 때는 APK 패치 시 `LOGOSBOX_TRENDS_URL`에 HTTPS 주소를 지정한다. 빈 값으로 설정하면 순위 화면을 비활성화한다.

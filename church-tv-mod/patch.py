@@ -9,7 +9,8 @@ from pathlib import Path
 
 root=Path(sys.argv[1])
 if not root.is_dir(): raise SystemExit('decoded APK folder missing')
-trends_url=os.environ.get('LOGOSBOX_TRENDS_URL','').strip()
+trends_url=os.environ.get(
+    'LOGOSBOX_TRENDS_URL','https://logosbox-search-trends.search-trends.workers.dev/v1/trends').strip()
 if trends_url:
     if not re.fullmatch(r'https://[A-Za-z0-9.-]+/v1/trends',trends_url):
         raise SystemExit('LOGOSBOX_TRENDS_URL must be an HTTPS /v1/trends endpoint')
@@ -438,9 +439,9 @@ manifest.write_text(s,encoding='utf8')
 # Bump version metadata saved in apktool.yml.
 meta=root/'apktool.yml'
 y=meta.read_text(encoding='utf8')
-y,n=re.subn(r'(?m)^(\s*versionCode:\s*)[^\n]+$',lambda m:m.group(1)+"10906",y,count=1)
+y,n=re.subn(r'(?m)^(\s*versionCode:\s*)[^\n]+$',lambda m:m.group(1)+"10907",y,count=1)
 if n!=1:raise SystemExit('apktool.yml versionCode not found')
-y,n=re.subn(r'(?m)^(\s*versionName:\s*)[^\n]+$',lambda m:m.group(1)+"5.26.48",y,count=1)
+y,n=re.subn(r'(?m)^(\s*versionName:\s*)[^\n]+$',lambda m:m.group(1)+"5.26.49",y,count=1)
 if n!=1:raise SystemExit('apktool.yml versionName not found')
 meta.write_text(y,encoding='utf8')
 
