@@ -50,7 +50,7 @@ final class ImeChrome {
             }
             return insets;
         });
-        ViewCompat.requestApplyWindowInsets(decor);
+        decor.requestApplyInsets();
     }
 
     private void apply(boolean ime) {
