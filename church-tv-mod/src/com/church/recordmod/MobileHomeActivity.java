@@ -116,8 +116,12 @@ public final class MobileHomeActivity extends Activity {
     private LinearLayout searchRecentPanel;
     private EditText searchRecentField;
     private FrameLayout searchHistoryOverlay;
-    private static final Object TAG_RECENT_HOST=new Object();
-    private static final Object TAG_RECENT_INDEX=new Object();
+    private static final class RecentPanelAnchor{
+        LinearLayout host;
+        int index;
+    }
+    private final java.util.IdentityHashMap<LinearLayout,RecentPanelAnchor> recentPanelAnchors=
+        new java.util.IdentityHashMap<>();
     private boolean imeKeyboardVisible;
     private Button homeEdit;
     private TextView appTitle;
@@ -856,21 +860,27 @@ public final class MobileHomeActivity extends Activity {
         if(panel.getParent()!=searchHistoryOverlay)return;
         searchHistoryOverlay.removeView(panel);
         if(searchHistoryOverlay.getChildCount()==0)searchHistoryOverlay.setVisibility(View.GONE);
-        Object hostTag=panel.getTag(TAG_RECENT_HOST);
-        Object indexTag=panel.getTag(TAG_RECENT_INDEX);
-        if(hostTag instanceof LinearLayout){
-            LinearLayout host=(LinearLayout)hostTag;
-            int index=host.getChildCount();
-            if(indexTag instanceof Integer)index=Math.min((Integer)indexTag,host.getChildCount());
+        RecentPanelAnchor anchor=recentPanelAnchors.get(panel);
+        if(anchor!=null&&anchor.host!=null){
+            LinearLayout host=anchor.host;
+            int index=Math.min(anchor.index,host.getChildCount());
             host.addView(panel,index,new LinearLayout.LayoutParams(-1,-2));
         }
+    }
+    private void rememberRecentPanelHost(LinearLayout panel,LinearLayout host,int index){
+        RecentPanelAnchor anchor=recentPanelAnchors.get(panel);
+        if(anchor==null){
+            anchor=new RecentPanelAnchor();
+            recentPanelAnchors.put(panel,anchor);
+        }
+        anchor.host=host;
+        anchor.index=index;
     }
     private void floatRecentPanel(EditText field,LinearLayout panel){
         if(field==null||panel==null||searchHistoryOverlay==null||contentStage==null)return;
         if(panel.getParent() instanceof LinearLayout){
             LinearLayout host=(LinearLayout)panel.getParent();
-            panel.setTag(TAG_RECENT_HOST,host);
-            panel.setTag(TAG_RECENT_INDEX,host.indexOfChild(panel));
+            rememberRecentPanelHost(panel,host,host.indexOfChild(panel));
             host.removeView(panel);
         }
         if(panel.getParent()==searchHistoryOverlay){
@@ -3561,9 +3571,8 @@ public final class MobileHomeActivity extends Activity {
     private LinearLayout addRecentSearches(LinearLayout parent,EditText field){
         LinearLayout panel=column();
         panel.setVisibility(View.GONE);
-        panel.setTag(TAG_RECENT_HOST,parent);
         parent.addView(panel,new LinearLayout.LayoutParams(-1,-2));
-        panel.setTag(TAG_RECENT_INDEX,parent.indexOfChild(panel));
+        rememberRecentPanelHost(panel,parent,parent.indexOfChild(panel));
         field.setTag(panel);
         field.setOnFocusChangeListener((view,focused)->{
             if(focused){
