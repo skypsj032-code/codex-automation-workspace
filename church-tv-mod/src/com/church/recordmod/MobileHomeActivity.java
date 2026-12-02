@@ -714,6 +714,14 @@ public final class MobileHomeActivity extends Activity {
         rebuildTabs();
         wideRoot=FoldableLayout.attach(this,all);
         setContentView(wideRoot);
+        ImeChrome.install(wideRoot,bottomTabs,navDivider,miniPlayer,
+            ()->inMiniPip,()->{if(miniPlayer!=null)miniPlayer.refresh();});
+    }
+    private String bottomNavTab(){
+        if("home".equals(current))return "home";
+        if("live".equals(current))return "live";
+        if(isBrowseMode(current)&&("home".equals(browseBack)||"live".equals(browseBack)))return browseBack;
+        return "more";
     }
     private void rebuildTabs(){
         updateHomeEditHeader();
@@ -734,8 +742,7 @@ public final class MobileHomeActivity extends Activity {
         addTab("kids","어린이");
         addTab("search","검색");
 
-        LogosNavigation.fill(this,bottomTabs,
-            "home".equals(current)||(isBrowseMode(current)&&"home".equals(browseBack))?"home":"live".equals(current)?"live":"more",
+        LogosNavigation.fill(this,bottomTabs,bottomNavTab(),
             tab->{
                 if("library".equals(tab)) {
                     LogosNavigation.go(this,"library");
@@ -802,6 +809,12 @@ public final class MobileHomeActivity extends Activity {
     private void transitionContent(boolean forward){
         if(contentStage==null)return;
         downloadButtons.clear();
+        for(int i=0;i<contentStage.getChildCount();i++){
+            View child=contentStage.getChildAt(i);
+            child.animate().cancel();
+            child.setAlpha(1f);
+            child.setTranslationX(0f);
+        }
         if(firstScene){
             android.util.Log.i("LogosboxMotion","TAB_FIRST_SCENE");
             firstScene=false;
@@ -882,7 +895,7 @@ public final class MobileHomeActivity extends Activity {
         if("worship".equals(mode))mode="sermons";
         // Keep the browse entry point across category changes and YBSTV screens.
         if(isBrowseMode(mode) && !isBrowseMode(current))
-            browseBack="home".equals(current)||"video_menu".equals(current)?current:"more";
+            browseBack="home".equals(current)||"live".equals(current)||"video_menu".equals(current)?current:"more";
         lastHomeBackAt=0L;
         boolean forward=!backward && tabOrder(mode)>tabOrder(current);
         generation++;
@@ -898,24 +911,31 @@ public final class MobileHomeActivity extends Activity {
         lastLiveState="";
         handler.removeCallbacks(liveTimer);
         transitionContent(forward);
-        rebuildTabs();
-        if("home".equals(mode))loadHome();
-        else if("praise".equals(mode))loadCategory("찬양","B140",false);
-        else if("replay".equals(mode))loadReplay();
-        else if("news".equals(mode))loadCategory("뉴스","B141",false);
-        else if("culture".equals(mode))loadCategory("문화·행사","B142",false);
-        else if("special".equals(mode))loadCategory("기획·특집","B143",false);
-        else if("kids".equals(mode))loadCategory("어린이","B144",false);
-        else if("prayer".equals(mode))loadCategory("기도음악","P000",false);
-        else if("live".equals(mode))renderLiveWelcome();
-        else if("search".equals(mode)){
+        final int job=generation;
+        handler.post(()->{
+            if(job!=generation||isFinishing())return;
+            rebuildTabs();
+            loadCurrentMode();
+        });
+    }
+    private void loadCurrentMode(){
+        if("home".equals(current))loadHome();
+        else if("praise".equals(current))loadCategory("찬양","B140",false);
+        else if("replay".equals(current))loadReplay();
+        else if("news".equals(current))loadCategory("뉴스","B141",false);
+        else if("culture".equals(current))loadCategory("문화·행사","B142",false);
+        else if("special".equals(current))loadCategory("기획·특집","B143",false);
+        else if("kids".equals(current))loadCategory("어린이","B144",false);
+        else if("prayer".equals(current))loadCategory("기도음악","P000",false);
+        else if("live".equals(current))renderLiveWelcome();
+        else if("search".equals(current)){
             if(globalQuery.isEmpty())renderSearch();else searchResults(globalQuery);
         }
-        else if("sermons".equals(mode))renderSermons();
-        else if("ybstv".equals(mode))renderYbsIndex();
-        else if("video_menu".equals(mode))renderVideoMenu();
-        else if("audio_tools".equals(mode))renderAudioTools();
-        else if("more".equals(mode))renderMore();
+        else if("sermons".equals(current))renderSermons();
+        else if("ybstv".equals(current))renderYbsIndex();
+        else if("video_menu".equals(current))renderVideoMenu();
+        else if("audio_tools".equals(current))renderAudioTools();
+        else if("more".equals(current))renderMore();
     }
     private void renderMore(){
         pageHeading("교회 안내",null);
@@ -1358,9 +1378,14 @@ public final class MobileHomeActivity extends Activity {
     private void showYbsSearch(String query){
         generation++;current="ybs_search";currentKey="";ybsSection="";
         ybsSearchQuery=query==null?"":query.trim();
-        transitionContent(true);rebuildTabs();
-        if(ybsSearchQuery.isEmpty())renderYbsSearchForm("");
-        else fetchYbsSearch(ybsSearchQuery,1,null);
+        transitionContent(true);
+        final int job=generation;
+        handler.post(()->{
+            if(job!=generation||isFinishing())return;
+            rebuildTabs();
+            if(ybsSearchQuery.isEmpty())renderYbsSearchForm("");
+            else fetchYbsSearch(ybsSearchQuery,1,null);
+        });
     }
     private void renderYbsSearchForm(String query){
         page.removeAllViews();
@@ -1429,24 +1454,37 @@ public final class MobileHomeActivity extends Activity {
         YbsCatalog.Group group=YbsCatalog.group(key);
         if(group==null){choose("ybstv");return;}
         generation++;current="ybs_group";currentKey=group.key;ybsSection="";
-        transitionContent(true);rebuildTabs();
-        pageHeading(group.title+" 분류","YBSTV에서 보고 싶은 세부 항목을 선택하세요");
-        for(YbsCatalog.Section section:group.sections){
-            Button item=button(section.title);
-            LogosIcons.end(item,LogosIcons.Icon.CHEVRON);
-            item.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
-            item.setContentDescription(section.title+" 영상 목록");
-            page.addView(item,verticalSpace(1,7));
-            item.setOnClickListener(v->showYbsSection(group.key,section.code));
-        }
+        transitionContent(true);
+        final int job=generation;
+        final YbsCatalog.Group selected=group;
+        handler.post(()->{
+            if(job!=generation||isFinishing())return;
+            rebuildTabs();
+            pageHeading(selected.title+" 분류","YBSTV에서 보고 싶은 세부 항목을 선택하세요");
+            for(YbsCatalog.Section section:selected.sections){
+                Button item=button(section.title);
+                LogosIcons.end(item,LogosIcons.Icon.CHEVRON);
+                item.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
+                item.setContentDescription(section.title+" 영상 목록");
+                page.addView(item,verticalSpace(1,7));
+                item.setOnClickListener(v->showYbsSection(selected.key,section.code));
+            }
+        });
     }
     private void showYbsSection(String groupKey,String code){
         YbsCatalog.Group group=YbsCatalog.group(groupKey);
         YbsCatalog.Section section=YbsCatalog.section(code);
         if(group==null||section==null||!group.sections.contains(section)){choose("ybstv");return;}
         generation++;current="ybs_list";currentKey=group.key;ybsSection=section.code;
-        transitionContent(true);rebuildTabs();
-        fetchYbsPage(group,section,1,null);
+        transitionContent(true);
+        final int job=generation;
+        final YbsCatalog.Group chosen=group;
+        final YbsCatalog.Section picked=section;
+        handler.post(()->{
+            if(job!=generation||isFinishing())return;
+            rebuildTabs();
+            fetchYbsPage(chosen,picked,1,null);
+        });
     }
     private void fetchYbsPage(YbsCatalog.Group group,YbsCatalog.Section section,int number,Button more){
         final int job=generation;
@@ -2153,11 +2191,10 @@ public final class MobileHomeActivity extends Activity {
     }
 
     private void loadHomeNewspaper(LinearLayout list){
-        list.removeAllViews();
-        TextView status=text("최근 기사를 불러오는 중…",13,AppleStyle.SECONDARY,false);
-        status.setPadding(dp(15),dp(10),dp(15),dp(12));
-        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        list.addView(status,new LinearLayout.LayoutParams(-1,-2));
+        final TextView[] status=new TextView[1];
+        loadingSkeleton(list,3,"최근 기사를 불러오는 중…");
+        if(list.getChildAt(list.getChildCount()-1) instanceof TextView)
+            status[0]=(TextView)list.getChildAt(list.getChildCount()-1);
         final int job=generation;
         workers.execute(()->{
             try{
@@ -2166,10 +2203,12 @@ public final class MobileHomeActivity extends Activity {
                 handler.post(()->{
                     if(isFinishing()||job!=generation)return;
                     if(articles.isEmpty()){
-                        status.setText("아직 올라온 기사가 없어요.");
+                        if(status[0]!=null)status[0].setText("아직 올라온 기사가 없어요.");
+                        list.setMinimumHeight(0);
                         return;
                     }
                     list.removeAllViews();
+                    list.setMinimumHeight(0);
                     for(int i=0;i<articles.size();i++){
                         ChurchGuideData.Entry entry=articles.get(i);
                         LinearLayout item=ChurchGuideActivity.addArticleRow(this,list,entry,()->{
@@ -2191,10 +2230,12 @@ public final class MobileHomeActivity extends Activity {
             }catch(java.io.IOException unavailable){
                 handler.post(()->{
                     if(isFinishing()||job!=generation)return;
-                    status.setText("기사를 불러오지 못했어요. 눌러서 다시 시도");
-                    status.setMinimumHeight(dp(48));
-                    status.setFocusable(true);
-                    status.setOnClickListener(v->loadHomeNewspaper(list));
+                    if(status[0]!=null){
+                        status[0].setText("기사를 불러오지 못했어요. 눌러서 다시 시도");
+                        status[0].setMinimumHeight(dp(48));
+                        status[0].setFocusable(true);
+                        status[0].setOnClickListener(v->loadHomeNewspaper(list));
+                    }
                 });
             }
         });
@@ -2298,9 +2339,10 @@ public final class MobileHomeActivity extends Activity {
         preview.removeAllViews();
         if(count==0)return;
         final int job=generation;
-        TextView status=text("최근 교우소식을 불러오는 중…",13,AppleStyle.SECONDARY,false);
-        status.setPadding(dp(16),dp(9),dp(16),dp(13));
-        preview.addView(status);
+        final TextView[] status=new TextView[1];
+        loadingSkeleton(preview,Math.min(3,Math.max(1,count)),"최근 교우소식을 불러오는 중…");
+        if(preview.getChildAt(preview.getChildCount()-1) instanceof TextView)
+            status[0]=(TextView)preview.getChildAt(preview.getChildCount()-1);
         workers.execute(()->{
             try{
                 ChurchGuideData.EntryPage recent;
@@ -2310,12 +2352,15 @@ public final class MobileHomeActivity extends Activity {
                 }
                 TextView[] excerpts=new TextView[recent.entries.size()];
                 handler.post(()->{
-                    if(isFinishing()||job!=generation||!preview.isAttachedToWindow()||preview.getChildAt(0)!=status)return;
+                    if(isFinishing()||job!=generation||!preview.isAttachedToWindow())return;
+                    if(status[0]==null||!status[0].isAttachedToWindow())return;
                     if(recent.entries.isEmpty()){
-                        status.setText("아직 올라온 교우소식이 없어요.");
+                        status[0].setText("아직 올라온 교우소식이 없어요.");
+                        preview.setMinimumHeight(0);
                         return;
                     }
                     preview.removeAllViews();
+                    preview.setMinimumHeight(0);
                     View separator=new View(this);
                     separator.setBackgroundColor(AppleStyle.SEPARATOR);
                     LinearLayout.LayoutParams inset=new LinearLayout.LayoutParams(-1,1);
@@ -2450,6 +2495,21 @@ public final class MobileHomeActivity extends Activity {
         p.setGravity(Gravity.CENTER);
         p.setPadding(0,dp(26),0,dp(24));
         page.addView(p,verticalSpace(4,8));
+    }
+    private void loadingSkeleton(LinearLayout parent,int rows,String message){
+        parent.removeAllViews();
+        parent.setMinimumHeight(dp(rows*52+18));
+        for(int i=0;i<rows;i++){
+            View line=new View(this);
+            line.setBackground(bg(AppleStyle.SEPARATOR,7));
+            LinearLayout.LayoutParams slot=new LinearLayout.LayoutParams(-1,dp(13));
+            slot.topMargin=dp(i==0?0:10);
+            parent.addView(line,slot);
+        }
+        TextView status=text(message,13,AppleStyle.SECONDARY,false);
+        status.setPadding(dp(2),dp(12),dp(2),dp(8));
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        parent.addView(status,new LinearLayout.LayoutParams(-1,-2));
     }
     private String encoded(String s){
         try{return URLEncoder.encode(s==null?"":s,"UTF-8");}

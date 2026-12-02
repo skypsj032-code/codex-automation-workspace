@@ -117,13 +117,21 @@ final class MiniVideoHandoff {
             try {
                 PixelCopy.request(video, probe, result -> {
                     if (closed) return;
-                    if (result == PixelCopy.SUCCESS) close();
+                    if (result == PixelCopy.SUCCESS && frameLooksReady(probe)) close();
                     else main.postDelayed(checkFrame, video.isPlaying() ? 65 : 300);
                 }, main);
                 return;
             } catch (IllegalArgumentException unavailable) { /* Surface was replaced between frames. */ }
         }
         main.postDelayed(checkFrame, playing ? 65 : 300);
+    }
+
+    private static boolean frameLooksReady(Bitmap probe) {
+        if (probe == null || probe.isRecycled()) return false;
+        int pixel = probe.getPixel(0, 0);
+        if (Color.alpha(pixel) < 8) return false;
+        int rgb = Color.red(pixel) + Color.green(pixel) + Color.blue(pixel);
+        return rgb > 36;
     }
 
     void close() {

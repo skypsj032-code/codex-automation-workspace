@@ -413,6 +413,7 @@ services+='''
                   android:supportsPictureInPicture="true"
                   android:resizeableActivity="true"
                   android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
+                  android:windowSoftInputMode="adjustResize"
                   android:theme="@android:style/Theme.Material.Light.NoActionBar"
                   android:label="로고스박스" />
         <activity android:name="com.church.recordmod.SettingsActivity"

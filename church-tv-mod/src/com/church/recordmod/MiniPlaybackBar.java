@@ -36,6 +36,7 @@ final class MiniPlaybackBar extends LinearLayout {
     private int pausedPosition;
     private boolean pipLayout,opening;
     private int openRequest;
+    private final Runnable captureThumbnail=this::captureThumbnailNow;
     MiniPlaybackBar(Activity activity){
         super(activity);this.activity=activity;
         setOrientation(HORIZONTAL);setGravity(Gravity.CENTER_VERTICAL);
@@ -75,6 +76,7 @@ final class MiniPlaybackBar extends LinearLayout {
         close.setOnClickListener(v->{
             PlaybackSessionService.command(activity,PlaybackSessionService.ACTION_STOP);
             clearPausedFrame();resetAfterOpen();
+            MiniPlaybackThumbnail.clear();
             releaseSurface();setVisibility(GONE);refreshPip();
         });
         addView(close,new LayoutParams(dp(48),dp(48)));
@@ -192,8 +194,10 @@ final class MiniPlaybackBar extends LinearLayout {
     void refresh(){
         PlaybackSessionService session=PlaybackSessionService.get();
         boolean active=session!=null&&PlaybackSessionService.hasSession()&&!MobilePlayerActivity.hasActivePip();
-        if(!active){clearPausedFrame();resetAfterOpen();releaseSurface();setVisibility(GONE);return;}
+        if(!active){clearPausedFrame();resetAfterOpen();releaseSurface();
+            MiniPlaybackThumbnail.clear();setVisibility(GONE);return;}
         setVisibility(VISIBLE);
+        String sessionUrl=PlaybackSessionService.sessionUrl();
         videoHost.setContentDescription(session.isListeningMode()?"듣기 모드 재생 화면 열기":"영상 재생 화면 열기");
         title.setText(session.getTitle());
         String position=session.isLive()?"실시간":clock(session.getPosition());
@@ -216,10 +220,43 @@ final class MiniPlaybackBar extends LinearLayout {
         if(!opening){
             if(!pipLayout&&matchesPausedFrame(session)){
                 if(frozenFrame==null)showFrame(pausedFrame);
+            }else if(!pipLayout){
+                clearPausedFrame();
+                Bitmap cached=MiniPlaybackThumbnail.get(sessionUrl);
+                if(cached!=null)showFrame(cached);
+                else clearFrame();
+                scheduleThumbnailCapture();
             }else{
                 clearPausedFrame();
                 clearFrame();
             }
+        }
+    }
+    private void scheduleThumbnailCapture(){
+        Handler callback=getHandler();
+        if(callback==null)return;
+        callback.removeCallbacks(captureThumbnail);
+        callback.postDelayed(captureThumbnail,90);
+    }
+    private void captureThumbnailNow(){
+        if(surface==null||!surface.hasSurface()||pipLayout||opening)return;
+        String sessionUrl=PlaybackSessionService.sessionUrl();
+        if(sessionUrl==null||sessionUrl.isEmpty())return;
+        Handler callback=getHandler();
+        if(callback==null)return;
+        int width=Math.max(1,Math.min(160,surface.getWidth()));
+        int height=Math.max(1,Math.min(90,surface.getHeight()));
+        Bitmap frame=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
+        try{
+            PixelCopy.request(surface,frame,result->{
+                if(result==PixelCopy.SUCCESS){
+                    MiniPlaybackThumbnail.remember(sessionUrl,frame);
+                    if(!opening&&getVisibility()==VISIBLE&&!matchesPausedFrame(PlaybackSessionService.get()))
+                        showFrame(frame);
+                }else frame.recycle();
+            },callback);
+        }catch(IllegalArgumentException unavailable){
+            frame.recycle();
         }
     }
     private String clock(int ms){
