@@ -187,6 +187,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
             uri=url;live=false;
             String named=i.getStringExtra("session_title");
             title=named==null||named.isEmpty()?"추천 영상":named;
+            sermonResumeKey=resumeKeyFor(i);
             return;
         }
         try {
@@ -205,13 +206,15 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
             }
         }catch(Exception ignored){}
         if(live)sermonResumeKey="";
-        else{
-            sermonResumeKey=SermonPlaybackResume.key(downloadId,downloadAlt,uri,sourceDate);
-            if(sermonResumeKey.isEmpty()){
-                String extraKey=i.getStringExtra(PlaybackSessionService.EXTRA_RESUME_KEY);
-                if(extraKey!=null)sermonResumeKey=extraKey;
-            }
+        else sermonResumeKey=resumeKeyFor(i);
+    }
+    private String resumeKeyFor(Intent i){
+        String key=SermonPlaybackResume.key(downloadId,downloadAlt,uri,sourceDate);
+        if(key.isEmpty()){
+            String extraKey=i.getStringExtra(PlaybackSessionService.EXTRA_RESUME_KEY);
+            if(extraKey!=null)key=extraKey;
         }
+        return key;
     }
     private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+0.5f);}
     private TextView text(String value,int size,int color,boolean strong){
