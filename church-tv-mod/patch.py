@@ -250,7 +250,7 @@ body=body[:main_filter.start()]+body[main_filter.end():]
 s=s[:intro_section.start()]+intro_section.group(1)+body+intro_section.group(3)+s[intro_section.end():]
 
 
-permissions=['ACCESS_NETWORK_STATE','WAKE_LOCK','FOREGROUND_SERVICE','FOREGROUND_SERVICE_MEDIA_PLAYBACK','FOREGROUND_SERVICE_DATA_SYNC','POST_NOTIFICATIONS','RECEIVE_BOOT_COMPLETED','SCHEDULE_EXACT_ALARM']
+permissions=['ACCESS_NETWORK_STATE','WAKE_LOCK','FOREGROUND_SERVICE','FOREGROUND_SERVICE_MEDIA_PLAYBACK','FOREGROUND_SERVICE_MEDIA_PROCESSING','FOREGROUND_SERVICE_DATA_SYNC','POST_NOTIFICATIONS','RECEIVE_BOOT_COMPLETED','SCHEDULE_EXACT_ALARM']
 addition='\n'.join('    <uses-permission android:name="android.permission.'+p+'" />' for p in permissions)
 if s.count('<application')!=1: raise SystemExit('application tag unexpected')
 s=s.replace('<application',addition+'\n    <application',1)
@@ -318,7 +318,7 @@ services='''
             </intent-filter>
         </service>
         <service android:name="com.church.recordmod.RecordingService"
-                 android:exported="false" android:foregroundServiceType="dataSync" />
+                 android:exported="false" android:foregroundServiceType="mediaProcessing" />
         <activity android:name="com.church.recordmod.RecordingDiscardActivity"
                   android:exported="false"
                   android:taskAffinity="yonsei_church.yonsei.tv.mod.recordingConfirm"
