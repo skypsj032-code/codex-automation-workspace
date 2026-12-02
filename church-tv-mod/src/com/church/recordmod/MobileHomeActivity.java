@@ -769,6 +769,8 @@ public final class MobileHomeActivity extends Activity {
                         homeSearchField.clearFocus();
                 }
                 syncSearchHistoryPanels();
+                if(visible&&"search".equals(current))
+                    handler.postDelayed(this::syncSearchHistoryPanels,120);
             });
     }
     private void syncSearchHistoryPanels(){
@@ -777,8 +779,14 @@ public final class MobileHomeActivity extends Activity {
     }
     private void applySearchHistoryPanel(LinearLayout panel,EditText field){
         if(panel==null||field==null)return;
+        if(panel.getParent()==null)return;
         panel.animate().cancel();
-        boolean showRecent=SearchRecentHistory.shouldShow(imeKeyboardVisible,field.isFocused());
+        boolean focused=field.isFocused()||field.hasFocus();
+        if(!focused&&field==searchRecentField&&"search".equals(current)&&imeKeyboardVisible){
+            View focus=getCurrentFocus();
+            focused=focus==field||focus==page||focus==scroll;
+        }
+        boolean showRecent=SearchRecentHistory.shouldShow(imeKeyboardVisible,focused);
         if(showRecent){
             renderRecentSearches(panel,field);
             if(panel.getChildCount()==0){
@@ -3354,6 +3362,7 @@ public final class MobileHomeActivity extends Activity {
         searchRecentField=field;
         searchRecentPanel=addRecentSearches(page,field);
         syncSearchHistoryPanels();
+        handler.post(this::syncSearchHistoryPanels);
         LinearLayout filters=row();
         AppleStyle.segmentBar(filters);
         page.addView(filters,verticalSpace(0,8));
@@ -3466,6 +3475,10 @@ public final class MobileHomeActivity extends Activity {
             handler.post(this::syncSearchHistoryPanels);
             if(focused)handler.postDelayed(this::syncSearchHistoryPanels,120);
         });
+        field.setOnClickListener(v->{
+            field.requestFocus();
+            handler.post(this::syncSearchHistoryPanels);
+        });
         return panel;
     }
     private void renderRecentSearches(LinearLayout panel,EditText field){
@@ -3518,6 +3531,7 @@ public final class MobileHomeActivity extends Activity {
         globalNext.setContentDescription("검색 결과 더 보기");
         globalNext.setVisibility(View.GONE);
         globalNext.setOnClickListener(v->loadMoreGlobalSearch(true));page.addView(globalNext,verticalSpace(6,14));
+        handler.post(this::syncSearchHistoryPanels);
         final YbsCatalog.Group group=YbsCatalog.group(globalGroup);
         final String folded=VideoSearch.fold(q);
         final String anchor=VideoSearch.anchor(q);

@@ -15,6 +15,38 @@ def main():
     assert segment and segment[0]==0x47, "expected MPEG-TS sample"
     started=time.monotonic()
     class Handler(BaseHTTPRequestHandler):
+        protocol_version="HTTP/1.0"
+        def send_entity(self,body,kind,status=200,extra=()):
+            rng=self.headers.get("Range")
+            if rng:
+                m=re.fullmatch(r"bytes=(\d+)-(\d*)",rng.strip())
+                if m:
+                    start=int(m.group(1))
+                    end=int(m.group(2)) if m.group(2) else len(body)-1
+                    end=min(end,len(body)-1)
+                    if start<=end and start<len(body):
+                        chunk=body[start:end+1]
+                        self.send_response(206)
+                        self.send_header("Content-Type",kind)
+                        self.send_header("Content-Length",str(len(chunk)))
+                        self.send_header("Content-Range",f"bytes {start}-{end}/{len(body)}")
+                        self.send_header("Accept-Ranges","bytes")
+                        self.send_header("Connection","close")
+                        for k,v in extra:self.send_header(k,v)
+                        self.end_headers()
+                        self.wfile.write(chunk)
+                        self.wfile.flush()
+                        return
+            self.send_response(status)
+            self.send_header("Content-Type",kind)
+            self.send_header("Content-Length",str(len(body)))
+            self.send_header("Accept-Ranges","bytes")
+            self.send_header("Cache-Control","no-store")
+            self.send_header("Connection","close")
+            for k,v in extra:self.send_header(k,v)
+            self.end_headers()
+            self.wfile.write(body)
+            self.wfile.flush()
         def do_GET(self):
             if self.path in ("/live.m3u8","/"):
                 seq=max(0,int((time.monotonic()-started)/2))
@@ -30,12 +62,7 @@ def main():
                 kind="video/mp2t"
             else:
                 self.send_error(404);return
-            self.send_response(200)
-            self.send_header("Content-Type",kind)
-            self.send_header("Content-Length",str(len(body)))
-            self.send_header("Cache-Control","no-store")
-            self.end_headers()
-            try:self.wfile.write(body)
+            try:self.send_entity(body,kind)
             except BrokenPipeError:pass
         def log_message(self,fmt,*args):
             return

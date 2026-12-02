@@ -175,16 +175,27 @@ public final class OfflineDownloadService extends Service {
             String ext,mime;
             if(job.audioOnly()&&(source.video||transfer.kind==OfflineTransfer.Kind.HLS_TS)){
                 if(!source.audio)throw new IOException(NO_AUDIO);
-                // ponytail: reuse the AAC extractor; do not encode or publish a video as audio.
                 update("음성 파일 저장 중");
-                converted=OfflineStore.temporary(this,".m4a");
-                try{StreamFinalizer.remux(raw,converted,true);}
-                catch(IOException error){
-                    if("AAC 음성 트랙이 없습니다".equals(error.getMessage()))throw new IOException(UNSUPPORTED_AUDIO,error);
-                    throw error;
+                if(transfer.kind==OfflineTransfer.Kind.HLS_TS){
+                    converted=OfflineStore.temporary(this,".aac");
+                    try{MpegTsAacDemux.extractAdts(raw,converted);}
+                    catch(IOException demux){
+                        throw new IOException("MPEG-TS 음성 추출 실패 · "+
+                            (demux.getMessage()==null?"원인을 확인할 수 없습니다":demux.getMessage()),demux);
+                    }
+                    finished=converted;ext=".aac";mime="audio/aac";
+                    StreamFinalizer.verifyPlayable(finished,true,false);
+                }else{
+                    converted=OfflineStore.temporary(this,".m4a");
+                    try{StreamFinalizer.remux(raw,converted,true);}
+                    catch(IOException error){
+                        if("AAC 음성 트랙이 없습니다".equals(error.getMessage()))
+                            throw new IOException(UNSUPPORTED_AUDIO,error);
+                        throw error;
+                    }
+                    finished=converted;ext=".m4a";mime="audio/mp4";
+                    StreamFinalizer.verifyPlayable(finished,true,false);
                 }
-                finished=converted;ext=".m4a";mime="audio/mp4";
-                StreamFinalizer.verifyPlayable(finished,true,false);
             }else if(transfer.kind==OfflineTransfer.Kind.HLS_TS){
                 if(raw.getParentFile().getUsableSpace()<raw.length()+64L*1024L*1024L)
                     throw new IOException("영상을 저장할 공간이 부족해요. 공간을 비운 뒤 다시 시도해 주세요.");

@@ -6,7 +6,7 @@ final class SearchRecentHistory {
 
     private SearchRecentHistory() {}
 
-    /** Show only while the field is focused and the IME is open (both screens). */
+    /** Show while the IME is open and the search field owns focus (home + results). */
     static boolean shouldShow(boolean imeVisible, boolean fieldFocused) {
         return imeVisible && fieldFocused;
     }
