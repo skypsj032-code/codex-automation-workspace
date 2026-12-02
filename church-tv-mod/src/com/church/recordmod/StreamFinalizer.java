@@ -112,6 +112,7 @@ public final class StreamFinalizer {
                 }
             }
             int samples = 0;
+            long audioFirstPts=-1,audioLastPts=-1,videoFirstPts=-1,videoLastPts=-1;
             while (true) {
                 if(Thread.currentThread().isInterrupted())throw new IOException("음성 준비가 중단되었습니다");
                 int originalTrack = extractor.getSampleTrackIndex();
@@ -162,12 +163,26 @@ public final class StreamFinalizer {
                         info.set(offset+header,frame-header,pts,extractor.getSampleFlags() & 1);
                         muxer.writeSampleData(mapped[originalTrack],buffer,info);
                         samples++;
+                        String trackMime=extractor.getTrackFormat(originalTrack).getString(MediaFormat.KEY_MIME);
+                        if(trackMime!=null&&trackMime.startsWith("audio/")){
+                            if(audioFirstPts<0)audioFirstPts=pts;
+                            audioLastPts=pts;
+                        }else if(trackMime!=null&&trackMime.startsWith("video/")){
+                            if(videoFirstPts<0)videoFirstPts=pts;
+                            videoLastPts=pts;
+                        }
                     }
                     offset+=frame;index++;
                 }while(offset<size);
                 if (!extractor.advance()) break;
             }
             if (samples == 0) throw new IOException("변환할 샘플이 없습니다");
+            long audioSpanUs=audioFirstPts>=0&&audioLastPts>=audioFirstPts?audioLastPts-audioFirstPts:-1;
+            long videoSpanUs=videoFirstPts>=0&&videoLastPts>=videoFirstPts?videoLastPts-videoFirstPts:-1;
+            long deltaUs=(audioLastPts>=0&&videoLastPts>=0)?Math.abs(audioLastPts-videoLastPts):-1;
+            android.util.Log.i("ChurchRecorder","REC_AV_SYNC remux audioPts="+audioFirstPts+".."+audioLastPts
+                +"us="+audioSpanUs+" videoPts="+videoFirstPts+".."+videoLastPts+"us="+videoSpanUs
+                +" endDeltaUs="+deltaUs+" samples="+samples);
         } catch (RuntimeException error) {
             throw new IOException("MP4/M4A 컨테이너 변환 실패: " + error.getMessage(), error);
         } finally {

@@ -84,6 +84,9 @@ public final class AppSettings {
     private static final WeakHashMap<Activity,Boolean> MENU_ATTACHED=new WeakHashMap<Activity,Boolean>();
     private static boolean registered=false;
     private static WeakReference<Activity> foreground=new WeakReference<Activity>(null);
+    static boolean appInForeground(){
+        return foreground.get()!=null;
+    }
     private AppSettings(){}
 
     public static SharedPreferences prefs(Context c) {

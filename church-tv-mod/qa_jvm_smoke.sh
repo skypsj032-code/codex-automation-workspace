@@ -18,6 +18,7 @@ if command -v javac >/dev/null; then compiler=(javac); else compiler=(java com.s
     "$root/src/com/church/recordmod/UsageStatsPolicy.java" \
     "$root/src/com/church/recordmod/FoldableScreen.java" \
     "$root/src/com/church/recordmod/SearchRecentHistory.java" \
+    "$root/src/com/church/recordmod/RecordingLimitPolicy.java" \
     "$root/src/com/church/recordmod/MpegTsAacDemux.java" \
     "$root/src/com/church/recordmod/AdtsFrames.java" \
     "$root/src/com/church/recordmod/AdtsDuration.java" \
@@ -29,6 +30,7 @@ if command -v javac >/dev/null; then compiler=(javac); else compiler=(java com.s
     "$root/tests/UsageStatsTest.java" \
     "$root/tests/FoldableLayoutTest.java" \
     "$root/tests/SearchRecentHistoryTest.java" \
+    "$root/tests/RecordingLimitPolicyTest.java" \
     "$root/tests/MpegTsAacDemuxTest.java" \
     "$root/tests/AdtsDurationTest.java" \
     "$root/tests/MpegTsAacDemuxIntegrationTest.java"
@@ -40,6 +42,7 @@ java -cp "$tmp" com.church.recordmod.SearchTrendsTest
 java -cp "$tmp" com.church.recordmod.UsageStatsTest
 java -cp "$tmp" com.church.recordmod.FoldableLayoutTest
 java -cp "$tmp" com.church.recordmod.SearchRecentHistoryTest
+java -cp "$tmp" com.church.recordmod.RecordingLimitPolicyTest
 java -cp "$tmp" com.church.recordmod.MpegTsAacDemuxTest
 java -cp "$tmp" com.church.recordmod.AdtsDurationTest
 java -cp "$tmp" com.church.recordmod.MpegTsAacDemuxIntegrationTest

@@ -1,5 +1,6 @@
 package com.church.recordmod;
 
+import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -101,8 +102,11 @@ public class RecordingService extends Service {
     private volatile boolean waitForLive;
     private volatile long liveWaitDeadlineMillis;
     private volatile long scheduledStopMillis;
+    private volatile long captureStartedElapsedRealtime;
+    private volatile long captureDeadlineElapsedRealtime;
     private volatile int scheduleId=-1;
     private volatile int captureLimitMinutes=0;
+    private static final int LIMIT_ALARM_REQUEST=9213;
     private volatile boolean fromQuickWidget=false;
     private volatile long startWallClock;
     private volatile long lastUiUpdate;
@@ -133,6 +137,11 @@ public class RecordingService extends Service {
     private final Runnable progressTick=new Runnable(){
         @Override public void run(){
             if(!running||finishingNow)return;
+            if(deadlineReached()&&activeNow){
+                logRecLimit("TICK_STOP","limit");
+                requestFinish(captureToken(),false);
+                return;
+            }
             if(captureStartElapsed>0)updateStatus();
             long now=SystemClock.elapsedRealtime();
             if(recordingAudioNow&&now-lastWearState>=10*60_000L){
@@ -189,11 +198,9 @@ public class RecordingService extends Service {
         scheduleId=intent.getIntExtra(EXTRA_SCHEDULE_ID,-1);
         fromQuickWidget=intent.hasExtra(EXTRA_WIDGET_DURATION_MINUTES);
         int configured=intent.getIntExtra(EXTRA_WIDGET_DURATION_MINUTES,0);
-        captureLimitMinutes=0;
-        if(scheduleId<0){
-            if(fromQuickWidget)captureLimitMinutes=Math.max(0,configured);
-            else if(MODE_AUDIO.equals(intent.getStringExtra(EXTRA_MODE)))captureLimitMinutes=AppSettings.audioDuration(this);
-        }
+        String recordMode=intent.getStringExtra(EXTRA_MODE);
+        captureLimitMinutes=RecordingLimitPolicy.resolveMinutes(scheduleId>=0,fromQuickWidget,configured,
+            MODE_AUDIO.equals(recordMode),AppSettings.audioDuration(this),AppSettings.widgetDuration(this));
         // Calendar reservations stop at their own absolute end time.
         // Widget duration is timed separately after the live stream opens.
         scheduledStopMillis=scheduleId>=0?liveWaitDeadlineMillis:0;
@@ -302,15 +309,24 @@ public class RecordingService extends Service {
             captureStartedAt=System.currentTimeMillis();
             boolean hls=isHls(workingUrl);
             captureNeedsRemux=audio || (hls && AppSettings.preferMp4(this));
-            // Start the duration timer when the stream opens.
+            captureStartedElapsedRealtime=SystemClock.elapsedRealtime();
             if(scheduleId<0 && captureLimitMinutes>0){
                 long recordStarted=System.currentTimeMillis();
                 scheduledStopMillis=recordStarted+captureLimitMinutes*60000L;
-                android.util.Log.i("ChurchRecorder",(fromQuickWidget?"WIDGET":"AUDIO")+"_RECORD_STOP_POLICY min="+
-                    captureLimitMinutes+" endsAt="+scheduledStopMillis);
+                captureDeadlineElapsedRealtime=RecordingLimitPolicy.deadlineElapsed(
+                    captureStartedElapsedRealtime,captureLimitMinutes);
+                armCaptureLimitAlarm();
+                logRecLimit("ARM","stream_open");
+            }else if(scheduleId>=0&&scheduledStopMillis>0){
+                captureDeadlineElapsedRealtime=0;
+                armCaptureLimitAlarm();
+                logRecLimit("ARM","schedule_end");
             }else if(fromQuickWidget && scheduleId<0){
                 scheduledStopMillis=0;
+                captureDeadlineElapsedRealtime=0;
                 android.util.Log.i("ChurchRecorder","WIDGET_RECORD_STOP_POLICY unlimited");
+            }else{
+                captureDeadlineElapsedRealtime=0;
             }
             // Record into durable app files, not an evictable cache. A process
             // kill or failed publication must not silently erase the capture.
@@ -325,8 +341,10 @@ public class RecordingService extends Service {
                 raw=new FileOutputStream(captured);
                 if(hls)recordHls(workingUrl,raw);else copy(workingUrl,raw);
             }catch(InterruptedException stop){
-                outcome=deadlineReached()?"설정한 녹화 시간이 끝났습니다":
-                    "녹화가 중지되었습니다";
+                if(deadlineReached()){
+                    logRecLimit("STOP","duration_limit");
+                    outcome="설정한 녹화 시간이 끝났습니다";
+                }else outcome="녹화가 중지되었습니다";
                 Thread.interrupted(); // clear interrupt so we can finalize the file
             }catch(Exception error){
                 captureError=error.getMessage()==null?error.getClass().getSimpleName():error.getMessage();
@@ -486,8 +504,10 @@ public class RecordingService extends Service {
             running=false;finishingNow=true;
             progressHandler.removeCallbacks(progressTick);
             resolveLive=false;waitForLive=false;liveWaitDeadlineMillis=0;
+            cancelCaptureLimitAlarm();
             scheduledStopMillis=0;scheduleId=-1;
             captureLimitMinutes=0;fromQuickWidget=false;
+            captureStartedElapsedRealtime=0;captureDeadlineElapsedRealtime=0;
             HttpURLConnection c=current;if(c!=null)c.disconnect();
             current=null;
             if(destStream!=null)try{destStream.close();}catch(IOException ignored){}
@@ -537,8 +557,54 @@ public class RecordingService extends Service {
     }
 
     private boolean deadlineReached(){
-        return scheduledStopMillis>0 &&
-            System.currentTimeMillis()>=scheduledStopMillis;
+        return RecordingLimitPolicy.reached(captureDeadlineElapsedRealtime,
+            SystemClock.elapsedRealtime(),scheduledStopMillis,System.currentTimeMillis());
+    }
+    private void logRecLimit(String phase,String reason){
+        PowerManager power=(PowerManager)getSystemService(POWER_SERVICE);
+        boolean screenOn=power!=null&&power.isInteractive();
+        boolean foreground=AppSettings.appInForeground();
+        long elapsed=captureStartedElapsedRealtime>0?
+            SystemClock.elapsedRealtime()-captureStartedElapsedRealtime:0;
+        android.util.Log.i("ChurchRecorder","REC_LIMIT phase="+phase+" reason="+reason
+            +" limitMin="+captureLimitMinutes
+            +" startedElapsed="+captureStartedElapsedRealtime
+            +" deadlineElapsed="+captureDeadlineElapsedRealtime
+            +" deadlineWall="+scheduledStopMillis
+            +" elapsedMs="+elapsed
+            +" screenOn="+screenOn+" appForeground="+foreground);
+    }
+    private void armCaptureLimitAlarm(){
+        if(scheduledStopMillis<=0&&captureDeadlineElapsedRealtime<=0)return;
+        try{
+            AlarmManager alarm=(AlarmManager)getSystemService(ALARM_SERVICE);
+            if(alarm==null)return;
+            Intent stop=new Intent(this,RecordingService.class);
+            stop.setAction(ACTION_STOP);
+            stop.putExtra(EXTRA_CAPTURE_TOKEN,captureToken());
+            int flags=PendingIntent.FLAG_UPDATE_CURRENT;
+            if(Build.VERSION.SDK_INT>=23)flags|=PendingIntent.FLAG_IMMUTABLE;
+            PendingIntent pending=PendingIntent.getService(this,LIMIT_ALARM_REQUEST,stop,flags);
+            long trigger=scheduledStopMillis>0?scheduledStopMillis:
+                System.currentTimeMillis()+(captureDeadlineElapsedRealtime-SystemClock.elapsedRealtime());
+            if(Build.VERSION.SDK_INT>=23)
+                alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,trigger,pending);
+            else alarm.setExact(AlarmManager.RTC_WAKEUP,trigger,pending);
+            logRecLimit("ALARM_ARM","atWall="+trigger);
+        }catch(Exception error){
+            android.util.Log.w("ChurchRecorder","REC_LIMIT alarm arm failed",error);
+        }
+    }
+    private void cancelCaptureLimitAlarm(){
+        try{
+            Intent stop=new Intent(this,RecordingService.class);
+            stop.setAction(ACTION_STOP);
+            int flags=PendingIntent.FLAG_UPDATE_CURRENT;
+            if(Build.VERSION.SDK_INT>=23)flags|=PendingIntent.FLAG_IMMUTABLE;
+            PendingIntent pending=PendingIntent.getService(this,LIMIT_ALARM_REQUEST,stop,flags);
+            AlarmManager alarm=(AlarmManager)getSystemService(ALARM_SERVICE);
+            if(alarm!=null)alarm.cancel(pending);
+        }catch(Exception ignored){}
     }
     private long captureLimitUs(){
         return captureLimitMinutes>0?captureLimitMinutes*60_000_000L:Long.MAX_VALUE;
@@ -794,6 +860,8 @@ public class RecordingService extends Service {
                             copyHlsSegment(seg,out);
                             seen.add(key);
                             newCount++;
+                            android.util.Log.i("ChurchRecorder","REC_AV_SYNC segment seq="+(sequence+segmentIndex-1)
+                                +" listedUs="+listedUs+" written="+written+" remainingUs="+rawRemainingUs);
                             if(rawRemainingUs!=Long.MAX_VALUE)rawRemainingUs-=listedUs;
                         }
                     }
@@ -828,6 +896,8 @@ public class RecordingService extends Service {
                 checkStorage();
                 hadNetworkInterruption=true;
                 failures++;
+                android.util.Log.w("ChurchRecorder","REC_AV_SYNC HLS_RETRY count="+failures
+                    +" written="+written+" remainingUs="+rawRemainingUs,network);
                 if(failures>5)throw new IOException("방송 연결 복구 실패: "+network.getMessage(),network);
                 android.util.Log.w("ChurchRecorder","REC_HLS_RETRY "+failures,network);
                 state="방송에 다시 연결하고 있어요";
@@ -879,7 +949,8 @@ public class RecordingService extends Service {
                 throw new IOException("방송 조각을 끝까지 받지 못했습니다");
             }
             android.util.Log.i("ChurchRecorder","HLS_SEGMENT_OK url="+url+" bytes="+received
-                +" elapsedMs="+(android.os.SystemClock.elapsedRealtime()-startedAt));
+                +" elapsedMs="+(android.os.SystemClock.elapsedRealtime()-startedAt)
+                +" totalWritten="+written);
             try(FileInputStream complete=new FileInputStream(part)){
                 byte[] bytes=new byte[32768];int count;
                 while((count=complete.read(bytes))!=-1)destination.write(bytes,0,count);
