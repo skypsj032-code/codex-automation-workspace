@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Requires church-tv-mod/hls/sample.ts (MPEG-TS). See church-tv-mod/hls/README.md.
 set -euo pipefail
 PKG=yonsei_church.yonsei.tv.mod
 APK=qa-apk/church_tv_mod_pip_background_recording.apk

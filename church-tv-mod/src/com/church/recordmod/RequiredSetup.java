@@ -6,7 +6,7 @@ import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.PowerManager;
 
-/** First-run essentials: battery exemption and notifications. */
+/** First-run essentials: battery exemption gates setup; notifications are optional. */
 final class RequiredSetup {
     static final String PREF_FORCE_SHOW = "setup_force_show";
     private static boolean sessionDismissed;
@@ -26,11 +26,11 @@ final class RequiredSetup {
         boolean force = AppSettings.prefs(context).getBoolean(PREF_FORCE_SHOW, false);
         if (force) return true;
         if (sessionDismissed) return false;
-        return !allComplete(context);
+        return !batteryDone(context);
     }
 
     static boolean allComplete(Context context) {
-        return batteryDone(context) && notificationsDone(context);
+        return batteryDone(context);
     }
 
     static boolean batteryDone(Context context) {

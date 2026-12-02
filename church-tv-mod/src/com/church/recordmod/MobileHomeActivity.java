@@ -769,24 +769,33 @@ public final class MobileHomeActivity extends Activity {
     private void applySearchHistoryPanel(LinearLayout panel,EditText field){
         if(panel==null||field==null)return;
         panel.animate().cancel();
-        if(imeKeyboardVisible){
+        boolean showRecent=imeKeyboardVisible||field.isFocused();
+        if(showRecent){
             renderRecentSearches(panel,field);
             if(panel.getChildCount()==0){
                 panel.setVisibility(View.GONE);
                 panel.setAlpha(1f);
                 return;
             }
-            if(panel.getVisibility()!=View.VISIBLE){
-                panel.setAlpha(0f);
-                panel.setVisibility(View.VISIBLE);
-            }
-            panel.animate().alpha(1f).setDuration(150).start();
+            panel.setVisibility(View.VISIBLE);
+            if(motionEnabled()){
+                if(panel.getAlpha()<1f)panel.setAlpha(0f);
+                panel.animate().alpha(1f).setDuration(150).withEndAction(()->panel.setAlpha(1f)).start();
+            }else panel.setAlpha(1f);
         }else if(panel.getVisibility()==View.VISIBLE){
-            panel.animate().alpha(0f).setDuration(150).withEndAction(()->{
+            if(motionEnabled()){
+                panel.animate().alpha(0f).setDuration(150).withEndAction(()->{
+                    panel.setVisibility(View.GONE);
+                    panel.setAlpha(1f);
+                }).start();
+            }else{
                 panel.setVisibility(View.GONE);
                 panel.setAlpha(1f);
-            }).start();
+            }
         }
+    }
+    private boolean motionEnabled(){
+        return Build.VERSION.SDK_INT<26||android.animation.ValueAnimator.areAnimatorsEnabled();
     }
     private String bottomNavTab(){
         if("home".equals(current))return "home";
@@ -3444,9 +3453,9 @@ public final class MobileHomeActivity extends Activity {
             if(focused){
                 InputMethodManager keyboard=(InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
                 if(keyboard!=null)keyboard.showSoftInput(field,InputMethodManager.SHOW_IMPLICIT);
-                handler.post(this::syncSearchHistoryPanels);
-                handler.postDelayed(this::syncSearchHistoryPanels,120);
             }
+            handler.post(this::syncSearchHistoryPanels);
+            if(focused)handler.postDelayed(this::syncSearchHistoryPanels,120);
         });
         return panel;
     }

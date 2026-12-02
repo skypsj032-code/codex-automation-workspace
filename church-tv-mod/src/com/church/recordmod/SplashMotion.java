@@ -48,8 +48,8 @@ public final class SplashMotion {
             int background=SplashAppearance.background(dark);
             Rect logoBounds=LogoReveal.findLogo(bitmap);
             if(!dark)bitmap=lightLogo(bitmap);
-            activity.getWindow().setStatusBarColor(!dark&&Build.VERSION.SDK_INT>=23?background:Color.BLACK);
-            activity.getWindow().setNavigationBarColor(!dark&&Build.VERSION.SDK_INT>=26?background:Color.BLACK);
+            activity.getWindow().setStatusBarColor(background);
+            activity.getWindow().setNavigationBarColor(background);
             View decor=activity.getWindow().getDecorView();
             int flags=decor.getSystemUiVisibility();
             if(Build.VERSION.SDK_INT>=23){
@@ -155,20 +155,17 @@ public final class SplashMotion {
             super.onDraw(canvas);
             startRevealWhenVisible();
             float density=getResources().getDisplayMetrics().density;
-            float sidePad=24*density;
-            float width=Math.min(getWidth()-sidePad*2,Math.min(getWidth()*.62f,320*density));
-            float height=width*bounds.height()/(float)Math.max(1,bounds.width());
-            if(height>getHeight()*.28f){height=getHeight()*.28f;width=height*bounds.width()/bounds.height();}
-            float x=(getWidth()-width)/2f,y=(getHeight()-height)/2f+(1-reveal)*10*density;
+            float sidePad=32*density;
+            float maxW=Math.max(1f,getWidth()-sidePad*2);
+            float maxH=Math.max(1f,getHeight()*.24f);
+            float scale=Math.min(maxW/bounds.width(),maxH/bounds.height());
+            float width=bounds.width()*scale;
+            float height=bounds.height()*scale;
+            float x=(getWidth()-width)/2f;
+            float y=(getHeight()-height)/2f;
             RectF target=new RectF(x,y,x+width,y+height);
-            int layer=canvas.saveLayer(target,null);
-            imagePaint.setAlpha((int)(255*Math.min(1,reveal*3)));
+            imagePaint.setAlpha((int)(255*Math.min(1f,reveal)));
             canvas.drawBitmap(bitmap,bounds,target,imagePaint);
-            float feather=Math.max(1,30*density),edge=x+(width+feather)*reveal;
-            mask.setShader(new LinearGradient(edge-feather,0,edge,0,Color.WHITE,Color.TRANSPARENT,Shader.TileMode.CLAMP));
-            mask.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
-            canvas.drawRect(target,mask);mask.setXfermode(null);mask.setShader(null);
-            canvas.restoreToCount(layer);
         }
         boolean deferHome(Activity activity){
             long now=SystemClock.elapsedRealtime();
