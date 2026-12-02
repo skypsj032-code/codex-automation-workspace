@@ -9,21 +9,23 @@ if [[ -z "$SDK" || ! -d "$SDK/platforms" ]]; then
 fi
 ANDROID_JAR="$(find "$SDK/platforms" -name android.jar | sort -V | tail -n 1)"
 [[ -f "$ANDROID_JAR" ]] || { echo "android.jar not found under $SDK/platforms" >&2; exit 1; }
-WEAR_JAR="$root/wear/build/phone-wear-libraries/com.google.android.gms_play-services-wearable-18.2.0.jar"
-if [[ ! -f "$WEAR_JAR" ]]; then
+LIBS="$root/wear/build/phone-wear-libraries"
+if [[ ! -d "$LIBS" ]] || [[ -z "$(find "$LIBS" -maxdepth 1 \( -name '*.aar' -o -name '*.jar' \) -print -quit)" ]]; then
   if command -v gradle >/dev/null 2>&1; then
     gradle -p "$root/wear" -q copyPhoneWearLibraries
   elif [[ -x "$root/wear/gradlew" ]]; then
     "$root/wear/gradlew" -p "$root/wear" -q copyPhoneWearLibraries
   else
-    echo "Wear library jar missing; run: gradle -p church-tv-mod/wear copyPhoneWearLibraries" >&2
+    echo "Wear libraries missing; run: gradle -p church-tv-mod/wear copyPhoneWearLibraries" >&2
     exit 1
   fi
 fi
-WEAR_JAR="$(find "$root/wear/build/phone-wear-libraries" -name 'play-services-wearable-*.jar' | head -n 1)"
-[[ -f "$WEAR_JAR" ]] || { echo "play-services-wearable jar not found" >&2; exit 1; }
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
+WEAR_JAR="$tmp/phone-wear.jar"
+mkdir -p "$tmp/decoded/res"
+python3 "$root/wear/phone-deps.py" stage "$LIBS" "$tmp/decoded" "$WEAR_JAR"
+[[ -s "$WEAR_JAR" ]] || { echo "phone-wear.jar not built from Wear AARs/jars" >&2; exit 1; }
 if command -v javac >/dev/null; then compiler=(javac); else compiler=(java com.sun.tools.javac.Main); fi
 mapfile -d '' sources < <(find "$root/src" "$root/wear/src/shared/java" -name '*.java' -print0)
 "${compiler[@]}" -source 8 -target 8 -encoding UTF-8 -cp "$ANDROID_JAR:$WEAR_JAR" -d "$tmp" "${sources[@]}"

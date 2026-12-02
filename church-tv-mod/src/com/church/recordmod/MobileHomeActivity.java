@@ -105,7 +105,6 @@ public final class MobileHomeActivity extends Activity {
     private LinearLayout homeSearchBar,homeSearchHistory;
     private Button homeEdit;
     private TextView appTitle;
-    private android.widget.ImageView appLogo;
     private boolean homeEditing;
     private final java.util.Map<HomeLayout.Card,HomeTile> homeTiles=new java.util.EnumMap<>(HomeLayout.Card.class);
     private Button addHomeCard;
@@ -612,15 +611,12 @@ public final class MobileHomeActivity extends Activity {
         LinearLayout head=row();
         appHeader=head;
         head.setPadding(dp(19),dp(6),dp(12),dp(3));
-        android.widget.ImageView logo=new android.widget.ImageView(this);
-        appLogo=logo;
-        int launcherIcon=getResources().getIdentifier("church_launcher_record","drawable",getPackageName());
-        if(launcherIcon!=0)logo.setImageResource(launcherIcon);
-        logo.setContentDescription("로고스박스");
-        logo.setAdjustViewBounds(true);
-        logo.setScaleType(android.widget.ImageView.ScaleType.FIT_START);
-        if(Build.VERSION.SDK_INT>=28)logo.setAccessibilityHeading(true);
-        logo.setAccessibilityDelegate(new View.AccessibilityDelegate(){
+        TextView big=text("로고스박스",32,AppleStyle.INK,true);
+        appTitle=big;
+        big.setIncludeFontPadding(false);
+        big.setContentDescription("로고스박스");
+        if(Build.VERSION.SDK_INT>=28)big.setAccessibilityHeading(true);
+        big.setAccessibilityDelegate(new View.AccessibilityDelegate(){
             @Override public void onInitializeAccessibilityNodeInfo(View view,
                 android.view.accessibility.AccessibilityNodeInfo info){
                 super.onInitializeAccessibilityNodeInfo(view,info);
@@ -637,12 +633,7 @@ public final class MobileHomeActivity extends Activity {
                 return super.performAccessibilityAction(view,action,args);
             }
         });
-        LinearLayout.LayoutParams logoParams=new LinearLayout.LayoutParams(0,-2,1);
-        logoParams.height=dp(40);
-        head.addView(logo,logoParams);
-        appTitle=text("홈 편집",24,AppleStyle.INK,true);
-        appTitle.setVisibility(View.GONE);
-        head.addView(appTitle,new LinearLayout.LayoutParams(0,-2,1));
+        head.addView(big,new LinearLayout.LayoutParams(0,-2,1));
         homeEdit=AppleStyle.button(this,"완료",true);
         homeEdit.setTextSize(13);
         homeEdit.setMinimumHeight(dp(48));
@@ -1607,9 +1598,8 @@ public final class MobileHomeActivity extends Activity {
     }
 
     private void updateHomeEditHeader(){
-        if(appLogo!=null)appLogo.setVisibility(homeEditing?View.GONE:View.VISIBLE);
-        appTitle.setVisibility(homeEditing?View.VISIBLE:View.GONE);
-        if(homeEditing)appTitle.setText("홈 편집");
+        appTitle.setText(homeEditing?"홈 편집":"로고스박스");
+        appTitle.setTextSize(homeEditing?24:32);
         homeEdit.setVisibility(homeEditing?View.VISIBLE:View.GONE);
         addHomeCard.setVisibility(homeEditing?View.VISIBLE:View.GONE);
         addHomeCard.setEnabled(homeCards.size()<HomeLayout.Card.values().length);
