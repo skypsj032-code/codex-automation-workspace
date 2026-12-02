@@ -121,6 +121,34 @@ final class OfflineStore {
             throw new IOException("다운로드 파일이 없거나 손상되었습니다");
         return file;
     }
+    static synchronized String renameDisplayTitle(Context context,Uri uri,String targetFullName)throws IOException{
+        Item item=find(context,uri);
+        if(item==null)throw new IOException("다운로드 파일을 찾지 못했습니다");
+        int dot=item.filename.lastIndexOf('.');
+        String ext=dot>=0?item.filename.substring(dot):"";
+        String base=targetFullName==null?"":targetFullName.trim();
+        if(!ext.isEmpty()&&base.toLowerCase(java.util.Locale.ROOT).endsWith(ext.toLowerCase(java.util.Locale.ROOT)))
+            base=base.substring(0,base.length()-ext.length()).trim();
+        if(base.length()==0)throw new IOException("이름을 입력해 주세요");
+        if(base.length()>160)base=base.substring(0,160).trim();
+        File meta=new File(directory(context),item.filename+".json");
+        try{
+            byte[] bytes=new byte[(int)meta.length()];
+            try(FileInputStream in=new FileInputStream(meta)){
+                int at=0,n;while(at<bytes.length&&(n=in.read(bytes,at,bytes.length-at))>0)at+=n;
+                if(at!=bytes.length)throw new IOException("다운로드 정보를 읽지 못했습니다");
+            }
+            JSONObject json=new JSONObject(new String(bytes,"UTF-8"));
+            json.put("title",base);
+            File pending=new File(directory(context),item.filename+".json.tmp");
+            try(FileOutputStream out=new FileOutputStream(pending)){
+                out.write(json.toString().getBytes("UTF-8"));out.flush();out.getFD().sync();
+            }
+            if(!pending.renameTo(meta))throw new IOException("다운로드 이름을 저장하지 못했습니다");
+            return base+ext;
+        }catch(IOException error){throw error;}
+        catch(Exception error){throw new IOException("다운로드 이름을 저장하지 못했습니다",error);}
+    }
     static synchronized boolean remove(Context context,Uri uri)throws IOException{
         Item item=find(context,uri);
         if(item==null)return false;

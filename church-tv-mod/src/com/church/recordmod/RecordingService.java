@@ -848,6 +848,14 @@ public class RecordingService extends Service {
         try{
             connection=connect(url);
             long expected=connection.getContentLengthLong(),received=0;
+            String responseLength=connection.getHeaderField("Content-Length");
+            String transferEncoding=connection.getHeaderField("Transfer-Encoding");
+            android.util.Log.i("ChurchRecorder","HLS_SEGMENT_GET url="+url
+                +" code="+connection.getResponseCode()
+                +" expected="+expected+" headerCL="+responseLength
+                +" transfer="+(transferEncoding==null?"":transferEncoding)
+                +" ua="+connection.getRequestProperty("User-Agent")
+                +" accept="+connection.getRequestProperty("Accept-Encoding"));
             try(InputStream input=connection.getInputStream();FileOutputStream temp=new FileOutputStream(part)){
                 byte[] bytes=new byte[32768];int count;
                 while(running&&!Thread.currentThread().isInterrupted()&&!deadlineReached()&&
@@ -859,7 +867,12 @@ public class RecordingService extends Service {
                 temp.flush();
             }
             if(!running||Thread.currentThread().isInterrupted()||deadlineReached())throw new InterruptedException();
-            if(received<=0||(expected>=0&&received!=expected))throw new IOException("방송 조각을 끝까지 받지 못했습니다");
+            if(received<=0||(expected>=0&&received!=expected)){
+                android.util.Log.w("ChurchRecorder","HLS_SEGMENT_INCOMPLETE url="+url
+                    +" received="+received+" expected="+expected+" headerCL="+responseLength);
+                throw new IOException("방송 조각을 끝까지 받지 못했습니다");
+            }
+            android.util.Log.i("ChurchRecorder","HLS_SEGMENT_OK url="+url+" bytes="+received);
             try(FileInputStream complete=new FileInputStream(part)){
                 byte[] bytes=new byte[32768];int count;
                 while((count=complete.read(bytes))!=-1)destination.write(bytes,0,count);

@@ -530,16 +530,22 @@ public final class RecordingLibraryActivity extends Activity {
         entries.addView(line,block(0,0));
     }
     private void showActions(Entry entry){
-        String[] options=entry.offline?new String[]{"재생","NotebookLM으로 보내기","공유","삭제"}:entry.isAudio()?
+        String[] options=entry.offline?
+            new String[]{"재생","이름 변경","NotebookLM으로 보내기","공유","삭제"}:entry.isAudio()?
             new String[]{"재생","이름 변경","음성 편집","NotebookLM으로 보내기","공유","삭제"}:
             new String[]{"재생","이름 변경","NotebookLM으로 보내기","공유","삭제"};
         AppleStyle.showFileOptions(this,entry.name,options,(dialog,which)->{
                 String selected=options[which];
                 if("재생".equals(selected))open(entry);
                 else if("이름 변경".equals(selected)){
+                    String filename=entry.name;
+                    if(entry.offline){
+                        OfflineStore.Item saved=OfflineStore.find(this,entry.uri);
+                        if(saved!=null)filename=saved.displayName();
+                    }
                     Intent i=new Intent(this,RecordingNameActivity.class);
                     i.putExtra(RecordingNameActivity.EXTRA_DIRECT_URI,entry.uri.toString());
-                    i.putExtra(RecordingNameActivity.EXTRA_DIRECT_NAME,entry.name);
+                    i.putExtra(RecordingNameActivity.EXTRA_DIRECT_NAME,filename);
                     i.putExtra(RecordingNameActivity.EXTRA_DIRECT_MIME,entry.mime);
                     LogosMotion.start(this,i);
                 }else if("음성 편집".equals(selected)){

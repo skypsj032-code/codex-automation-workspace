@@ -17,7 +17,7 @@ def main():
     assert segment and segment[0]==0x47, "expected MPEG-TS sample"
     started=time.monotonic()
     class Handler(BaseHTTPRequestHandler):
-        protocol_version="HTTP/1.0"
+        protocol_version="HTTP/1.1"
         def _write_body(self,body):
             for i in range(0,len(body),CHUNK):
                 self.wfile.write(body[i:i+CHUNK])
@@ -84,7 +84,8 @@ def main():
                 first=max(0,seq-3)
                 lines=["#EXTM3U","#EXT-X-VERSION:3","#EXT-X-TARGETDURATION:2",
                        "#EXT-X-MEDIA-SEQUENCE:"+str(first)]
-                for n in range(first,seq+1):
+                # Only publish closed segments; the live edge stays off the playlist.
+                for n in range(first,max(first,seq)):
                     lines.extend(["#EXTINF:2.0,",f"part{n:08d}.ts"])
                 body=("\n".join(lines)+"\n").encode()
                 kind="application/vnd.apple.mpegurl"
