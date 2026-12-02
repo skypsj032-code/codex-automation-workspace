@@ -845,10 +845,14 @@ public class RecordingService extends Service {
         try{part=File.createTempFile("church_segment_",".part",base);}
         catch(IOException error){throw new RecordingStorageException("방송 조각 저장 위치 오류",error);}
         HttpURLConnection connection=null;
+        long startedAt=android.os.SystemClock.elapsedRealtime();
+        long expected=-1;
+        long received=0;
+        String responseLength=null;
         try{
             connection=connect(url);
-            long expected=connection.getContentLengthLong(),received=0;
-            String responseLength=connection.getHeaderField("Content-Length");
+            expected=connection.getContentLengthLong();
+            responseLength=connection.getHeaderField("Content-Length");
             String transferEncoding=connection.getHeaderField("Transfer-Encoding");
             android.util.Log.i("ChurchRecorder","HLS_SEGMENT_GET url="+url
                 +" code="+connection.getResponseCode()
@@ -868,17 +872,27 @@ public class RecordingService extends Service {
             }
             if(!running||Thread.currentThread().isInterrupted()||deadlineReached())throw new InterruptedException();
             if(received<=0||(expected>=0&&received!=expected)){
+                long elapsed=android.os.SystemClock.elapsedRealtime()-startedAt;
                 android.util.Log.w("ChurchRecorder","HLS_SEGMENT_INCOMPLETE url="+url
-                    +" received="+received+" expected="+expected+" headerCL="+responseLength);
+                    +" received="+received+" expected="+expected+" headerCL="+responseLength
+                    +" elapsedMs="+elapsed);
                 throw new IOException("방송 조각을 끝까지 받지 못했습니다");
             }
-            android.util.Log.i("ChurchRecorder","HLS_SEGMENT_OK url="+url+" bytes="+received);
+            android.util.Log.i("ChurchRecorder","HLS_SEGMENT_OK url="+url+" bytes="+received
+                +" elapsedMs="+(android.os.SystemClock.elapsedRealtime()-startedAt));
             try(FileInputStream complete=new FileInputStream(part)){
                 byte[] bytes=new byte[32768];int count;
                 while((count=complete.read(bytes))!=-1)destination.write(bytes,0,count);
                 destination.flush();
             }catch(IOException error){throw new RecordingStorageException("녹화 원본 저장 오류",error);}
             reportCaptured(received);
+        }catch(Exception error){
+            long elapsed=android.os.SystemClock.elapsedRealtime()-startedAt;
+            android.util.Log.w("ChurchRecorder","HLS_SEGMENT_FAIL url="+url
+                +" received="+received+" expected="+expected
+                +" headerCL="+(responseLength==null?"":responseLength)
+                +" elapsedMs="+elapsed,error);
+            throw error;
         }finally{
             if(connection!=null)connection.disconnect();
             current=null;

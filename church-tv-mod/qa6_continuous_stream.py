@@ -19,10 +19,20 @@ def main():
     class Handler(BaseHTTPRequestHandler):
         protocol_version="HTTP/1.1"
         def _write_body(self,body):
-            for i in range(0,len(body),CHUNK):
-                self.wfile.write(body[i:i+CHUNK])
-            self.wfile.flush()
+            sent=0
+            try:
+                for i in range(0,len(body),CHUNK):
+                    chunk=body[i:i+CHUNK]
+                    self.wfile.write(chunk)
+                    sent+=len(chunk)
+                self.wfile.flush()
+                return sent
+            except (BrokenPipeError, ConnectionResetError) as error:
+                print(f"QA6_IO_ABORT path={self.path} sent={sent}/{len(body)} reason={error}",
+                      flush=True)
+                raise
         def send_entity(self,body,kind,playlist=False):
+            self.close_connection=True
             total=len(body)
             rng=self.headers.get("Range")
             if playlist:
@@ -42,7 +52,8 @@ def main():
                 self.send_header("Cache-Control","no-cache")
                 self.send_header("Connection","close")
                 self.end_headers()
-                self._write_body(body)
+                sent=self._write_body(body)
+                print(f"QA6_PLAYLIST_BYTES path={self.path} sent={sent}/{total} close",flush=True)
                 return
             if rng:
                 m=re.fullmatch(r"bytes=(\d+)-(\d*)",rng.strip())
@@ -68,7 +79,8 @@ def main():
                         self.send_header("Accept-Ranges","bytes")
                         self.send_header("Connection","close")
                         self.end_headers()
-                        self._write_body(chunk)
+                        sent=self._write_body(chunk)
+                        print(f"QA6_RANGE_BYTES path={self.path} sent={sent}/{len(chunk)} close",flush=True)
                         return
             self.send_response(200)
             self.send_header("Content-Type",kind)
@@ -77,7 +89,8 @@ def main():
             self.send_header("Cache-Control","no-store")
             self.send_header("Connection","close")
             self.end_headers()
-            self._write_body(body)
+            sent=self._write_body(body)
+            print(f"QA6_SEGMENT_BYTES path={self.path} sent={sent}/{total} close",flush=True)
         def do_GET(self):
             if self.path in ("/live.m3u8","/"):
                 seq=max(0,int((time.monotonic()-started)/2))
@@ -95,7 +108,8 @@ def main():
                 body=segment
                 kind="video/mp2t"
                 try:self.send_entity(body,kind,playlist=False)
-                except BrokenPipeError:pass
+                except (BrokenPipeError, ConnectionResetError) as error:
+                    print(f"QA6_SEGMENT_CLOSE path={self.path} reason={error}",flush=True)
             else:
                 self.send_error(404)
         def log_message(self,fmt,*args):

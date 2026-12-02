@@ -211,6 +211,7 @@ final class MiniPlaybackBar extends LinearLayout {
             audioSymbol.setVisibility(VISIBLE);
         }else if(surface==null){
             audioSymbol.setVisibility(GONE);
+            android.util.Log.i("LogosboxPlayer","MINI_CREATE_SURFACE");
             surface=new PersistentVideoSurface(activity);
             surface.setContentDescription("재생 중인 영상 화면");
             surface.setOnClickListener(v->openPlayer());
@@ -265,6 +266,7 @@ final class MiniPlaybackBar extends LinearLayout {
     }
     void releaseSurface(){
         if(surface!=null){
+            android.util.Log.i("LogosboxPlayer","MINI_RELEASE_SURFACE");
             surface.disposeSurface();videoHost.removeView(surface);surface=null;
         }
     }

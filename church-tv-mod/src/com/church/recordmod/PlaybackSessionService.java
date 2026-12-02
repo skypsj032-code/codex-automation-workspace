@@ -97,7 +97,17 @@ public final class PlaybackSessionService extends Service {
     public static void removeView(PersistentVideoSurface view){
         if(currentView.get()==view)currentView.clear();
         PlaybackSessionService srv=active;
-        if(srv!=null && srv.surface==view.getHolder())srv.attach(null);
+        if(srv==null)return;
+        SurfaceHolder lost=view.getHolder();
+        if(srv.surface!=lost)return;
+        PersistentVideoSurface keeper=currentView.get();
+        if(keeper!=null&&keeper!=view&&keeper.hasSurface()){
+            playerLog("SURFACE_HANDOFF from="+view+" to="+keeper);
+            srv.attach(keeper.getHolder());
+            return;
+        }
+        playerLog("SURFACE_DETACH view="+view);
+        srv.attach(null);
     }
     public static void start(Context context,String url,String title,boolean live){
         start(context,url,title,live,null);
@@ -387,13 +397,27 @@ public final class PlaybackSessionService extends Service {
 
     public void attach(SurfaceHolder newSurface){
         if(destroyed)return;
+        if(surface==newSurface){
+            playerLog("SURFACE_ATTACH_NOOP same="+(newSurface!=null));
+            return;
+        }
+        SurfaceHolder previous=surface;
         surface=newSurface;
+        playerLog("SURFACE_ATTACH from="+previous+" to="+newSurface
+            +" playing="+isPlaying()+" live="+live);
         if(media!=null){
             try{media.setDisplay(newSurface);}
-            catch(Exception error){Log.w(TAG,"Video surface attachment failed",error);}
+            catch(Exception error){
+                playerLog("SURFACE_ATTACH_FAIL "+error.getMessage());
+                Log.w(TAG,"Video surface attachment failed",error);
+            }
         }
     }
+    private static void playerLog(String message){
+        Log.i("LogosboxPlayer",message);
+    }
     public void userPause(){
+        playerLog("USER_PAUSE playing="+isPlaying()+" live="+live);
         Log.i(TAG,"USER_PAUSE pressed");
         manuallyPaused=true;
         if(media!=null&&ready){
@@ -404,6 +428,7 @@ public final class PlaybackSessionService extends Service {
         dispatchState();
     }
     public void userResume(){
+        playerLog("USER_RESUME prepared="+ready+" live="+live);
         Log.i(TAG,"USER_RESUME pressed");
         manuallyPaused=false;
         if(media!=null&&ready){

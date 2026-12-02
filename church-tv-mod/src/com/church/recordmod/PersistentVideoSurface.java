@@ -63,15 +63,22 @@ public final class PersistentVideoSurface extends SurfaceView
 
     @Override protected void onAttachedToWindow(){
         super.onAttachedToWindow();
-        if(!disposed)PlaybackSessionService.attachView(this);
+        if(!disposed){
+            android.util.Log.i("LogosboxPlayer","VIEW_ATTACH");
+            PlaybackSessionService.attachView(this);
+        }
     }
     @Override protected void onDetachedFromWindow(){
+        android.util.Log.i("LogosboxPlayer","VIEW_DETACH");
         PlaybackSessionService.removeView(this);
         super.onDetachedFromWindow();
     }
     @Override public void surfaceCreated(SurfaceHolder holder){
         surfaceReady=true;
-        if(!disposed)PlaybackSessionService.attachView(this);
+        if(!disposed){
+            android.util.Log.i("LogosboxPlayer","SURFACE_CREATED");
+            PlaybackSessionService.attachView(this);
+        }
     }
     @Override public void surfaceChanged(SurfaceHolder holder,int format,int width,int height){
         surfaceReady=true;
@@ -79,6 +86,7 @@ public final class PersistentVideoSurface extends SurfaceView
     }
     @Override public void surfaceDestroyed(SurfaceHolder holder){
         surfaceReady=false;
+        android.util.Log.i("LogosboxPlayer","SURFACE_DESTROYED");
         // An older Activity can lose its surface after Home has attached a
         // new one. Detach only if THIS view still owns the service surface.
         PlaybackSessionService.removeView(this);
