@@ -13,7 +13,7 @@ final class MiniPlaybackShell {
     private MiniPlaybackBar bar;
     private final Runnable poll = new Runnable() {
         @Override public void run() {
-            if (bar != null && bar.getVisibility() != View.GONE) bar.refresh();
+            if (bar != null) bar.refresh();
             ui.postDelayed(this, UiPolling.MINI_PLAYER_MS);
         }
     };

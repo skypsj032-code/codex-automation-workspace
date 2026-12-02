@@ -194,7 +194,7 @@ public final class MobileHomeActivity extends Activity {
     private final Runnable miniPlayerPoll=new Runnable(){
         @Override public void run(){
             if(!foreground)return;
-            if(miniPlayer!=null&&miniPlayer.getVisibility()==View.VISIBLE){
+            if(miniPlayer!=null){
                 miniPlayer.refresh();refreshMiniPipParams();
             }
             handler.postDelayed(this,UiPolling.MINI_PLAYER_MS);

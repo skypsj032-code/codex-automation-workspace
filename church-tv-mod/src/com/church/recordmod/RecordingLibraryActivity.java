@@ -105,6 +105,10 @@ public final class RecordingLibraryActivity extends Activity {
     }
     @Override public void onCreate(Bundle b){
         renderedDark=AppleStyle.prepare(this);super.onCreate(b);
+        if(b!=null){
+            filter=b.getString("library_filter",filter);
+            downloadJobsExpanded=b.getBoolean("library_download_jobs",downloadJobsExpanded);
+        }
         notebookSelection=getIntent()!=null&&getIntent().getBooleanExtra("notebook_select",false);
         recordingReadyReceiver=new BroadcastReceiver(){
             @Override public void onReceive(Context context,Intent intent){show();}
@@ -114,6 +118,11 @@ public final class RecordingLibraryActivity extends Activity {
             registerReceiver(recordingReadyReceiver,ready,Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(recordingReadyReceiver,ready);
         show();
+    }
+    @Override protected void onSaveInstanceState(Bundle out){
+        out.putString("library_filter",filter);
+        out.putBoolean("library_download_jobs",downloadJobsExpanded);
+        super.onSaveInstanceState(out);
     }
     @Override protected void onDestroy(){
         if(recordingReadyReceiver!=null){
