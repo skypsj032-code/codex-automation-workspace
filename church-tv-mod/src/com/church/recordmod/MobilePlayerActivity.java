@@ -43,6 +43,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
     private FrameLayout videoFrame;
     private MiniVideoHandoff miniHandoff;
     private FrameLayout displayRoot;
+    private FrameLayout phoneColumn;
     private MediaController nativeController;
     private FullscreenPlayer fullscreen;
     public boolean isFullscreenPlayerActive(){return fullscreen!=null&&fullscreen.isActive();}
@@ -268,6 +269,8 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         displayRoot=frame;
         frame.setBackgroundColor(AppleStyle.CANVAS);
         setContentView(frame);
+        phoneColumn=new FrameLayout(this);
+        frame.addView(phoneColumn,FoldableLayout.shellLayoutParams(this));
         ScrollView sc=new ScrollView(this);
         scroller=sc;
         sc.setFillViewport(true);
@@ -275,7 +278,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         root.setPadding(dp(16),dp(12),dp(16),dp(24));
         root.setClipToPadding(false);
         sc.addView(root,new ScrollView.LayoutParams(-1,-2));
-        frame.addView(sc,new FrameLayout.LayoutParams(-1,-1));
+        phoneColumn.addView(sc,new FrameLayout.LayoutParams(-1,-1));
 
         LinearLayout bar=row();
         topBar=bar;
@@ -302,7 +305,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         video.setKeepScreenOn(true);
         // Render media in a stable top-level layer. The scrollable phone UI is
         // hidden in PiP, while video retains its SurfaceView and fills PiP.
-        frame.addView(video,new FrameLayout.LayoutParams(-1,dp(220)));
+        phoneColumn.addView(video,new FrameLayout.LayoutParams(-1,dp(220)));
         area.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,oright,obottom)->positionVideo());
         if(Build.VERSION.SDK_INT>=23)sc.setOnScrollChangeListener((v,x,y,oldX,oldY)->positionVideo());
         root.addView(area,videoLayout());
@@ -936,6 +939,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         if(fullscreen!=null&&fullscreen.isActive()){
             fullscreen.onConfigurationChanged();return;
         }
+        if(phoneColumn!=null)FoldableLayout.relayoutShell(this,phoneColumn);
         if(videoFrame!=null && !inPip){
             videoFrame.setLayoutParams(videoLayout());
             videoFrame.post(this::positionVideo);

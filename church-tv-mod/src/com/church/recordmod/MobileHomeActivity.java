@@ -76,6 +76,7 @@ public final class MobileHomeActivity extends Activity {
     private LinearLayout bottomTabs;
     private FrameLayout contentStage;
     private LinearLayout appFrame,appHeader;
+    private FrameLayout wideRoot;
     private View navDivider;
     private MiniPlaybackBar miniPlayer;
     private boolean inMiniPip,miniPipExitPending,internalNavigation,keepAudioFromPip;
@@ -359,6 +360,10 @@ public final class MobileHomeActivity extends Activity {
         out.putString("sermon_topic",sermonTopic);
         super.onSaveInstanceState(out);
     }
+    @Override public void onConfigurationChanged(Configuration configuration){
+        super.onConfigurationChanged(configuration);
+        if(appFrame!=null)FoldableLayout.relayoutShell(this,appFrame);
+    }
     private static String categoryTitle(String key){
         if("B139".equals(key))return "예배";
         if("B140".equals(key))return "찬양";
@@ -616,7 +621,6 @@ public final class MobileHomeActivity extends Activity {
         LinearLayout all=column();
         appFrame=all;
         all.setBackgroundColor(AppleStyle.CANVAS);
-        setContentView(all);
         LinearLayout head=row();
         appHeader=head;
         head.setPadding(dp(19),dp(6),dp(12),dp(3));
@@ -702,6 +706,8 @@ public final class MobileHomeActivity extends Activity {
         bottomTabs.setBackgroundColor(AppleStyle.SURFACE);
         all.addView(bottomTabs,new LinearLayout.LayoutParams(-1,-2));
         rebuildTabs();
+        wideRoot=FoldableLayout.attach(this,all);
+        setContentView(wideRoot);
     }
     private void rebuildTabs(){
         updateHomeEditHeader();

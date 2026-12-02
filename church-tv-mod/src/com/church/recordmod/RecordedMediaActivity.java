@@ -46,6 +46,8 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
     private MediaController nativeController;
     public boolean isFullscreenPlayerActive(){return fullscreen!=null&&fullscreen.isActive();}
     private FrameLayout rootFrame;
+    private LinearLayout phoneShell;
+    private FrameLayout wideRoot;
     private FrameLayout videoSlot;
     private MediaPlayer audio;
     private AudioManager audioManager;
@@ -169,12 +171,13 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
         FrameLayout frame=new FrameLayout(this);
         rootFrame=frame;
         frame.setBackgroundColor(AppleStyle.CANVAS);
-        LinearLayout shell=new LinearLayout(this);
-        shell.setOrientation(LinearLayout.VERTICAL);
-        shell.setBackgroundColor(AppleStyle.CANVAS);
-        shell.addView(frame,new LinearLayout.LayoutParams(-1,0,1));
-        miniPlayback.dock(shell);
-        setContentView(shell);
+        phoneShell=new LinearLayout(this);
+        phoneShell.setOrientation(LinearLayout.VERTICAL);
+        phoneShell.setBackgroundColor(AppleStyle.CANVAS);
+        phoneShell.addView(frame,new LinearLayout.LayoutParams(-1,0,1));
+        miniPlayback.dock(phoneShell);
+        wideRoot=FoldableLayout.attach(this,phoneShell);
+        setContentView(wideRoot);
         ScrollView contentScroll=new ScrollView(this);
         contentScroll.setFillViewport(true);
         contentScroll.setVerticalScrollBarEnabled(true);
@@ -803,6 +806,7 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
     }
     @Override public void onConfigurationChanged(Configuration conf){
         super.onConfigurationChanged(conf);
+        if(phoneShell!=null)FoldableLayout.relayoutShell(this,phoneShell);
         if(fullscreen!=null&&fullscreen.isActive())fullscreen.onConfigurationChanged();
         else if(videoSlot!=null)videoSlot.post(this::positionVideo);
     }
