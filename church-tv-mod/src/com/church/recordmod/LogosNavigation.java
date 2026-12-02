@@ -19,7 +19,7 @@ import android.widget.TextView;
 public final class LogosNavigation {
     public interface Handler {void open(String tab);}
     private static final String[] IDS={"home","live","library","more"};
-    private static final String[] TITLES={"홈","라이브","보관함","더보기"};
+    private static final String[] TITLES={"홈","라이브","보관함","영상 검색"};
     private LogosNavigation(){}
 
     public static void fill(Activity activity,LinearLayout bar,String active,Handler handler){

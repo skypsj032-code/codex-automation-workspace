@@ -63,7 +63,7 @@ public final class SavedPlaybackRecovery {
                         throw new IOException("재생 복구가 중단됐습니다");
                     out.write(block,0,count);total+=count;
                     if(folder.getUsableSpace()<24L*1024L*1024L)
-                        throw new IOException("녹화파일 복구 중 저장공간이 부족합니다");
+                        throw new IOException("녹화 파일 복구 중 저장공간이 부족해요");
                     if(progress!=null && length>0 && total%(8*1024*1024)<131072)
                         progress.update("원본 파일 확인 중 · "+(int)(total*100/length)+"%");
                 }

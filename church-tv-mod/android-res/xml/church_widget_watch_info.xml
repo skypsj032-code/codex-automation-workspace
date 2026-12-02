@@ -4,4 +4,5 @@
     android:targetCellWidth="2" android:targetCellHeight="2"
     android:initialLayout="@layout/church_widget_watch"
     android:previewLayout="@layout/church_widget_watch"
+    android:previewImage="@drawable/church_widget_bg"
     android:widgetCategory="home_screen" android:updatePeriodMillis="0"/>

@@ -106,17 +106,7 @@ public final class RecordingNameActivity extends Activity {
         screen.setPadding(dp(19),dp(19),dp(19),dp(27));
         scrolling.addView(screen,new android.widget.ScrollView.LayoutParams(-1,-2));
         setContentView(scrolling);
-        LinearLayout toolbar=new LinearLayout(this);
-        toolbar.setGravity(Gravity.CENTER_VERTICAL);
-        Button back=AppleStyle.button(this,"뒤로",false);
-        LogosIcons.start(back, LogosIcons.Icon.BACK);
-        back.setOnClickListener(v->onBackPressed());
-        toolbar.addView(back,new LinearLayout.LayoutParams(dp(82),dp(44)));
-        screen.addView(toolbar);
-        TextView title=AppleStyle.label(this,"파일 이름 변경",24,AppleStyle.INK,true);
-        LinearLayout.LayoutParams titleP=new LinearLayout.LayoutParams(-1,-2);
-        titleP.topMargin=dp(21);
-        screen.addView(title,titleP);
+        screen.addView(AppleStyle.screenHeader(this,"파일 이름 변경",null,this::onBackPressed));
         TextView help=AppleStyle.label(this,
             "파일 형식과 원본 내용은 그대로 유지돼요.",
             14,AppleStyle.SECONDARY,false);
@@ -177,7 +167,7 @@ public final class RecordingNameActivity extends Activity {
             finish();
         });
         TextView note=AppleStyle.label(this,
-            "녹화파일 이름을 나중에 변경하려면 보관함의 파일 옵션를 이용하세요.",
+            "녹화 파일 이름을 나중에 변경하려면 보관함의 파일 옵션을 이용하세요.",
             12,AppleStyle.TERTIARY,false);
         LinearLayout.LayoutParams n=new LinearLayout.LayoutParams(-1,-2);
         n.topMargin=dp(17);

@@ -161,14 +161,14 @@ public final class WidgetDurationActivity extends Activity {
 
     private int parse(EditText field,int min,int max,String name){
         String raw=field.getText().toString().trim();
-        if(raw.isEmpty())throw new IllegalArgumentException(name+"을(를) 입력해 주세요");
+        if(raw.isEmpty())throw new IllegalArgumentException(name+" 값을 입력해 주세요");
         try{
             int value=Integer.parseInt(raw);
             if(value<min||value>max)throw new NumberFormatException();
             return value;
         }catch(NumberFormatException error){
             throw new IllegalArgumentException(max==Integer.MAX_VALUE?
-                "0 이상의 분 수를 입력해 주세요.":name+"은(는) "+min+"~"+max+"분으로 설정해 주세요");
+                "0 이상의 분 수를 입력해 주세요.":name+"은 "+min+"~"+max+"분으로 설정해 주세요");
         }
     }
     private void save(){

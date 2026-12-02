@@ -1,7 +1,9 @@
 package com.church.recordmod;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Color;
@@ -126,11 +128,39 @@ public final class AppleStyle {
     }
     /** File option dialogs: one centered line, ellipsis in the middle. */
     public static TextView fileDialogTitle(Context c,String title){
-        TextView text=label(c,title,18,INK,true);
+        TextView text=label(c,title,16,INK,true);
         text.setGravity(Gravity.CENTER_HORIZONTAL);
         text.setMaxLines(1);
         text.setEllipsize(TextUtils.TruncateAt.MIDDLE);
         return text;
+    }
+    public static AlertDialog.Builder fileOptionsBuilder(Activity activity,String title){
+        LinearLayout wrap=new LinearLayout(activity);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setPadding(dp(activity,20),dp(activity,24),dp(activity,20),dp(activity,4));
+        wrap.addView(fileDialogTitle(activity,title));
+        return new AlertDialog.Builder(activity).setCustomTitle(wrap);
+    }
+    public static void styleFileOptionsDialog(AlertDialog dialog,Activity activity){
+        if(dialog.getWindow()!=null)
+            dialog.getWindow().setBackgroundDrawable(rounded(activity,SURFACE,16));
+    }
+    public static AlertDialog showFileOptions(Activity activity,String title,String[] items,
+                                              DialogInterface.OnClickListener listener){
+        AlertDialog dialog=fileOptionsBuilder(activity,title)
+            .setItems(items,listener)
+            .setNegativeButton("닫기",null)
+            .create();
+        styleFileOptionsDialog(dialog,activity);
+        dialog.show();
+        return dialog;
+    }
+    /** Filled secondary actions on home cards and search rows. */
+    public static void secondaryButton(Button button){
+        Context context=button.getContext();
+        quietAction(button,true);
+        button.setMinHeight(dp(context,48));
+        button.setMinimumHeight(dp(context,48));
     }
     static int primaryFill(){return darkMode?ThemePalette.BRAND:ThemePalette.LIGHT_ACCENT;}
     static int accentSurface(){return darkMode?CONTROL:0xffe7ecfb;}
@@ -176,9 +206,12 @@ public final class AppleStyle {
             filled?rounded(context,CANVAS,12):null,mask));
     }
     static View screenHeader(Activity activity,String title){
-        return screenHeader(activity,title,null);
+        return screenHeader(activity,title,null,null);
     }
     static View screenHeader(Activity activity,String title,View trailing){
+        return screenHeader(activity,title,trailing,null);
+    }
+    static View screenHeader(Activity activity,String title,View trailing,Runnable backAction){
         FrameLayout header=new FrameLayout(activity);
         TextView heading=label(activity,title,18,INK,true);
         heading.setGravity(Gravity.CENTER);
@@ -189,7 +222,10 @@ public final class AppleStyle {
         header.addView(heading,centered);
         View back=LogosIcons.button(activity,LogosIcons.Icon.BACK,"뒤로");
         quietAction(back,false);
-        back.setOnClickListener(v->LogosNavigation.backOrHome(activity));
+        back.setOnClickListener(v->{
+            if(backAction!=null)backAction.run();
+            else LogosNavigation.backOrHome(activity);
+        });
         header.addView(back,new FrameLayout.LayoutParams(dp(activity,48),dp(activity,48),
             Gravity.START|Gravity.CENTER_VERTICAL));
         if(trailing!=null){

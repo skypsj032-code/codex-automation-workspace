@@ -507,7 +507,7 @@ public final class RecordingLibraryActivity extends Activity {
         String detail=dateText;
         if(entry.durationMs>0)detail+="  ·  "+duration(entry.durationMs);
         detail+="  ·  "+size(entry.bytes);
-        if(entry.offline)detail+=entry.isAudio()?"  ·  음성 다운로드":"  ·  영상 다운로드";
+        if(entry.offline)detail+=entry.isAudio()?"  ·  음성 받기":"  ·  영상 받기";
         TextView meta=AppleStyle.label(this,detail,12,AppleStyle.SECONDARY,false);
         meta.setPadding(0,dp(2),0,0);
         info.addView(meta);
@@ -533,9 +533,7 @@ public final class RecordingLibraryActivity extends Activity {
         String[] options=entry.offline?new String[]{"재생","NotebookLM으로 보내기","공유","삭제"}:entry.isAudio()?
             new String[]{"재생","이름 변경","음성 편집","NotebookLM으로 보내기","공유","삭제"}:
             new String[]{"재생","이름 변경","NotebookLM으로 보내기","공유","삭제"};
-        new AlertDialog.Builder(this)
-            .setCustomTitle(AppleStyle.fileDialogTitle(this,entry.name))
-            .setItems(options,(dialog,which)->{
+        AppleStyle.showFileOptions(this,entry.name,options,(dialog,which)->{
                 String selected=options[which];
                 if("재생".equals(selected))open(entry);
                 else if("이름 변경".equals(selected)){
@@ -554,7 +552,7 @@ public final class RecordingLibraryActivity extends Activity {
                     sendNotebook(entry);
                 else if("공유".equals(selected))offlineUi.post(()->share(entry));
                 else if("삭제".equals(selected))delete(entry);
-            }).setNegativeButton("닫기",null).show();
+            });
     }
     private void confirmNotebook(Entry entry,String title,String details){
         LinearLayout panel=col();

@@ -21,7 +21,7 @@ final class ThemePalette {
     }
     static ThemePalette forDark(boolean dark){
         return dark?
-            new ThemePalette(0xff121216,0xff242429,0xfff4f4f6,0xffc0c0c9,
+            new ThemePalette(0xff121216,0xff2e2e36,0xfff4f4f6,0xffc0c0c9,
                 0xffa9a9b4,0xff43434b,0xffffbac4,0xff422633,0xff8bddaf,0xffd2d2dc,
                 0xff3d3d46,0xff787983,0xff532d3c,0xffffbac4,0xff214669,0xffbfdeff):
             new ThemePalette(0xffece9e0,0xfffffdf8,LIGHT_INK,0xff505b72,

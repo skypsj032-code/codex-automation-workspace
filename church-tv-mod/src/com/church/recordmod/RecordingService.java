@@ -632,7 +632,7 @@ public class RecordingService extends Service {
         v.put(MediaStore.MediaColumns.IS_PENDING,0);
         try{
             int changed=getContentResolver().update(destination,v,null,null);
-            if(changed<1)throw new IOException("녹화파일 공개 처리에 실패했습니다 (MediaStore)");
+            if(changed<1)throw new IOException("녹화 파일 공개 처리에 실패했어요 (MediaStore)");
         }catch(SecurityException e){throw new IOException("녹화 파일 저장 권한이 없습니다",e);}
     }
 

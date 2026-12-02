@@ -193,7 +193,7 @@ public class SettingsActivity extends Activity {
         reset.setTextColor(AppleStyle.ACCENT);
         reset.setOnClickListener(v -> new AlertDialog.Builder(this)
             .setTitle("설정을 초기화할까요?")
-            .setMessage("기본 재생·녹화 설정으로 돌아갑니다. 녹화파일은 삭제되지 않습니다.")
+            .setMessage("기본 재생·녹화 설정으로 돌아갑니다. 녹화 파일은 삭제되지 않아요.")
             .setNegativeButton("취소",null)
             .setPositiveButton("초기화",(dialog,which)->{
                 AppSettings.prefs(this).edit().clear().apply();

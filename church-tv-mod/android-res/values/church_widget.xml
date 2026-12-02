@@ -30,7 +30,7 @@
         <item name="android:maxLines">2</item>
         <item name="android:includeFontPadding">false</item>
         <item name="android:autoSizeTextType">uniform</item>
-        <item name="android:autoSizeMinTextSize">8sp</item>
+        <item name="android:autoSizeMinTextSize">9sp</item>
         <item name="android:autoSizeMaxTextSize">13sp</item>
         <item name="android:autoSizeStepGranularity">1sp</item>
         <item name="android:textColor">@color/church_widget_text</item>
@@ -54,7 +54,7 @@
         <item name="android:paddingEnd">0dp</item>
         <item name="android:maxLines">1</item>
         <item name="android:textSize">11sp</item>
-        <item name="android:autoSizeMinTextSize">7sp</item>
+        <item name="android:autoSizeMinTextSize">8sp</item>
         <item name="android:autoSizeMaxTextSize">11sp</item>
         <item name="android:textColor">@color/church_widget_on_live</item>
         <item name="android:importantForAccessibility">no</item>

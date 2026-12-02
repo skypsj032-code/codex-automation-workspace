@@ -98,7 +98,7 @@ public final class OfflineDownloadService extends Service {
         super.onCreate();
         if(Build.VERSION.SDK_INT>=26){
             NotificationManager manager=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
-            manager.createNotificationChannel(new NotificationChannel(CHANNEL,"영상·음성 다운로드",
+            manager.createNotificationChannel(new NotificationChannel(CHANNEL,"영상·음성 받기",
                 NotificationManager.IMPORTANCE_LOW));
         }
     }

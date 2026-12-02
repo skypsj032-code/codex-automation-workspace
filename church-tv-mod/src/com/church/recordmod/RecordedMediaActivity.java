@@ -189,21 +189,8 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
         if(Build.VERSION.SDK_INT>=23)
             contentScroll.setOnScrollChangeListener((v,x,y,ox,oy)->positionVideo());
         controls=contentScroll;
-        LinearLayout header=new LinearLayout(this);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        Button back=button("보관함");
-        AppleStyle.quietAction(back,false);
-        back.setPadding(dp(4),0,dp(4),0);
-        LogosIcons.start(back, LogosIcons.Icon.BACK);
-        back.setOnClickListener(v->returnToLibrary());
-        header.addView(back,new LinearLayout.LayoutParams(dp(92),dp(48)));
-        TextView heading=text("저장한 파일",17);
-        heading.setGravity(Gravity.CENTER);
-        heading.setTypeface(null,Typeface.BOLD);
-        header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
-        header.addView(new View(this),new LinearLayout.LayoutParams(dp(92),1));
-        content.addView(header,new LinearLayout.LayoutParams(-1,-2));
+        content.addView(AppleStyle.screenHeader(this,"저장한 파일",null,this::returnToLibrary),
+            new LinearLayout.LayoutParams(-1,-2));
         TextView title=text(name,21);
         title.setTypeface(null,Typeface.BOLD);
         title.setMaxLines(2);
@@ -374,9 +361,7 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
             new String[]{"이름 변경","음성 편집","NotebookLM으로 보내기",
                 "파일 공유","다른 앱으로 재생","보관함으로 돌아가기"}:
             new String[]{"이름 변경","NotebookLM으로 보내기","파일 공유","다른 앱으로 재생","보관함으로 돌아가기"};
-        new android.app.AlertDialog.Builder(this)
-            .setCustomTitle(AppleStyle.fileDialogTitle(this,name))
-            .setItems(entries,(dialog,which)->{
+        AppleStyle.showFileOptions(this,name,entries,(dialog,which)->{
                 String action=entries[which];
                 if("이름 변경".equals(action)){
                     stopAll();
@@ -398,7 +383,7 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
                 else if("파일 공유".equals(action))ui.post(this::shareMedia);
                 else if("다른 앱으로 재생".equals(action))openExternal();
                 else if("보관함으로 돌아가기".equals(action))returnToLibrary();
-            }).setNegativeButton("닫기",null).show();
+            });
     }
     /** In-app navigation must not trigger an implicit PiP transition. */
     private void startInsideApp(Intent target){
@@ -434,7 +419,7 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
                     recoveredVideo=null;
                 }
             }catch(Exception error){
-                Toast.makeText(this,"미니 재생을 시작하지 못했어요",Toast.LENGTH_SHORT).show();
+                Toast.makeText(this,"작은창을 시작하지 못했어요",Toast.LENGTH_SHORT).show();
             }
         }
         stopAll();

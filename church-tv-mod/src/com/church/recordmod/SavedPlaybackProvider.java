@@ -43,7 +43,7 @@ public final class SavedPlaybackProvider extends ContentProvider {
             File root=recoveryDirectory(getContext()).getCanonicalFile();
             File file=new File(root,uri.getLastPathSegment()).getCanonicalFile();
             if(!root.equals(file.getParentFile())||!file.isFile())
-                throw new FileNotFoundException("임시 녹화파일이 없습니다");
+                throw new FileNotFoundException("임시 녹화 파일이 없어요");
             return file;
         }catch(IOException error){
             throw new FileNotFoundException(error.getMessage());

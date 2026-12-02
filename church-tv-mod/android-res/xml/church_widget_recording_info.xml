@@ -4,5 +4,6 @@
     android:targetCellWidth="4" android:targetCellHeight="2"
     android:initialLayout="@layout/church_widget_recording"
     android:previewLayout="@layout/church_widget_recording"
+    android:previewImage="@drawable/church_widget_bg"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen" android:updatePeriodMillis="0"/>

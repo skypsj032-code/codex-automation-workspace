@@ -553,7 +553,7 @@ public final class MobileHomeActivity extends Activity {
         RemoteAction stop=new RemoteAction(Icon.createWithResource(this,android.R.drawable.ic_menu_close_clear_cancel),
             "재생 종료","재생 종료",miniCommand(PlaybackSessionService.ACTION_STOP,9842));
         RemoteAction listen=new RemoteAction(Icon.createWithResource(this,android.R.drawable.ic_lock_silent_mode_off),
-            "듣기 모드","작은창을 닫고 소리만 듣기",miniCommand(PlaybackSessionService.ACTION_PIP_LISTEN,9844));
+            "듣기 모드","작은창을 닫고 듣기 모드로 전환",miniCommand(PlaybackSessionService.ACTION_PIP_LISTEN,9844));
         params.setActions(java.util.Arrays.asList(toggle,listen,stop));
         if(miniPlayer!=null){
             Rect rect=new Rect();
@@ -2054,7 +2054,7 @@ public final class MobileHomeActivity extends Activity {
         card.setPadding(dp(14),dp(12),dp(14),dp(5));
         card.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,16));
         LinearLayout heading=row();
-        TextView title=text("실시간 예배",19,AppleStyle.INK,true);
+        TextView title=text("라이브 예배",19,AppleStyle.INK,true);
         heading.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         TextView signal=text("상태 확인 중",12,AppleStyle.SECONDARY,true);
         signal.setPadding(dp(9),dp(5),dp(9),dp(5));
@@ -2074,8 +2074,7 @@ public final class MobileHomeActivity extends Activity {
         });
         card.addView(preview,verticalSpace(10,0));
         Button watch=AppleStyle.button(this,"라이브 화면 열기",false);
-        AppleStyle.quietAction(watch,true);
-        watch.setMinimumHeight(dp(48));
+        AppleStyle.secondaryButton(watch);
         watch.setOnClickListener(v->choose("live"));
         card.addView(watch,verticalSpace(8,0));
         LinearLayout recordButtons=row();
@@ -3124,11 +3123,12 @@ public final class MobileHomeActivity extends Activity {
     }
     private Button bindDownload(LinearLayout parent,String name,String date,String url,String content,
                                 String alternate,boolean audio,boolean split){
-        String label=audio?"음성 다운로드":split?"영상 다운로드":"다운로드";
+        String label=audio?"음성 받기":split?"영상 받기":"다운로드";
         Button action=button(label);action.setTextSize(12);
         LogosIcons.start(action,LogosIcons.Icon.DOWNLOAD);
         action.setContentDescription(name+" "+label);
-        action.setMinWidth(0);action.setMinimumWidth(0);action.setMinimumHeight(dp(48));
+        action.setMinWidth(0);action.setMinimumWidth(0);
+        AppleStyle.secondaryButton(action);
         parent.addView(action,split&&parent.getOrientation()==LinearLayout.HORIZONTAL?
             new LinearLayout.LayoutParams(0,-2,1):new LinearLayout.LayoutParams(-2,-2));
         downloadButtons.add(new DownloadBinding(action,name,date,url,content,alternate,audio));
@@ -3297,7 +3297,8 @@ public final class MobileHomeActivity extends Activity {
     private void addVideoSearchSubmit(LinearLayout box,EditText field){
         Button go=button("검색");
         go.setContentDescription("검색 실행");
-        LinearLayout.LayoutParams goParams=new LinearLayout.LayoutParams(dp(80),dp(51));
+        AppleStyle.secondaryButton(go);
+        LinearLayout.LayoutParams goParams=new LinearLayout.LayoutParams(-2,-2);
         goParams.leftMargin=dp(7);
         box.addView(go,goParams);
         Runnable search=()->submitVideoSearch(field,field.getText().toString());

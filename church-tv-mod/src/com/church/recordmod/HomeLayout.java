@@ -9,7 +9,7 @@ final class HomeLayout {
     static final String LIVE_AND_NEWS_INTRODUCED = "home_live_and_news_introduced";
 
     enum Card {
-        LIVE("실시간 예배"),
+        LIVE("라이브 예배"),
         BULLETIN("교회주보"),
         WORSHIP("예배안내"),
         NEWS("교우소식 전체"),

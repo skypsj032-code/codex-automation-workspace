@@ -11,7 +11,7 @@ import android.os.Bundle;
 import android.widget.Toast;
 
 public final class RecordingDiscardActivity extends Activity {
-    static final String LABEL="저장 안 하고 취소";
+    static final String LABEL="저장 없이 취소";
 
     @Override protected void onCreate(Bundle state){
         setTheme(AppleStyle.usesDarkMode(this)?android.R.style.Theme_Material_Dialog_NoActionBar:

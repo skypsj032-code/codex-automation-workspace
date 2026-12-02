@@ -200,7 +200,7 @@ final class FullscreenPlayer {
             Button listen=button("듣기", "듣기 모드로 전환");
             listen.setOnClickListener(v->{exit();host.toggleListening();});addButton(actions,listen,-1);
         }
-        Button small=button("작은창", "작은 화면으로 보기");
+        Button small=button("작은창", "작은창으로 보기");
         LogosIcons.start(small,LogosIcons.Icon.PIP);
         small.setOnClickListener(v->host.openPip());addButton(actions,small,-1);
         Button settings=button("설정", "전체화면 재생 설정");
