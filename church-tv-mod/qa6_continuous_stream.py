@@ -16,34 +16,61 @@ def main():
     started=time.monotonic()
     class Handler(BaseHTTPRequestHandler):
         protocol_version="HTTP/1.0"
-        def send_entity(self,body,kind,status=200,extra=()):
+        def send_entity(self,body,kind,playlist=False):
+            total=len(body)
             rng=self.headers.get("Range")
+            if playlist:
+                if rng:
+                    self.send_response(416)
+                    self.send_header("Content-Type",kind)
+                    self.send_header("Content-Range",f"bytes */{total}")
+                    self.send_header("Accept-Ranges","none")
+                    self.send_header("Cache-Control","no-cache")
+                    self.send_header("Connection","close")
+                    self.end_headers()
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type",kind)
+                self.send_header("Content-Length",str(total))
+                self.send_header("Accept-Ranges","none")
+                self.send_header("Cache-Control","no-cache")
+                self.send_header("Connection","close")
+                self.end_headers()
+                self.wfile.write(body)
+                self.wfile.flush()
+                return
             if rng:
                 m=re.fullmatch(r"bytes=(\d+)-(\d*)",rng.strip())
                 if m:
                     start=int(m.group(1))
-                    end=int(m.group(2)) if m.group(2) else len(body)-1
-                    end=min(end,len(body)-1)
-                    if start<=end and start<len(body):
+                    end=int(m.group(2)) if m.group(2) else total-1
+                    if start>=total:
+                        self.send_response(416)
+                        self.send_header("Content-Type",kind)
+                        self.send_header("Content-Range",f"bytes */{total}")
+                        self.send_header("Accept-Ranges","bytes")
+                        self.send_header("Connection","close")
+                        self.end_headers()
+                        return
+                    end=min(end,total-1)
+                    if start<=end:
                         chunk=body[start:end+1]
                         self.send_response(206)
                         self.send_header("Content-Type",kind)
                         self.send_header("Content-Length",str(len(chunk)))
-                        self.send_header("Content-Range",f"bytes {start}-{end}/{len(body)}")
+                        self.send_header("Content-Range",f"bytes {start}-{end}/{total}")
                         self.send_header("Accept-Ranges","bytes")
                         self.send_header("Connection","close")
-                        for k,v in extra:self.send_header(k,v)
                         self.end_headers()
                         self.wfile.write(chunk)
                         self.wfile.flush()
                         return
-            self.send_response(status)
+            self.send_response(200)
             self.send_header("Content-Type",kind)
-            self.send_header("Content-Length",str(len(body)))
+            self.send_header("Content-Length",str(total))
             self.send_header("Accept-Ranges","bytes")
             self.send_header("Cache-Control","no-store")
             self.send_header("Connection","close")
-            for k,v in extra:self.send_header(k,v)
             self.end_headers()
             self.wfile.write(body)
             self.wfile.flush()
@@ -57,13 +84,15 @@ def main():
                     lines.extend(["#EXTINF:2.0,",f"part{n:08d}.ts"])
                 body=("\n".join(lines)+"\n").encode()
                 kind="application/vnd.apple.mpegurl"
+                try:self.send_entity(body,kind,playlist=True)
+                except BrokenPipeError:pass
             elif re.fullmatch(r"/part[0-9]+\.ts",self.path):
                 body=segment
                 kind="video/mp2t"
+                try:self.send_entity(body,kind,playlist=False)
+                except BrokenPipeError:pass
             else:
-                self.send_error(404);return
-            try:self.send_entity(body,kind)
-            except BrokenPipeError:pass
+                self.send_error(404)
         def log_message(self,fmt,*args):
             return
     server=ThreadingHTTPServer(("0.0.0.0",args.port),Handler)

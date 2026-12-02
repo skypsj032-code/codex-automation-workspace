@@ -37,6 +37,15 @@ public final class SplashMotion {
     }
     public static void install(Activity activity){
         try{
+            boolean dark=AppleStyle.usesDarkMode(activity);
+            int background=SplashAppearance.background(dark);
+            activity.getWindow().setStatusBarColor(background);
+            activity.getWindow().setNavigationBarColor(background);
+            if(Build.VERSION.SDK_INT>=31){
+                activity.getWindow().getDecorView().setBackgroundColor(background);
+                android.util.Log.i("LogosboxSplash","SPLASH_SYSTEM_ONLY api="+Build.VERSION.SDK_INT);
+                return;
+            }
             int id=activity.getResources().getIdentifier("intro","drawable",activity.getPackageName());
             if(id==0)return;
             BitmapFactory.Options options=new BitmapFactory.Options();options.inScaled=false;
@@ -44,8 +53,6 @@ public final class SplashMotion {
             if(bitmap==null)return;
             ViewGroup root=activity.findViewById(android.R.id.content);
             if(root==null)return;
-            boolean dark=AppleStyle.usesDarkMode(activity);
-            int background=SplashAppearance.background(dark);
             Rect logoBounds=LogoReveal.findLogo(bitmap);
             if(!dark)bitmap=lightLogo(bitmap);
             activity.getWindow().setStatusBarColor(background);

@@ -226,9 +226,28 @@ public final class OfflineDownloadService extends Service {
             Tracks savedTracks=tracks(finished);
             if(job.audioOnly()&&(!savedTracks.audio||savedTracks.video))throw new IOException(NO_AUDIO);
             long expectedDuration=job.audioOnly()&&source.audioDurationMs>0?source.audioDurationMs:transfer.durationMs;
-            if(expectedDuration>0&&savedTracks.durationMs>0&&!ext.equals(".m2ts")&&
-               savedTracks.durationMs+5000<expectedDuration*0.9)
+            long savedDurationMs=savedTracks.durationMs;
+            if(".aac".equals(ext)){
+                try{
+                    AdtsDuration.Result adts=AdtsDuration.measure(finished);
+                    savedDurationMs=adts.durationMs;
+                    android.util.Log.i("LogosboxOffline","ADTS_DURATION frames="+adts.frames+
+                        " rateHz="+adts.sampleRateHz+" ms="+adts.durationMs+
+                        " extractorMs="+savedTracks.durationMs);
+                }catch(IOException adtsError){
+                    android.util.Log.w("LogosboxOffline","ADTS_DURATION_FAILED",adtsError);
+                }
+            }
+            final long toleranceDenom=10L;
+            final long slackMs=5000L;
+            if(expectedDuration>0&&savedDurationMs>0&&!ext.equals(".m2ts")&&
+               savedDurationMs+slackMs<expectedDuration*9/toleranceDenom){
+                android.util.Log.e("LogosboxOffline","LENGTH_MISMATCH expectedMs="+expectedDuration+
+                    " savedMs="+savedDurationMs+" extractorMs="+savedTracks.durationMs+
+                    " slackMs="+slackMs+" tolerance=0.9 ext="+ext);
                 throw new IOException("저장한 파일 길이가 원본과 달라 완료하지 않았습니다");
+            }
+            savedTracks.durationMs=Math.max(savedTracks.durationMs,savedDurationMs);
             if(cancelled)throw new IOException("다운로드가 취소되었습니다");
             OfflineStore.Item saved=OfflineStore.commit(this,finished,job.title,mime,job.date,ext,savedTracks.durationMs,job.id);
             if(finished==raw)raw=null;else if(finished==converted)converted=null;

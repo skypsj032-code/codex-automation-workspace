@@ -278,6 +278,10 @@ public final class MobileHomeActivity extends Activity {
         }
         visibleHome=new java.lang.ref.WeakReference<MobileHomeActivity>(this);
         AppleStyle.window(this);
+        if(Build.VERSION.SDK_INT>=31){
+            int splashBg=SplashAppearance.background(AppleStyle.usesDarkMode(this));
+            getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(splashBg));
+        }
         AppSettings.base(this);
         userId=getSavedUserId();
         android.content.SharedPreferences options=AppSettings.prefs(this);
@@ -758,6 +762,12 @@ public final class MobileHomeActivity extends Activity {
         rebuildTabs();
         wideRoot=FoldableLayout.attach(this,all);
         setContentView(wideRoot);
+        if(Build.VERSION.SDK_INT>=31){
+            handler.post(()->{
+                getWindow().setBackgroundDrawable(null);
+                if(wideRoot!=null)wideRoot.setBackgroundColor(AppleStyle.CANVAS);
+            });
+        }
         ImeChrome.install(this,all,bottomTabs,navDivider,miniPlayer,
             ()->inMiniPip,()->{if(miniPlayer!=null)miniPlayer.refresh();},
             visible->{
@@ -774,24 +784,40 @@ public final class MobileHomeActivity extends Activity {
             });
     }
     private void syncSearchHistoryPanels(){
-        applySearchHistoryPanel(homeSearchHistory,homeSearchField);
-        applySearchHistoryPanel(searchRecentPanel,searchRecentField);
+        if("home".equals(current))
+            applySearchHistoryPanel(homeSearchHistory,homeSearchField,"home");
+        if("search".equals(current))
+            applySearchHistoryPanel(searchRecentPanel,searchRecentField,"search");
     }
-    private void applySearchHistoryPanel(LinearLayout panel,EditText field){
-        if(panel==null||field==null)return;
-        if(panel.getParent()==null)return;
+    private LinearLayout resolveRecentPanel(EditText field,LinearLayout panel){
+        if(panel!=null&&panel.getParent()!=null)return panel;
+        if(field!=null&&field.getTag() instanceof LinearLayout)
+            return (LinearLayout)field.getTag();
+        return panel;
+    }
+    private boolean keyboardActiveFor(EditText field){
+        if(field==null)return false;
+        InputMethodManager keyboard=(InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
+        return keyboard!=null&&keyboard.isActive(field);
+    }
+    private void applySearchHistoryPanel(LinearLayout panel,EditText field,String which){
+        if(field==null)return;
+        panel=resolveRecentPanel(field,panel);
+        if(panel==null)return;
         panel.animate().cancel();
-        boolean focused=field.isFocused()||field.hasFocus();
+        boolean focused=field.isFocused()||field.hasFocus()||keyboardActiveFor(field);
         if(!focused&&field==searchRecentField&&"search".equals(current)&&imeKeyboardVisible){
             View focus=getCurrentFocus();
             focused=focus==field||focus==page||focus==scroll;
         }
         boolean showRecent=SearchRecentHistory.shouldShow(imeKeyboardVisible,focused);
+        int historyCount=recentSearches().size();
         if(showRecent){
             renderRecentSearches(panel,field);
             if(panel.getChildCount()==0){
                 panel.setVisibility(View.GONE);
                 panel.setAlpha(1f);
+                SearchRecentDebug.logPanel(which,panel,field,imeKeyboardVisible,showRecent,historyCount);
                 return;
             }
             panel.setVisibility(View.VISIBLE);
@@ -810,6 +836,7 @@ public final class MobileHomeActivity extends Activity {
                 panel.setAlpha(1f);
             }
         }
+        SearchRecentDebug.logPanel(which,panel,field,imeKeyboardVisible,showRecent,historyCount);
     }
     private boolean motionEnabled(){
         return Build.VERSION.SDK_INT<26||android.animation.ValueAnimator.areAnimatorsEnabled();
@@ -3347,6 +3374,7 @@ public final class MobileHomeActivity extends Activity {
         page.setFocusableInTouchMode(true);
         if(globalQuery.isEmpty())page.requestFocus();
         pageHeading("영상 검색","로고스박스와 YBSTV 영상을 함께 찾아요");
+        LinearLayout searchColumn=column();
         LinearLayout box=row();
         EditText field=videoSearchField("검색어 입력",globalQuery);
         box.addView(field,new LinearLayout.LayoutParams(0,dp(51),1));
@@ -3358,9 +3386,10 @@ public final class MobileHomeActivity extends Activity {
             reset.setOnClickListener(v->resetVideoSearch());
         }
         addVideoSearchSubmit(box,field);
-        page.addView(box,verticalSpace(4,8));
+        searchColumn.addView(box,new LinearLayout.LayoutParams(-1,-2));
         searchRecentField=field;
-        searchRecentPanel=addRecentSearches(page,field);
+        searchRecentPanel=addRecentSearches(searchColumn,field);
+        page.addView(searchColumn,verticalSpace(4,8));
         syncSearchHistoryPanels();
         handler.post(this::syncSearchHistoryPanels);
         LinearLayout filters=row();
@@ -3467,6 +3496,7 @@ public final class MobileHomeActivity extends Activity {
         LinearLayout panel=column();
         panel.setVisibility(View.GONE);
         parent.addView(panel,new LinearLayout.LayoutParams(-1,-2));
+        field.setTag(panel);
         field.setOnFocusChangeListener((view,focused)->{
             if(focused){
                 InputMethodManager keyboard=(InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
@@ -3475,9 +3505,12 @@ public final class MobileHomeActivity extends Activity {
             handler.post(this::syncSearchHistoryPanels);
             if(focused)handler.postDelayed(this::syncSearchHistoryPanels,120);
         });
-        field.setOnClickListener(v->{
-            field.requestFocus();
-            handler.post(this::syncSearchHistoryPanels);
+        field.setOnTouchListener((view,event)->{
+            if(event.getAction()==MotionEvent.ACTION_UP){
+                field.requestFocus();
+                handler.post(this::syncSearchHistoryPanels);
+            }
+            return false;
         });
         return panel;
     }
