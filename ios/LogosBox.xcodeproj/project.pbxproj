@@ -1,0 +1,100 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+		8A1100000000000000000001 = {
+			isa = PBXProject;
+			buildConfigurationList = 8A110000000000000000000A;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = ko;
+			knownRegions = (ko, en, Base);
+			mainGroup = 8A1100000000000000000002;
+			productRefGroup = 8A1100000000000000000004;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (8A1100000000000000000005);
+		};
+		8A1100000000000000000002 = {
+			isa = PBXGroup;
+			children = (8A1100000000000000000003, 8A1100000000000000000012, 8A1100000000000000000004);
+			sourceTree = "<group>";
+		};
+		8A1100000000000000000003 = {
+			isa = PBXGroup;
+			children = (8A110000000000000000000E, 8A110000000000000000000F);
+			path = LogosBox;
+			sourceTree = "<group>";
+		};
+		8A1100000000000000000004 = {
+			isa = PBXGroup;
+			children = (8A1100000000000000000006);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		8A1100000000000000000005 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 8A110000000000000000000B;
+			buildPhases = (8A1100000000000000000007);
+			buildRules = ();
+			dependencies = ();
+			name = LogosBox;
+			productName = LogosBox;
+			productReference = 8A1100000000000000000006;
+			productType = "com.apple.product-type.application";
+		};
+		8A1100000000000000000006 = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			path = LogosBox.app;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		8A1100000000000000000007 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (8A1100000000000000000008, 8A1100000000000000000009);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8A1100000000000000000008 = {isa = PBXBuildFile; fileRef = 8A110000000000000000000E; };
+		8A1100000000000000000009 = {isa = PBXBuildFile; fileRef = 8A110000000000000000000F; };
+		8A110000000000000000000A = {
+			isa = XCConfigurationList;
+			buildConfigurations = (8A110000000000000000000C, 8A110000000000000000000D);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		8A110000000000000000000B = {
+			isa = XCConfigurationList;
+			buildConfigurations = (8A1100000000000000000010, 8A1100000000000000000011);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		8A110000000000000000000C = {
+			isa = XCBuildConfiguration;
+			buildSettings = { SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 17.0; };
+			name = Debug;
+		};
+		8A110000000000000000000D = {
+			isa = XCBuildConfiguration;
+			buildSettings = { SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 17.0; };
+			name = Release;
+		};
+		8A110000000000000000000E = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogosBoxApp.swift; sourceTree = "<group>"; };
+		8A110000000000000000000F = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChurchFeed.swift; sourceTree = "<group>"; };
+		8A1100000000000000000010 = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 8A1100000000000000000012;
+			buildSettings = { SWIFT_OPTIMIZATION_LEVEL = "-Onone"; };
+			name = Debug;
+		};
+		8A1100000000000000000011 = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 8A1100000000000000000012;
+			buildSettings = {};
+			name = Release;
+		};
+		8A1100000000000000000012 = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = LogosBox.xcconfig; sourceTree = SOURCE_ROOT; };
+	};
+	rootObject = 8A1100000000000000000001;
+}
