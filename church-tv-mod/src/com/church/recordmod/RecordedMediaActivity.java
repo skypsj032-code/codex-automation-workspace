@@ -67,6 +67,7 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
     private boolean retryingSavedVideo=false;
     private boolean navigatingInsideApp=false;
     private int mediaGeneration=0;
+    private final MiniPlaybackShell miniPlayback=new MiniPlaybackShell(this);
     private SavedPlaybackRecovery.Result recoveredVideo;
     private final Runnable ticker=new Runnable(){
         @Override public void run(){
@@ -168,7 +169,12 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
         FrameLayout frame=new FrameLayout(this);
         rootFrame=frame;
         frame.setBackgroundColor(AppleStyle.CANVAS);
-        setContentView(frame);
+        LinearLayout shell=new LinearLayout(this);
+        shell.setOrientation(LinearLayout.VERTICAL);
+        shell.setBackgroundColor(AppleStyle.CANVAS);
+        shell.addView(frame,new LinearLayout.LayoutParams(-1,0,1));
+        miniPlayback.dock(shell);
+        setContentView(shell);
         ScrollView contentScroll=new ScrollView(this);
         contentScroll.setFillViewport(true);
         contentScroll.setVerticalScrollBarEnabled(true);
@@ -753,7 +759,18 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
         super.onResume();
         if(AppleStyle.refreshIfChanged(this,renderedDark))return;
         navigatingInsideApp=false;
+        miniPlayback.onResume();
         refreshAutomaticPip();
+    }
+
+    @Override protected void onPause(){
+        miniPlayback.onPause();
+        super.onPause();
+    }
+
+    @Override protected void onStop(){
+        miniPlayback.onStop();
+        super.onStop();
     }
     private void refreshAutomaticPip(){
         if(Build.VERSION.SDK_INT>=31&&!audioFile){

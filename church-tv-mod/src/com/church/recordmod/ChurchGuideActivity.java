@@ -59,6 +59,7 @@ public final class ChurchGuideActivity extends Activity {
     private int newsPageIndex, nextNewsBody;
     private int pageRequest;
     private int worshipIndex, pageIndex;
+    private final MiniPlaybackShell miniPlayback = new MiniPlaybackShell(this);
 
     @Override public void onCreate(Bundle saved) {
         AppleStyle.prepare(this);
@@ -107,6 +108,7 @@ public final class ChurchGuideActivity extends Activity {
         scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         if (bulletin) root.addView(pageControls(), full());
+        miniPlayback.dock(root);
         setContentView(root);
 
         if (worship) showWorship();
@@ -133,6 +135,21 @@ public final class ChurchGuideActivity extends Activity {
     @Override public void onBackPressed() {
         if (readingPanel != null && readingPanel.getVisibility() == View.VISIBLE) showReadingPanel(false);
         else LogosNavigation.backOrHome(this);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        miniPlayback.onResume();
+    }
+
+    @Override protected void onPause() {
+        miniPlayback.onPause();
+        super.onPause();
+    }
+
+    @Override protected void onStop() {
+        miniPlayback.onStop();
+        super.onStop();
     }
 
     @Override protected void onDestroy() {
