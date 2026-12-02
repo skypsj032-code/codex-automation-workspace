@@ -44,10 +44,10 @@ final class SearchRecentDebug {
         panel.post(() -> {
             Rect after = new Rect();
             boolean visible = panel.getGlobalVisibleRect(after);
-            float alpha=panel.getAlpha();
+            float alphaNow=panel.getAlpha();
             android.util.Log.i(TAG, which + " post glob=" + after.width() + "x" + after.height()
-                + "@" + after.top + " h=" + panel.getHeight() + " alpha=" + alpha
-                + " onScreen=" + visible + (alpha>=1f?" fadeSettled":""));
+                + "@" + after.top + " h=" + panel.getHeight() + " alpha=" + alphaNow
+                + " onScreen=" + visible + (alphaNow>=1f?" fadeSettled":""));
         });
     }
 
