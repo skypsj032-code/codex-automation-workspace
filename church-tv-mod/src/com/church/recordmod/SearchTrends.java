@@ -27,9 +27,13 @@ final class SearchTrends {
         int id=context.getResources().getIdentifier("logosbox_trends_url","string",context.getPackageName());
         return id==0?"":context.getString(id);
     }
-    static boolean participating(Context context){return AppSettings.prefs(context).getBoolean(CONSENT,false);}
-    static void setParticipating(Context context,boolean value){
-        AppSettings.prefs(context).edit().putBoolean(CONSENT,value).apply();
+    static boolean participating(Context context){
+        SharedPreferences prefs=AppSettings.prefs(context);
+        boolean stored=prefs.getBoolean(CONSENT,true);
+        if(SearchTrendsPolicy.needsDeclineMigration(prefs.contains(CONSENT),stored)){
+            prefs.edit().putBoolean(CONSENT,true).apply();
+        }
+        return SearchTrendsPolicy.participates();
     }
     static String publicTerm(String title,String query){
         if(!TERM.matcher(query).matches()||!VideoSearch.matches(title,query))return "";

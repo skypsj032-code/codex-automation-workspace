@@ -13,12 +13,15 @@ if command -v javac >/dev/null; then compiler=(javac); else compiler=(java com.s
     "$root/src/com/church/recordmod/RecordingNamePolicy.java" \
     "$root/src/com/church/recordmod/SermonResumePolicy.java" \
     "$root/src/com/church/recordmod/ChurchHttp.java" \
+    "$root/src/com/church/recordmod/SearchTrendsPolicy.java" \
     "$root/tests/SchedulePolicyTest.java" \
     "$root/tests/RecordingNamePolicyTest.java" \
     "$root/tests/SermonPlaybackResumeTest.java" \
-    "$root/tests/ChurchHttpTest.java"
+    "$root/tests/ChurchHttpTest.java" \
+    "$root/tests/SearchTrendsTest.java"
 java -cp "$tmp" com.church.recordmod.SchedulePolicyTest
 java -cp "$tmp" com.church.recordmod.RecordingNamePolicyTest
 java -cp "$tmp" com.church.recordmod.SermonPlaybackResumeTest
 java -cp "$tmp" com.church.recordmod.ChurchHttpTest
+java -cp "$tmp" com.church.recordmod.SearchTrendsTest
 echo "JVM_SMOKE_PASS"

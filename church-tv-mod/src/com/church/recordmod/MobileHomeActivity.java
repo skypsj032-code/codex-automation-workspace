@@ -3103,7 +3103,8 @@ public final class MobileHomeActivity extends Activity {
             globalGroup="B139";globalQuery=query;
             choose("search");
         }else searchResults(query);
-        shareSearch=!query.isEmpty()&&countForTrends&&!SearchTrends.endpoint(this).isEmpty()&&SearchTrends.participating(this);
+        shareSearch=!query.isEmpty()&&countForTrends&&!SearchTrends.endpoint(this).isEmpty();
+        SearchTrends.participating(this);
     }
     private void renderSearchTrends(EditText field){
         LinearLayout group=menuGroup(page);
@@ -3114,19 +3115,7 @@ public final class MobileHomeActivity extends Activity {
         trendsField=field;
         trendsList=column();group.addView(trendsList,new LinearLayout.LayoutParams(-1,-2));
         showTrendsMessage(trendsList,"순위를 불러오는 중이에요");
-        Button consent=button(SearchTrends.participating(this)?"집계 참여 끄기":"집계 참여하기");
-        AppleStyle.quietAction(consent,false);consent.setTextSize(13);
-        group.addView(consent,new LinearLayout.LayoutParams(-1,dp(48)));
-        consent.setOnClickListener(v->{
-            if(SearchTrends.participating(this)){
-                SearchTrends.setParticipating(this,false);consent.setText("집계 참여하기");return;
-            }
-            new android.app.AlertDialog.Builder(this).setTitle("검색 순위 집계에 참여할까요?")
-                .setMessage("공개 영상 제목과 일치하는 검색어와 임시 앱 식별값을 집계 서버로 보내요. 같은 검색어를 여러 기기에서 검색하면 순위에 표시돼요.")
-                .setNegativeButton("취소",null).setPositiveButton("참여",(dialog,which)->{
-                    SearchTrends.setParticipating(this,true);consent.setText("집계 참여 끄기");
-                }).show();
-        });
+        SearchTrends.participating(this);
         handler.post(searchTrendsPoll);
     }
     private void showTrendsMessage(LinearLayout list,String message){
