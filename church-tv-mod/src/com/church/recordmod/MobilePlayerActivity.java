@@ -515,7 +515,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
                 return true;
             });
             video.setOnCompletionListener(mp->{
-                status.setText(live?"라이브 연결 재시도 중…":"영상 재생이 끝났습니다");
+                status.setText(live?"라이브 연결 재시도 중…":"영상 재생이 끝났어요");
             });
             video.setVideoURI(Uri.parse(uri));
         }catch(Exception e){

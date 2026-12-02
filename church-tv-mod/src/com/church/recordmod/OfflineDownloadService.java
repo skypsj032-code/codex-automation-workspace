@@ -143,7 +143,7 @@ public final class OfflineDownloadService extends Service {
     private void download(OfflineQueue.Job job){
         File raw=null,converted=null;
         PowerManager.WakeLock wake=null;
-        String result="다운로드를 완료하지 못했습니다";
+        String result="다운로드를 완료하지 못했어요";
         boolean success=false;
         try{
             if(!AppSettings.downloadWifiAllowed(this))throw new IOException("Wi-Fi에 연결한 뒤 다시 시도해 주세요");

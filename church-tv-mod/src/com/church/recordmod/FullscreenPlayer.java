@@ -340,7 +340,7 @@ final class FullscreenPlayer {
         boolean playing=false;try{playing=host.player()!=null&&host.player().isPlaying();}catch(Exception ignored){}
         LogosIcons.show(play,playing?LogosIcons.Icon.PAUSE:LogosIcons.Icon.PLAY);
         play.setContentDescription(playing?"일시정지":"재생");
-        if(host.isLive()){time.setText("LIVE");label.setText("");}
+        if(host.isLive()){time.setText("실시간");label.setText("");}
         else if(!draggingSeek){
             int d=duration(),p=position();time.setText(format(p));label.setText(d>0?format(d):"--:--");
             seek.setProgress(d>0?(int)Math.min(1000,1000L*p/d):0);

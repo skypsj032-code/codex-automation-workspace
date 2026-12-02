@@ -85,7 +85,7 @@ public final class NativeHooks {
 
         final Button rec=button(activity,
                 RecordingService.activeNow&&!RecordingService.recordingAudioNow?
-                "MP4 중지":"MP4 녹화");
+                "영상 녹화 중지":"영상 녹화");
         rec.setTextColor(Color.rgb(250,140,140));
         LogosIcons.start(rec,RecordingService.activeNow&&!RecordingService.recordingAudioNow?
             LogosIcons.Icon.STOP:LogosIcons.Icon.RECORD);
@@ -96,14 +96,14 @@ public final class NativeHooks {
                         toast(activity,"음성 녹음 중입니다. 알림창에서 먼저 중지해 주세요");
                         return;
                     }
-                    stopRecording(activity);rec.setText("MP4 녹화");
+                    stopRecording(activity);rec.setText("영상 녹화");
                     LogosIcons.start(rec,LogosIcons.Icon.RECORD);
                     return;
                 }
                 String url=resolveCurrentUrl(activity);
                 if(url==null){toast(activity,"영상 주소를 찾지 못했습니다");return;}
                 if(startRecording(activity,url,false)){
-                    rec.setText("MP4 중지");
+                    rec.setText("영상 녹화 중지");
                     LogosIcons.start(rec,LogosIcons.Icon.STOP);
                     toast(activity,"영상 녹화 연결 요청 중 · 알림에서 상태를 확인해 주세요");
                 }
@@ -114,7 +114,7 @@ public final class NativeHooks {
 
         final Button voice=button(activity,
                 RecordingService.activeNow&&RecordingService.recordingAudioNow?
-                "M4A 중지":"음성 녹음");
+                "음성 녹음 중지":"음성 녹음");
         voice.setTextColor(Color.rgb(155,225,255));
         LogosIcons.start(voice,RecordingService.activeNow&&RecordingService.recordingAudioNow?
             LogosIcons.Icon.STOP:LogosIcons.Icon.MIC);
@@ -132,7 +132,7 @@ public final class NativeHooks {
                 String url=resolveCurrentUrl(activity);
                 if(url==null){toast(activity,"방송 영상 재생 후 눌러 주세요");return;}
                 if(startRecording(activity,url,true)){
-                    voice.setText("M4A 중지");
+                    voice.setText("음성 녹음 중지");
                     LogosIcons.start(voice,LogosIcons.Icon.STOP);
                     toast(activity,"음성 녹음 연결 요청 중 · 알림에서 상태를 확인해 주세요");
                 }
