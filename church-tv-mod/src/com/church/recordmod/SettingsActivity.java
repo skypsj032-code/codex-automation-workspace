@@ -84,7 +84,7 @@ public class SettingsActivity extends Activity {
 
         section("화면 · 재생");
         selection("기본 화면 방향","orientation",
-            new String[]{"세로 화면 (기본)","가로 화면","자동 회전"},
+            new String[]{"세로 화면","가로 화면","자동 회전 (기본)"},
             new String[]{"portrait","landscape","auto"},
             "일반 화면에 적용됩니다. 전체화면에서는 가로로 볼 수 있어요.");
         toggle("화면을 꺼도 소리 재생","background_audio",true,
@@ -368,7 +368,7 @@ public class SettingsActivity extends Activity {
         addSettingRow(card);
     }
     private static String defaultOption(String key) {
-        if(AppSettings.ORIENTATION.equals(key))return "portrait";
+        if(AppSettings.ORIENTATION.equals(key))return AppSettings.ORIENTATION_DEFAULT;
         if(AppSettings.LIVE_INTERVAL.equals(key))return "20";
         if(AppSettings.VIDEO_FORMAT.equals(key))return "mp4";
         return "off";

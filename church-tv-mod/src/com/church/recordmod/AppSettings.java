@@ -28,6 +28,8 @@ import java.lang.ref.WeakReference;
  */
 public final class AppSettings {
     public static final String ORIENTATION="orientation";
+    /** When the user has never chosen a screen orientation preference. */
+    public static final String ORIENTATION_DEFAULT="auto";
     public static final String PLAYBACK_ENGINE="playback_engine";
     public static final String PIP_HOME="pip_home";
     public static final String PIP_BUTTON="pip_button";
@@ -113,8 +115,11 @@ public final class AppSettings {
         return "mp4".equals(get(c,VIDEO_FORMAT,"mp4"));
     }
 
+    public static String orientation(Context c) {
+        return prefs(c).getString(ORIENTATION,ORIENTATION_DEFAULT);
+    }
     private static int requested(Context c) {
-        String mode=get(c,ORIENTATION,"portrait");
+        String mode=orientation(c);
         if("landscape".equals(mode))return ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE;
         if("auto".equals(mode))return ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR;
         return ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
@@ -127,7 +132,7 @@ public final class AppSettings {
         if(a.getRequestedOrientation()!=mode)a.setRequestedOrientation(mode);
     }
     public static void switchOrientation(Activity a) {
-        String now=get(a,ORIENTATION,"portrait");
+        String now=orientation(a);
         String next="portrait".equals(now)?"landscape":"portrait";
         prefs(a).edit().putString(ORIENTATION,next).apply();
         applyOrientation(a);
