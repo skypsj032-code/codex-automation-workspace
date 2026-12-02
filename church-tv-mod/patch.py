@@ -7,6 +7,22 @@ import re
 import sys
 from pathlib import Path
 
+def _load_logosbox_version():
+    props={}
+    vf=Path(__file__).with_name('logosbox_version.properties')
+    if not vf.is_file():raise SystemExit('logosbox_version.properties missing')
+    for line in vf.read_text(encoding='utf8').splitlines():
+        line=line.strip()
+        if not line or line.startswith('#'):continue
+        key,_,val=line.partition('=')
+        props[key.strip()]=val.strip()
+    code,name=props.get('versionCode'),props.get('versionName')
+    if not code or not name:raise SystemExit('logosbox_version.properties needs versionCode and versionName')
+    if not re.fullmatch(r'\d+',code):raise SystemExit('versionCode must be numeric')
+    return code,name
+
+VERSION_CODE,VERSION_NAME=_load_logosbox_version()
+
 root=Path(sys.argv[1])
 if not root.is_dir(): raise SystemExit('decoded APK folder missing')
 trends_url=os.environ.get(
@@ -208,9 +224,9 @@ s=s.replace('android:screenOrientation="landscape"','android:screenOrientation="
 oldpkg='package="yonsei_church.yonsei.tv"'
 if s.count(oldpkg)!=1: raise SystemExit('App package differs from expected version')
 s=s.replace(oldpkg,'package="yonsei_church.yonsei.tv.mod"',1)
-s,count=re.subn(r'android:versionName="[^"]+"','android:versionName="1.0.7-PIP-REC"',s,count=1)
+s,count=re.subn(r'android:versionName="[^"]+"',f'android:versionName="{VERSION_NAME}"',s,count=1)
 if count!=1: print('Version name is stored in apktool.yml instead of manifest')
-s,count=re.subn(r'android:versionCode="\d+"','android:versionCode="10701"',s,count=1)
+s,count=re.subn(r'android:versionCode="\d+"',f'android:versionCode="{VERSION_CODE}"',s,count=1)
 if count!=1: print('Version code is stored in apktool.yml instead of manifest')
 s,count=re.subn(r'(<application\b[^>]*?)android:label="[^"]+"',r'\1android:label="연세중앙교회 로고스박스"',s,count=1,flags=re.S)
 if count!=1: raise SystemExit('application label not found')
@@ -439,9 +455,9 @@ manifest.write_text(s,encoding='utf8')
 # Bump version metadata saved in apktool.yml.
 meta=root/'apktool.yml'
 y=meta.read_text(encoding='utf8')
-y,n=re.subn(r'(?m)^(\s*versionCode:\s*)[^\n]+$',lambda m:m.group(1)+"10910",y,count=1)
+y,n=re.subn(r'(?m)^(\s*versionCode:\s*)[^\n]+$',lambda m:m.group(1)+VERSION_CODE,y,count=1)
 if n!=1:raise SystemExit('apktool.yml versionCode not found')
-y,n=re.subn(r'(?m)^(\s*versionName:\s*)[^\n]+$',lambda m:m.group(1)+"5.26.52",y,count=1)
+y,n=re.subn(r'(?m)^(\s*versionName:\s*)[^\n]+$',lambda m:m.group(1)+VERSION_NAME,y,count=1)
 if n!=1:raise SystemExit('apktool.yml versionName not found')
 meta.write_text(y,encoding='utf8')
 

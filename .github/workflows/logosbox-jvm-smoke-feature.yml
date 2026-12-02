@@ -1,0 +1,25 @@
+name: Logosbox JVM smoke (feature branch)
+on:
+  push:
+    branches:
+      - feature/logosbox-fullscreen-recording-ux-20261114
+    paths:
+      - '.github/workflows/logosbox-jvm-smoke-feature.yml'
+      - 'church-tv-mod/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  jvm-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Version sync, patch compile, JVM policy smoke
+        run: bash church-tv-mod/qa_jvm_smoke.sh

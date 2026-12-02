@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root="$(cd -- "$(dirname -- "$0")" && pwd)"
+bash "$root/qa_version_sync.sh"
+python3 -m py_compile "$root/patch.py"
+python3 -m py_compile "$root/wear/phone-deps.py"
+bash "$root/qa_fullscreen_progress.sh"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+if command -v javac >/dev/null; then compiler=(javac); else compiler=(java com.sun.tools.javac.Main); fi
+"${compiler[@]}" -encoding UTF-8 -d "$tmp" \
+    "$root/src/com/church/recordmod/SchedulePolicy.java" \
+    "$root/src/com/church/recordmod/RecordingNamePolicy.java" \
+    "$root/tests/SchedulePolicyTest.java" \
+    "$root/tests/RecordingNamePolicyTest.java"
+java -cp "$tmp" com.church.recordmod.SchedulePolicyTest
+java -cp "$tmp" com.church.recordmod.RecordingNamePolicyTest
+echo "JVM_SMOKE_PASS"
