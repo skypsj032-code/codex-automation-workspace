@@ -51,6 +51,8 @@ jobs:
              "https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar" \
              -o work/apktool.jar
           echo 'dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423  work/apktool.jar' | sha256sum -c -
+      - name: Compile all church-tv-mod sources (javac-all)
+        run: bash church-tv-mod/qa_javac_all_sources.sh
       - name: Prepare original-icon renderer
         shell: bash
         run: |

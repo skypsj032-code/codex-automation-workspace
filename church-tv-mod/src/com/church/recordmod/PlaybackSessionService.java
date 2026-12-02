@@ -361,7 +361,7 @@ public final class PlaybackSessionService extends Service {
                     },2500);
                 }else{
                     manuallyPaused=true;
-                    if(sermonResumeKey!=null)SermonPlaybackResume.clear(PlaybackSessionService.this,sermonResumeKey);
+                    completeSermonResume();
                     savePlaybackSnapshot();
                     refreshNotification();
                     dispatchCompletion(p);
@@ -630,6 +630,14 @@ public final class PlaybackSessionService extends Service {
     private void persistSermonResume(){
         if(live||sermonResumeKey==null)return;
         SermonPlaybackResume.save(this,sermonResumeKey,getPosition(),getDuration());
+    }
+    /** Natural end: apply 15s rules so near-end positions clear stored resume. */
+    private void completeSermonResume(){
+        if(live||sermonResumeKey==null)return;
+        int duration=getDuration();
+        int position=getPosition();
+        if(duration>0)position=Math.max(position,duration);
+        SermonPlaybackResume.save(this,sermonResumeKey,position,duration);
     }
     private void stopByUser(){
         Log.i(TAG,"USER_STOP pressed");

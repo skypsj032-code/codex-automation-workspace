@@ -36,7 +36,6 @@ public final class LiveBroadcastApi {
         HttpURLConnection con=ChurchHttp.openApiConnection(query);
         con.setConnectTimeout(10000);
         con.setReadTimeout(10000);
-        con.setInstanceFollowRedirects(true);
         con.setRequestProperty("User-Agent","Mozilla/5.0 (Android) YonseiChurchMobile");
         try{
             int status=con.getResponseCode();

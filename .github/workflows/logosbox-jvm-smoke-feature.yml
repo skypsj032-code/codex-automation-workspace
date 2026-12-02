@@ -21,5 +21,15 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Ensure Android SDK for javac-all
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -d "$ANDROID_HOME/platforms/android-35" ]]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35"
+          fi
       - name: Version sync, patch compile, JVM policy smoke
         run: bash church-tv-mod/qa_jvm_smoke.sh
+      - name: Compile all church-tv-mod sources (javac-all)
+        run: bash church-tv-mod/qa_javac_all_sources.sh

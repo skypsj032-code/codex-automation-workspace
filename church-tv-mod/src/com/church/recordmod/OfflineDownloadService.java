@@ -104,17 +104,17 @@ public final class OfflineDownloadService extends Service {
     }
     @Override public int onStartCommand(Intent intent,int flags,int startId){
         latestStartId=startId;
-        if(intent==null){active=false;stopSelfResult(startId);return START_NOT_STICKY;}
+        if(intent==null){active=false;stopDownloadService(startId);return START_NOT_STICKY;}
         if(CANCEL.equals(intent.getAction())){
             String id=intent.getStringExtra("job_id");
             if(id!=null&&id.equals(activeJobId)){
                 cancelled=true;Thread running=task;if(running!=null)running.interrupt();
             }else if(id!=null)OfflineJobs.remove(this,id);
-            if(task==null){active=false;stopSelfResult(startId);}
+            if(task==null){active=false;stopDownloadService(startId);}
             return START_NOT_STICKY;
         }
         if(!START.equals(intent.getAction()))return START_NOT_STICKY;
-        if(task!=null){stopSelfResult(startId);return START_NOT_STICKY;}
+        if(task!=null){stopDownloadService(startId);return START_NOT_STICKY;}
         active=true;cancelled=false;shuttingDown=false;
         notificationTitle="말씀 다운로드";
         publicStatus="다운로드 준비 중";
@@ -132,7 +132,7 @@ public final class OfflineDownloadService extends Service {
                 if(job==null){
                     activeJobId="";
                     if(Build.VERSION.SDK_INT>=24)stopForeground(STOP_FOREGROUND_REMOVE);else stopForeground(true);
-                    active=false;task=null;stopSelfResult(latestStartId);return;
+                    active=false;task=null;stopDownloadService(latestStartId);return;
                 }
                 activeJobId=job.id;cancelled=false;Thread.interrupted();
             }
@@ -304,7 +304,7 @@ public final class OfflineDownloadService extends Service {
         if(".webm".equals(extension))return video?"video/webm":"audio/webm";
         return video?"video/mp2t":"audio/mp2t";
     }
-    private void stopSelfResult(int startId){
+    private void stopDownloadService(int startId){
         try{
             if(notificationTitle.isEmpty())notificationTitle="말씀 다운로드";
             String status=publicStatus==null||publicStatus.isEmpty()?"다운로드 준비 중":publicStatus;

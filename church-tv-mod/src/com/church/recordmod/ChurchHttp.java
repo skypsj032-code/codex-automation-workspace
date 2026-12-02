@@ -4,28 +4,21 @@ import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.URL;
 
-/** Church API requests prefer HTTPS; HTTP is used only when HTTPS fails. */
+/** Church app API calls use HTTPS only ({@value #HTTPS_API}). */
 public final class ChurchHttp {
     public static final String HTTPS_API = "https://app.yonsei.or.kr/pro/";
-    public static final String HTTP_API = "http://app.yonsei.or.kr/pro/";
 
     private ChurchHttp() {}
 
     public static HttpURLConnection openApiConnection(String pathAndQuery) throws IOException {
-        IOException httpsFailure = null;
-        try {
-            return connect(HTTPS_API + pathAndQuery, true);
-        } catch (IOException error) {
-            httpsFailure = error;
+        return connect(apiUrl(pathAndQuery), true);
+    }
+
+    static String apiUrl(String pathAndQuery) {
+        if (pathAndQuery == null || pathAndQuery.isEmpty()) {
+            return HTTPS_API;
         }
-        try {
-            return connect(HTTP_API + pathAndQuery, true);
-        } catch (IOException httpFailure) {
-            if (httpsFailure != null) {
-                httpFailure.addSuppressed(httpsFailure);
-            }
-            throw httpFailure;
-        }
+        return HTTPS_API + pathAndQuery;
     }
 
     static HttpURLConnection connect(String fullUrl, boolean followRedirects) throws IOException {
