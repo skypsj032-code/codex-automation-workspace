@@ -103,7 +103,7 @@ public final class MobileHomeActivity extends Activity {
     private volatile int homeNewsRequest=0;
     private final android.util.LruCache<String,HomeNewsSummary> homeNewsSummaries=new android.util.LruCache<>(90);
     private java.util.List<HomeLayout.Card> homeCards;
-    private LinearLayout homeSearchBar;
+    private LinearLayout homeSearchBar,homeSearchHistory;
     private Button homeEdit;
     private TextView appTitle;
     private boolean homeEditing;
@@ -2001,12 +2001,15 @@ public final class MobileHomeActivity extends Activity {
         page.addView(playing,verticalSpace(0,11));
     }
     private LinearLayout createHomeSearchBar(){
+        LinearLayout block=column();
         LinearLayout search=row();
         EditText field=videoSearchField("설교 제목 검색","");
         LogosIcons.start(field,LogosIcons.Icon.SEARCH);
         search.addView(field,new LinearLayout.LayoutParams(0,dp(51),1));
         addVideoSearchSubmit(search,field);
-        return search;
+        block.addView(search,new LinearLayout.LayoutParams(-1,-2));
+        homeSearchHistory=addRecentSearches(block,field);
+        return block;
     }
     private void homeBulletinCard(LinearLayout church,String label){
         LinearLayout item=addMenuAction(church,label,LogosIcons.Icon.DOCUMENT,
@@ -2507,6 +2510,7 @@ public final class MobileHomeActivity extends Activity {
         homeNeedsReconnect=!hasNetwork();
         page.setFocusableInTouchMode(true);
         page.requestFocus();
+        if(homeSearchHistory!=null)homeSearchHistory.removeAllViews();
         ChurchGuideData.Archive archive=new ChurchGuideData.Archive(ChurchGuideData::news);
         java.util.Map<ChurchGuideData.NewsTopic,LinearLayout> topics=new java.util.EnumMap<>(ChurchGuideData.NewsTopic.class);
         for(HomeLayout.Card card:homeCards)buildHomeTile(card,archive,topics);
@@ -2553,7 +2557,7 @@ public final class MobileHomeActivity extends Activity {
             if(homeSearchBar.getParent() instanceof ViewGroup)
                 ((ViewGroup)homeSearchBar.getParent()).removeView(homeSearchBar);
             page.addView(homeSearchBar,verticalSpace(0,10));
-        }
+        }else if(homeSearchHistory!=null)homeSearchHistory.removeAllViews();
         if(homeCards.isEmpty()){
             pageHeading("홈 카드가 없어요",homeEditing?"상단의 카드 추가에서 원하는 카드를 골라 주세요.":
                 "화면을 3초 동안 꾹 눌러 카드를 추가할 수 있어요.");
@@ -2990,6 +2994,8 @@ public final class MobileHomeActivity extends Activity {
         field.setOnEditorActionListener((v,action,event)->{search.run();return true;});
     }
     private void renderSearch(){
+        page.setFocusableInTouchMode(true);
+        page.requestFocus();
         pageHeading("영상 검색","로고스박스와 YBSTV 영상을 함께 찾아요");
         LinearLayout box=row();
         EditText field=videoSearchField("검색어 입력",globalQuery);
@@ -3003,9 +3009,8 @@ public final class MobileHomeActivity extends Activity {
         }
         addVideoSearchSubmit(box,field);
         page.addView(box,verticalSpace(4,8));
-        LinearLayout recent=column();
-        page.addView(recent,new LinearLayout.LayoutParams(-1,-2));
-        renderRecentSearches(recent,field,globalQuery.isEmpty(),false);
+        LinearLayout recent=addRecentSearches(page,field);
+        if(globalQuery.isEmpty())renderRecentSearches(recent,field);
         LinearLayout filters=row();
         AppleStyle.segmentBar(filters);
         page.addView(filters,verticalSpace(0,8));
@@ -3117,32 +3122,40 @@ public final class MobileHomeActivity extends Activity {
             });
         });
     }
-    private void renderRecentSearches(LinearLayout panel,EditText field,boolean open,boolean showAll){
+    private LinearLayout addRecentSearches(LinearLayout parent,EditText field){
+        LinearLayout panel=column();
+        parent.addView(panel,new LinearLayout.LayoutParams(-1,-2));
+        Runnable show=()->{if(panel.getChildCount()==0)renderRecentSearches(panel,field);};
+        field.setOnFocusChangeListener((view,focused)->{if(focused)show.run();});
+        field.setOnClickListener(view->show.run());
+        return panel;
+    }
+    private void renderRecentSearches(LinearLayout panel,EditText field){
         panel.removeAllViews();
         java.util.List<String> entries=recentSearches();
         if(entries.isEmpty())return;
         LinearLayout group=menuGroup(panel);
         LinearLayout header=row();group.addView(header,new LinearLayout.LayoutParams(-1,-2));
-        Button toggle=button("최근 검색");AppleStyle.quietAction(toggle,false);
-        toggle.setMinHeight(dp(48));toggle.setMinimumHeight(dp(48));toggle.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
-        LogosIcons.start(toggle,open?LogosIcons.Icon.DOWN:LogosIcons.Icon.CHEVRON);
-        toggle.setContentDescription(open?"최근 검색 접기":"최근 검색 펼치기");
-        header.addView(toggle,new LinearLayout.LayoutParams(0,-2,1));
-        toggle.setOnClickListener(v->renderRecentSearches(panel,field,!open,false));
-        if(!open)return;
+        TextView title=text("최근 검색",14,AppleStyle.INK,true);
+        title.setPaddingRelative(dp(12),0,0,0);
+        if(Build.VERSION.SDK_INT>=28)title.setAccessibilityHeading(true);
+        header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         Button clear=button("전체 삭제");AppleStyle.quietAction(clear,false);clear.setTextSize(13);
         header.addView(clear,new LinearLayout.LayoutParams(-2,dp(48)));
         clear.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("최근 검색을 모두 삭제할까요?")
             .setNegativeButton("취소",null).setPositiveButton("삭제",(dialog,which)->{
-                saveRecentSearches(java.util.Collections.emptyList());renderRecentSearches(panel,field,true,false);
+                saveRecentSearches(java.util.Collections.emptyList());renderRecentSearches(panel,field);
             }).show());
-        for(int i=0;i<(showAll?entries.size():Math.min(3,entries.size()));i++){
-            String query=entries.get(i);
+        for(String query:entries){
             LinearLayout line=row();group.addView(line,new LinearLayout.LayoutParams(-1,-2));
             Button reuse=button(query);AppleStyle.quietAction(reuse,false);reuse.setTextSize(14);
             reuse.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);reuse.setSingleLine(true);reuse.setEllipsize(TextUtils.TruncateAt.END);
+            LogosIcons.start(reuse,LogosIcons.Icon.CLOCK);
             line.addView(reuse,new LinearLayout.LayoutParams(0,dp(48),1));
-            reuse.setOnClickListener(v->submitVideoSearch(field,query));
+            reuse.setOnClickListener(v->{
+                field.setText(query);
+                submitVideoSearch(field,query);
+            });
             Button remove=button("");AppleStyle.quietAction(remove,false);
             LogosIcons.start(remove,LogosIcons.Icon.CLOSE);remove.setContentDescription(query+" 검색 기록 삭제");
             remove.setPadding(dp(16),0,0,0);remove.setMinWidth(0);remove.setMinimumWidth(0);
@@ -3150,13 +3163,8 @@ public final class MobileHomeActivity extends Activity {
             remove.setOnClickListener(v->{
                 java.util.List<String> saved=recentSearches();
                 VideoSearch.remove(saved,query);saveRecentSearches(saved);
-                renderRecentSearches(panel,field,true,showAll);
+                renderRecentSearches(panel,field);
             });
-        }
-        if(!showAll&&entries.size()>3){
-            Button more=button("검색 기록 더 보기");AppleStyle.quietAction(more,false);more.setTextSize(13);
-            group.addView(more,new LinearLayout.LayoutParams(-1,dp(48)));
-            more.setOnClickListener(v->renderRecentSearches(panel,field,true,true));
         }
     }
     private void searchResults(String q){
