@@ -1,6 +1,7 @@
 package com.church.recordmod;
 
 import android.app.Activity;
+import android.view.View;
 import android.os.Handler;
 import android.os.Looper;
 import android.widget.LinearLayout;
@@ -12,8 +13,8 @@ final class MiniPlaybackShell {
     private MiniPlaybackBar bar;
     private final Runnable poll = new Runnable() {
         @Override public void run() {
-            if (bar != null) bar.refresh();
-            ui.postDelayed(this, 1500);
+            if (bar != null && bar.getVisibility() != View.GONE) bar.refresh();
+            ui.postDelayed(this, UiPolling.MINI_PLAYER_MS);
         }
     };
 

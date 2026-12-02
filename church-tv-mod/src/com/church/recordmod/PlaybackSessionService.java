@@ -67,6 +67,7 @@ public final class PlaybackSessionService extends Service {
     private boolean ready;
     private boolean destroyed;
     private int retries;
+    private int prepareFailureRetries;
     private int resumePosition;
     private int videoRecoveryAttempts;
     private boolean videoRecoveryPending;
@@ -252,6 +253,7 @@ public final class PlaybackSessionService extends Service {
         manuallyPaused=false;
         ready=false;
         retries=0;
+        prepareFailureRetries=0;
         videoRecoveryAttempts=0;
         videoRecoveryPending=false;
         resumePosition=Math.max(0,position);
@@ -300,13 +302,16 @@ public final class PlaybackSessionService extends Service {
                 Log.w(TAG,"SESSION_ERROR "+what+"; scheduling retry, userPaused="+manuallyPaused);
                 dispatchError(p,what,extra);
                 // Do not silently abandon a live stream on a transient error.
-                if(!manuallyPaused && currentUrl!=null){
+                if(!manuallyPaused && currentUrl!=null && retries<UiPolling.MAX_PLAYBACK_ERROR_RETRIES){
                     retries++;
                     int delay=Math.min(30000,2500*Math.min(retries,12));
                     main.postDelayed(()->{
-                        if(!destroyed&&media==p&&!manuallyPaused&&currentUrl!=null)
+                        if(!destroyed&&media==p&&!manuallyPaused&&currentUrl!=null&&retries<=UiPolling.MAX_PLAYBACK_ERROR_RETRIES)
                             prepareMedia();
                     },delay);
+                }else if(!manuallyPaused){
+                    manuallyPaused=true;
+                    refreshNotification();
                 }
                 return true;
             });
@@ -353,10 +358,15 @@ public final class PlaybackSessionService extends Service {
         }catch(Exception error){
             ready=false;
             dispatchError(media,-1,-1);
-            main.postDelayed(()->{
-                if(!destroyed&&currentUrl!=null&&!manuallyPaused)
-                    prepareMedia();
-            },5500);
+            if(++prepareFailureRetries<=UiPolling.MAX_PREPARE_FAILURE_RETRIES){
+                main.postDelayed(()->{
+                    if(!destroyed&&currentUrl!=null&&!manuallyPaused)
+                        prepareMedia();
+                },5500);
+            }else{
+                manuallyPaused=true;
+                refreshNotification();
+            }
         }
     }
 

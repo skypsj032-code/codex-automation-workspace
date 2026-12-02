@@ -147,13 +147,13 @@ public final class MobileHomeActivity extends Activity {
             if(!foreground)return;
             SermonCatalogSync sync=sermonCatalogSync;
             if(sync!=null){
-                sync.startIfDue();
+                if("sermons".equals(current)||"worship".equals(current)||"home".equals(current))sync.startIfDue();
                 if("sermons".equals(current)){
                     updateSermonStatus();
                     if(!sermonLoading&&sync.catalog().revision()!=sermonShownRevision)refreshSermonCatalog(false);
                 }
             }
-            handler.postDelayed(this,1000);
+            handler.postDelayed(this,UiPolling.SERMON_CATALOG_MS);
         }
     };
     private static final class DownloadBinding {
@@ -186,8 +186,10 @@ public final class MobileHomeActivity extends Activity {
     private final Runnable miniPlayerPoll=new Runnable(){
         @Override public void run(){
             if(!foreground)return;
-            if(miniPlayer!=null){miniPlayer.refresh();refreshMiniPipParams();}
-            handler.postDelayed(this,1000);
+            if(miniPlayer!=null&&miniPlayer.getVisibility()==View.VISIBLE){
+                miniPlayer.refresh();refreshMiniPipParams();
+            }
+            handler.postDelayed(this,UiPolling.MINI_PLAYER_MS);
         }
     };
     private boolean liveOpened=false;
@@ -199,7 +201,7 @@ public final class MobileHomeActivity extends Activity {
     private boolean quickRecordChecking;
     private final Runnable recordingStatusPoll=new Runnable(){
         @Override public void run(){
-            if(!foreground)return;
+            if(!foreground||!"home".equals(current))return;
             if(quickRecordStatus!=null){
                 String state=RecordingService.publicStatus();
                 boolean active=RecordingService.activeNow;
@@ -224,7 +226,7 @@ public final class MobileHomeActivity extends Activity {
                 quickRecordStatus.setVisibility(quickRecordStatus.length()>0?View.VISIBLE:View.GONE);
             }
             refreshDownloadButtons();
-            handler.postDelayed(this,1300);
+            handler.postDelayed(this,UiPolling.RECORDING_STATUS_MS);
         }
     };
     private String userId="";
