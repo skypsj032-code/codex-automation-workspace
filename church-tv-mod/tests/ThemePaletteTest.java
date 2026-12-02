@@ -24,6 +24,7 @@ public final class ThemePaletteTest {
             readable(p.ink,p.canvas,"primary text on background");
             readable(p.ink,p.surface,"primary text on card");
             readable(p.secondary,p.surface,"secondary text on card");
+            readable(p.guideOnCanvas,p.canvas,"live guidance on background");
             readable(p.accent,p.softRed,"accent on highlight");
             readable(0xffffffff,ThemePalette.BRAND,"primary action");
             readable(p.ink,p.control,"secondary control text");

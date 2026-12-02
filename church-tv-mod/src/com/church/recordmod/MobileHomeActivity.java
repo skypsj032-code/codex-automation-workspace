@@ -81,6 +81,7 @@ public final class MobileHomeActivity extends Activity {
     private MiniPlaybackBar miniPlayer;
     private boolean inMiniPip,miniPipExitPending,internalNavigation,keepAudioFromPip;
     private boolean firstScene=true;
+    private int transitionTicket;
     private static volatile java.lang.ref.WeakReference<MobileHomeActivity> visibleHome=
         new java.lang.ref.WeakReference<MobileHomeActivity>(null);
     private static final class ResumeChipData {
@@ -120,6 +121,10 @@ public final class MobileHomeActivity extends Activity {
     private android.widget.ImageView appLogo;
     private boolean homeEditing;
     private final java.util.Map<HomeLayout.Card,HomeTile> homeTiles=new java.util.EnumMap<>(HomeLayout.Card.class);
+    private boolean homeContentReady;
+    private ScrollView cachedHomeScroll;
+    private LinearLayout cachedHomePage;
+    private int cachedHomeScrollY;
     private Button addHomeCard;
     private View homeSettings;
     private HomeCardDrag homeDrag;
@@ -483,7 +488,34 @@ public final class MobileHomeActivity extends Activity {
     private void refreshHomeOnReconnect(){
         if(!foreground||!"home".equals(current))return;
         if(!hasNetwork()){homeNeedsReconnect=true;return;}
-        if(homeNeedsReconnect&&!homeEditing&&!inMiniPip&&!isFinishing())choose("home");
+        homeNeedsReconnect=false;
+    }
+    private void invalidateHomeCache(){
+        homeContentReady=false;
+        cachedHomeScroll=null;
+        cachedHomePage=null;
+        cachedHomeScrollY=0;
+    }
+    private void cacheHomeIfLeaving(){
+        if(!"home".equals(current)||scroll==null||!homeContentReady)return;
+        cachedHomeScrollY=scroll.getScrollY();
+        cachedHomePage=page;
+        cachedHomeScroll=scroll;
+        scroll.animate().cancel();
+        if(scroll.getParent()==contentStage)contentStage.removeView(scroll);
+    }
+    private void refreshHomeContent(){
+        if(!"home".equals(current))return;
+        generation++;
+        invalidateHomeCache();
+        homeTiles.clear();
+        if(homeSearchHistory!=null)homeSearchHistory.removeAllViews();
+        loadHome();
+        homeContentReady=true;
+        cachedHomeScroll=scroll;
+        cachedHomePage=page;
+        cachedHomeScrollY=scroll.getScrollY();
+        syncSearchHistoryPanels();
     }
     @Override public void onDestroy(){
         if(visibleHome.get()==this)visibleHome.clear();
@@ -731,11 +763,21 @@ public final class MobileHomeActivity extends Activity {
     }
     private void applySearchHistoryPanel(LinearLayout panel,EditText field){
         if(panel==null||field==null)return;
+        panel.animate().cancel();
         if(imeKeyboardVisible){
-            panel.setVisibility(View.VISIBLE);
             if(panel.getChildCount()==0&&!recentSearches().isEmpty())
                 renderRecentSearches(panel,field);
-        }else panel.setVisibility(View.GONE);
+            if(panel.getVisibility()!=View.VISIBLE){
+                panel.setAlpha(0f);
+                panel.setVisibility(View.VISIBLE);
+            }
+            panel.animate().alpha(1f).setDuration(150).start();
+        }else if(panel.getVisibility()==View.VISIBLE){
+            panel.animate().alpha(0f).setDuration(150).withEndAction(()->{
+                panel.setVisibility(View.GONE);
+                panel.setAlpha(1f);
+            }).start();
+        }
     }
     private String bottomNavTab(){
         if("home".equals(current))return "home";
@@ -826,9 +868,27 @@ public final class MobileHomeActivity extends Activity {
      *  view on every tab press. Old page stays visible until the new frame is
      *  ready; no black/empty frame or Activity recreation.
      */
+    private boolean scrollHasVisibleContent(ScrollView candidate){
+        if(candidate==null||candidate.getChildCount()==0)return false;
+        View inner=candidate.getChildAt(0);
+        return inner instanceof ViewGroup&&((ViewGroup)inner).getChildCount()>0;
+    }
+    private ScrollView findBackdropScroll(){
+        for(int i=contentStage.getChildCount()-1;i>=0;i--){
+            View child=contentStage.getChildAt(i);
+            if(child instanceof ScrollView&&scrollHasVisibleContent((ScrollView)child))
+                return (ScrollView)child;
+        }
+        return null;
+    }
     private void transitionContent(boolean forward){
+        transitionContent(forward,null);
+    }
+    private void transitionContent(boolean forward,ScrollView reuse){
         if(contentStage==null)return;
         downloadButtons.clear();
+        transitionTicket++;
+        final int ticket=transitionTicket;
         for(int i=0;i<contentStage.getChildCount();i++){
             View child=contentStage.getChildAt(i);
             child.animate().cancel();
@@ -842,26 +902,33 @@ public final class MobileHomeActivity extends Activity {
             scroll.scrollTo(0,0);
             return;
         }
-        final ScrollView previous=scroll;
-        android.util.Log.i("LogosboxMotion","TAB_CROSS_SLIDE 250ms forward="+forward);
-        // Rapid consecutive swipes/taps must not leave stale off-screen pages.
+        ScrollView outgoing=scroll;
+        if(!scrollHasVisibleContent(outgoing)){
+            if(outgoing.getParent()==contentStage)contentStage.removeView(outgoing);
+            outgoing=findBackdropScroll();
+        }
+        android.util.Log.i("LogosboxMotion","TAB_CROSS_SLIDE 220ms forward="+forward);
         for(int i=contentStage.getChildCount()-1;i>=0;i--){
             View child=contentStage.getChildAt(i);
-            if(child!=previous){
-                child.animate().cancel();
+            if(child==outgoing)continue;
+            child.animate().cancel();
+            if(child instanceof ScrollView&&!scrollHasVisibleContent((ScrollView)child))
                 contentStage.removeView(child);
-            }
+            else if(child!=outgoing)contentStage.removeView(child);
         }
-        scroll=new ScrollView(this);
-        // Opaque pages prevent unrelated text from appearing superimposed
-        // while the incoming and outgoing screens slide together.
-        scroll.setBackgroundColor(AppleStyle.CANVAS);
-        scroll.setFillViewport(true);
-        scroll.setVerticalScrollBarEnabled(false);
-        attachSermonScroll(scroll);
-        page=column();
-        page.setPadding(dp(16),dp(14),dp(16),dp(28));
-        scroll.addView(page,new ScrollView.LayoutParams(-1,-2));
+        if(reuse!=null){
+            scroll=reuse;
+            page=cachedHomePage;
+        }else{
+            scroll=new ScrollView(this);
+            scroll.setBackgroundColor(AppleStyle.CANVAS);
+            scroll.setFillViewport(true);
+            scroll.setVerticalScrollBarEnabled(false);
+            attachSermonScroll(scroll);
+            page=column();
+            page.setPadding(dp(16),dp(14),dp(16),dp(28));
+            scroll.addView(page,new ScrollView.LayoutParams(-1,-2));
+        }
         contentStage.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
         final float direction=forward?1f:-1f;
         final float offset=dp(26)*direction;
@@ -871,6 +938,8 @@ public final class MobileHomeActivity extends Activity {
             .setDuration(220)
             .setInterpolator(new android.view.animation.DecelerateInterpolator(1.35f))
             .start();
+        if(outgoing==null)return;
+        final ScrollView previous=outgoing;
         previous.animate().cancel();
         previous.setAlpha(1f);
         previous.setTranslationX(0f);
@@ -878,6 +947,7 @@ public final class MobileHomeActivity extends Activity {
             .setDuration(220)
             .setInterpolator(new android.view.animation.DecelerateInterpolator())
             .withEndAction(()->{
+                if(ticket!=transitionTicket)return;
                 if(previous.getParent()==contentStage)contentStage.removeView(previous);
                 previous.setAlpha(1f);
                 previous.setTranslationX(0f);
@@ -910,7 +980,6 @@ public final class MobileHomeActivity extends Activity {
     private void choose(String mode,boolean backward){
         if(homeDrag!=null)homeDrag.cancel();
         clearHomeLive();
-        homeTiles.clear();
         homeEditing=false;
         if("worship".equals(mode))mode="sermons";
         // Keep the browse entry point across category changes and YBSTV screens.
@@ -918,6 +987,8 @@ public final class MobileHomeActivity extends Activity {
             browseBack="home".equals(current)||"live".equals(current)||"video_menu".equals(current)?current:"more";
         lastHomeBackAt=0L;
         boolean forward=!backward && tabOrder(mode)>tabOrder(current);
+        boolean restoreHome="home".equals(mode)&&homeContentReady&&cachedHomeScroll!=null;
+        cacheHomeIfLeaving();
         generation++;
         if(globalFeed!=null){globalFeed.close();globalFeed=null;}
         current=mode;
@@ -930,16 +1001,31 @@ public final class MobileHomeActivity extends Activity {
         liveFetching=false;
         lastLiveState="";
         handler.removeCallbacks(liveTimer);
-        transitionContent(forward);
+        transitionContent(forward,restoreHome?cachedHomeScroll:null);
+        loadCurrentMode(restoreHome);
         final int job=generation;
         handler.post(()->{
             if(job!=generation||isFinishing())return;
             rebuildTabs();
-            loadCurrentMode();
         });
     }
-    private void loadCurrentMode(){
-        if("home".equals(current))loadHome();
+    private void loadCurrentMode(boolean restoreHome){
+        if("home".equals(current)){
+            if(restoreHome){
+                scroll=cachedHomeScroll;
+                page=cachedHomePage;
+                scroll.scrollTo(0,cachedHomeScrollY);
+                syncSearchHistoryPanels();
+                return;
+            }
+            loadHome();
+            homeContentReady=true;
+            cachedHomeScroll=scroll;
+            cachedHomePage=page;
+            cachedHomeScrollY=scroll.getScrollY();
+            syncSearchHistoryPanels();
+            return;
+        }
         else if("praise".equals(current))loadCategory("찬양","B140",false);
         else if("replay".equals(current))loadReplay();
         else if("news".equals(current))loadCategory("뉴스","B141",false);
@@ -1031,17 +1117,23 @@ public final class MobileHomeActivity extends Activity {
         String year=sermonYear==0?"전체 연도":sermonYear+"년";
         Button yearButton=AppleStyle.button(this,year,false);
         LogosIcons.end(yearButton,LogosIcons.Icon.DOWN);
+        yearButton.setTextSize(14);
+        yearButton.setMinHeight(dp(46));
+        yearButton.setPadding(dp(12),0,dp(36),0);
         yearButton.setContentDescription("예배 연도 선택, 현재 "+year);
         yearButton.setOnClickListener(v->pickSermonYear());
         int applied=(sermonTopic.isEmpty()?0:1)+(sermonCategory.isEmpty()?0:1);
         Button filterButton=AppleStyle.button(this,applied==0?"필터":"필터 · "+applied,false);
         LogosIcons.end(filterButton,LogosIcons.Icon.DOWN);
+        filterButton.setTextSize(14);
+        filterButton.setMinHeight(dp(46));
+        filterButton.setPadding(dp(12),0,dp(36),0);
         filterButton.setContentDescription("말씀 주제와 예배 종류 필터");
         filterButton.setOnClickListener(v->pickSermonFilters());
-        LinearLayout.LayoutParams yearSize=new LinearLayout.LayoutParams(0,-2,1);
+        LinearLayout.LayoutParams yearSize=new LinearLayout.LayoutParams(0,dp(46),1);
         yearSize.setMarginEnd(dp(8));
         filters.addView(yearButton,yearSize);
-        filters.addView(filterButton,new LinearLayout.LayoutParams(0,-2,1));
+        filters.addView(filterButton,new LinearLayout.LayoutParams(0,dp(46),1));
         page.addView(filters,verticalSpace(0,8));
         if(applied>0){
             String selected=sermonTopic+(applied==2?" · ":"")+sermonCategory;
@@ -1728,6 +1820,7 @@ public final class MobileHomeActivity extends Activity {
             HomeLayout.Card card=available.get(which);
             java.util.Map<ChurchGuideData.NewsTopic,LinearLayout> topics=new java.util.EnumMap<>(ChurchGuideData.NewsTopic.class);
             ChurchGuideData.Archive archive=new ChurchGuideData.Archive(ChurchGuideData::news);
+            invalidateHomeCache();
             homeCards.add(card);
             HomeTile tile=buildHomeTile(card,archive,topics);
             saveHomeCards();
@@ -1747,6 +1840,7 @@ public final class MobileHomeActivity extends Activity {
 
     private void removeHomeCard(HomeLayout.Card card){
         if(!homeCards.remove(card))return;
+        invalidateHomeCache();
         HomeTile removed=homeTiles.remove(card);
         if(removed!=null&&removed.getParent() instanceof ViewGroup)
             ((ViewGroup)removed.getParent()).removeView(removed);
@@ -1763,6 +1857,7 @@ public final class MobileHomeActivity extends Activity {
 
     private void moveHomeCard(HomeLayout.Card card,int position){
         if(!HomeLayout.move(homeCards,card,position))return;
+        invalidateHomeCache();
         saveHomeCards();
         arrangeHomeCards(null);
     }
@@ -2492,11 +2587,14 @@ public final class MobileHomeActivity extends Activity {
         pageHeading(page,main,desc);
     }
     private void pageHeading(LinearLayout parent,String main,String desc){
+        pageHeading(parent,main,desc,false);
+    }
+    private void pageHeading(LinearLayout parent,String main,String desc,boolean liveGuide){
         TextView header=text(main,21,AppleStyle.INK,true);
         header.setPadding(0,dp(7),0,dp(7));
         parent.addView(header,verticalSpace(0,0));
         if(desc!=null&&!desc.isEmpty()){
-            TextView note=text(desc,13,AppleStyle.SECONDARY,false);
+            TextView note=text(desc,13,liveGuide?AppleStyle.GUIDE_ON_CANVAS:AppleStyle.SECONDARY,false);
             note.setPadding(0,0,0,dp(11));
             parent.addView(note,verticalSpace(0,3));
         }
@@ -2645,6 +2743,7 @@ public final class MobileHomeActivity extends Activity {
      * the network feed loads. Only the feed itself fades in after data arrives.
      */
     private void loadHome(){
+        homeTiles.clear();
         homeNeedsReconnect=!hasNetwork();
         page.setFocusableInTouchMode(true);
         page.requestFocus();
@@ -2695,6 +2794,12 @@ public final class MobileHomeActivity extends Activity {
             if(homeSearchBar.getParent() instanceof ViewGroup)
                 ((ViewGroup)homeSearchBar.getParent()).removeView(homeSearchBar);
             page.addView(homeSearchBar,verticalSpace(0,10));
+            Button refresh=button("최신 정보 새로고침");
+            refresh.setTextSize(13);
+            AppleStyle.quietAction(refresh,false);
+            refresh.setContentDescription("홈 카드와 목록 새로고침");
+            refresh.setOnClickListener(v->refreshHomeContent());
+            page.addView(refresh,verticalSpace(0,6));
         }else if(homeSearchHistory!=null)homeSearchHistory.removeAllViews();
         if(homeCards.isEmpty()){
             pageHeading("홈 카드가 없어요",homeEditing?"상단의 카드 추가에서 원하는 카드를 골라 주세요.":
@@ -2813,7 +2918,7 @@ public final class MobileHomeActivity extends Activity {
                     note.setPadding(dp(5),dp(14),dp(5),dp(6));
                     feed.addView(note);
                     Button retry=button("영상 목록 다시 불러오기");
-                    retry.setOnClickListener(v->choose("home"));
+                    retry.setOnClickListener(v->refreshHomeContent());
                     feed.addView(retry,verticalSpace(3,14));
                     contentTarget=feed;
                     try{addOfflineWorshipEntry();}finally{contentTarget=null;}
@@ -3486,7 +3591,7 @@ public final class MobileHomeActivity extends Activity {
     private void renderLiveWelcome(){
         lastLiveState="";
         page.removeAllViews();
-        pageHeading("라이브 생방송","방송 일정에 따라 서버가 영상을 열면 재생할 수 있어요");
+        pageHeading(page,"라이브 생방송","방송 일정에 따라 서버가 영상을 열면 재생할 수 있어요",true);
         TextView tip=text("실시간 방송 상태를 확인하고 있어요.\n"+
             "자동 대기가 켜져 있으면 방송 시작 후 이 화면에서 바로 입장합니다.",15,AppleStyle.INK,false);
         tip.setPadding(dp(16),dp(16),dp(16),dp(16));
@@ -3574,7 +3679,7 @@ public final class MobileHomeActivity extends Activity {
                     .setMessage(notice).setPositiveButton("닫기",null).show());
             }
             if(AppSettings.enabled(this,AppSettings.LIVE_WAIT)){
-                TextView poll=text("이 화면을 열어 두면 방송이 시작될 때 자동으로 입장해요",12,AppleStyle.SECONDARY,false);
+                TextView poll=text("이 화면을 열어 두면 방송이 시작될 때 자동으로 입장해요",12,AppleStyle.GUIDE_ON_CANVAS,false);
                 page.addView(poll,verticalSpace(2,6));
             }else{
                 Button again=button("방송 다시 확인");

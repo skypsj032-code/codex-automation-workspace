@@ -25,7 +25,7 @@ import androidx.core.view.ViewCompat;
  */
 public final class AppleStyle {
     public static final String THEME_MODE="appearance_theme";
-    public static int CANVAS,SURFACE,INK,SECONDARY,TERTIARY,SEPARATOR,ACCENT,SOFT_RED,GREEN;
+    public static int CANVAS,SURFACE,INK,SECONDARY,TERTIARY,SEPARATOR,ACCENT,SOFT_RED,GREEN,GUIDE_ON_CANVAS;
     public static int CONTROL,CONTROL_BORDER,VIDEO_BACKGROUND,VIDEO_TEXT,AUDIO_BACKGROUND,AUDIO_TEXT;
     private static boolean darkMode;
     static { usePalette(false); }
@@ -34,7 +34,8 @@ public final class AppleStyle {
         ThemePalette p=ThemePalette.forDark(dark);
         CANVAS=p.canvas;SURFACE=p.surface;INK=p.ink;SECONDARY=p.secondary;
         TERTIARY=p.tertiary;SEPARATOR=p.separator;ACCENT=p.accent;
-        SOFT_RED=p.softRed;GREEN=p.green;CONTROL=p.control;CONTROL_BORDER=p.controlBorder;
+        SOFT_RED=p.softRed;GREEN=p.green;GUIDE_ON_CANVAS=p.guideOnCanvas;
+        CONTROL=p.control;CONTROL_BORDER=p.controlBorder;
         VIDEO_BACKGROUND=p.videoBackground;VIDEO_TEXT=p.videoText;
         AUDIO_BACKGROUND=p.audioBackground;AUDIO_TEXT=p.audioText;darkMode=dark;
     }
