@@ -3,7 +3,8 @@
 set -euo pipefail
 PKG=yonsei_church.yonsei.tv.mod
 APK=qa-apk/church_tv_mod_pip_background_recording.apk
-URL=http://127.0.0.1:8765/live.m3u8
+HOST_URL=http://127.0.0.1:8765/live.m3u8
+STREAM_URL=http://10.0.2.2:8765/live.m3u8
 mkdir -p qa-pip-notification
 SERVER_PID=''
 finish(){
@@ -23,9 +24,14 @@ adb shell pm clear "$PKG" >/dev/null
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
 python3 church-tv-mod/qa6_continuous_stream.py --sample hls/sample.ts --port 8765 > qa-pip-notification/server.log 2>&1 &
 SERVER_PID=$!
-for n in $(seq 1 30);do curl -fsS --max-time 2 "$URL" >/dev/null && break;sleep 1;done
-curl -fsS --max-time 2 "$URL" >/dev/null
-adb reverse tcp:8765 tcp:8765
+for n in $(seq 1 30);do curl -fsS --max-time 2 "$HOST_URL" >/dev/null && break;sleep 1;done
+curl -fsS --max-time 2 "$HOST_URL" >/dev/null
+adb reverse tcp:8765 tcp:8765 2>/dev/null || true
+if [ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1 ]; then
+  STREAM_URL=http://10.0.2.2:8765/live.m3u8
+else
+  STREAM_URL="$HOST_URL"
+fi
 adb logcat -c
 
 wait_log(){
@@ -70,7 +76,7 @@ tap_notification(){
 start_player(){
   adb shell am start -n "$PKG/com.church.recordmod.MobileHomeActivity" --es open_tab home >/dev/null
   sleep 3
-  adb shell am start -n "$PKG/com.church.recordmod.MobilePlayerActivity" --es liveUrl "$URL" >/dev/null
+  adb shell am start -n "$PKG/com.church.recordmod.MobilePlayerActivity" --es liveUrl "$STREAM_URL" >/dev/null
   wait_log 'SESSION_READY player prepared'
   sleep 3
 }

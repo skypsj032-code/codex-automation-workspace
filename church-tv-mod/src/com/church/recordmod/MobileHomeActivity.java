@@ -760,7 +760,16 @@ public final class MobileHomeActivity extends Activity {
         setContentView(wideRoot);
         ImeChrome.install(this,all,bottomTabs,navDivider,miniPlayer,
             ()->inMiniPip,()->{if(miniPlayer!=null)miniPlayer.refresh();},
-            visible->{imeKeyboardVisible=visible;syncSearchHistoryPanels();});
+            visible->{
+                imeKeyboardVisible=visible;
+                if(!visible){
+                    if(searchRecentField!=null&&searchRecentField.isFocused())
+                        searchRecentField.clearFocus();
+                    if(homeSearchField!=null&&homeSearchField.isFocused())
+                        homeSearchField.clearFocus();
+                }
+                syncSearchHistoryPanels();
+            });
     }
     private void syncSearchHistoryPanels(){
         applySearchHistoryPanel(homeSearchHistory,homeSearchField);
@@ -769,7 +778,7 @@ public final class MobileHomeActivity extends Activity {
     private void applySearchHistoryPanel(LinearLayout panel,EditText field){
         if(panel==null||field==null)return;
         panel.animate().cancel();
-        boolean showRecent=imeKeyboardVisible||field.isFocused();
+        boolean showRecent=SearchRecentHistory.shouldShow(imeKeyboardVisible);
         if(showRecent){
             renderRecentSearches(panel,field);
             if(panel.getChildCount()==0){
@@ -3328,7 +3337,7 @@ public final class MobileHomeActivity extends Activity {
     }
     private void renderSearch(){
         page.setFocusableInTouchMode(true);
-        page.requestFocus();
+        if(globalQuery.isEmpty())page.requestFocus();
         pageHeading("영상 검색","로고스박스와 YBSTV 영상을 함께 찾아요");
         LinearLayout box=row();
         EditText field=videoSearchField("검색어 입력",globalQuery);
