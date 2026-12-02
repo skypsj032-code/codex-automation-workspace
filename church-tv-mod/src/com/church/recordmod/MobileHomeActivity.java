@@ -2809,9 +2809,34 @@ public final class MobileHomeActivity extends Activity {
             }
         }
         resultsParent().addView(card,verticalSpace(2,8));
-        playTarget.setOnClickListener(v->playSavedOr(content,name,alternate,offlineDate,url,false,()->{
-            if(customAction!=null)customAction.run();else openVideo(item,key);
-        }));
+        playTarget.setOnClickListener(v->playSavedOr(content,name,alternate,offlineDate,url,false,()->
+            confirmSermonResume(content,name,alternate,offlineDate,url,()->{
+                if(customAction!=null)customAction.run();else openVideo(item,key);
+            })));
+        int resumeMs=SermonPlaybackResume.read(this,SermonPlaybackResume.key(content,alternate,url,offlineDate));
+        if(resumeMs>0){
+            Button resumeChip=button("이어듣기");
+            resumeChip.setTextSize(12);
+            resumeChip.setContentDescription(name+" 이어듣기");
+            AppleStyle.quietAction(resumeChip,false);
+            LogosIcons.start(resumeChip,LogosIcons.Icon.PLAY);
+            LinearLayout chipRow=row();
+            chipRow.setPadding(0,dp(6),0,0);
+            chipRow.addView(resumeChip,new LinearLayout.LayoutParams(-2,-2));
+            info.addView(chipRow);
+            resumeChip.setOnClickListener(v->openStream(url,name,offlineDate,item.optString("thumbnail",""),
+                content,alternate,SermonPlaybackResume.key(content,alternate,url,offlineDate)));
+        }
+    }
+    private void confirmSermonResume(String content,String title,String alternate,String date,String url,Runnable play){
+        String key=SermonPlaybackResume.key(content,alternate,url,date);
+        if(SermonPlaybackResume.read(this,key)<=0){play.run();return;}
+        new android.app.AlertDialog.Builder(this).setTitle(title)
+            .setMessage("이전에 듣던 위치가 있어요.")
+            .setNegativeButton("처음부터",(dialog,which)->{SermonPlaybackResume.clear(this,key);play.run();})
+            .setPositiveButton("이어듣기",(dialog,which)->
+                openStream(url,title,date,null,content,alternate,key))
+            .show();
     }
     private Button bindDownload(LinearLayout parent,String name,String date,String url,String content,
                                 String alternate,boolean audio,boolean split){
@@ -3416,6 +3441,11 @@ public final class MobileHomeActivity extends Activity {
         openStream(url,title,date,null,null,null);
     }
     private void openStream(String url,String title,String date,String thumbnail,String identity,String alternate){
+        openStream(url,title,date,thumbnail,identity,alternate,
+            SermonPlaybackResume.key(identity,alternate,url,date));
+    }
+    private void openStream(String url,String title,String date,String thumbnail,String identity,String alternate,
+                            String resumeKey){
         try{
             Intent intent=new Intent(this,Class.forName(playbackActivityName()));
             intent.putExtra("bannerUrl",url);
@@ -3423,6 +3453,8 @@ public final class MobileHomeActivity extends Activity {
             if(date!=null&&!date.isEmpty())intent.putExtra("session_date",date);
             if(identity!=null)intent.putExtra("offline_id",identity);
             if(alternate!=null)intent.putExtra("offline_alt",alternate);
+            if(resumeKey!=null&&!resumeKey.isEmpty())
+                intent.putExtra(PlaybackSessionService.EXTRA_RESUME_KEY,resumeKey);
             if(thumbnail!=null)intent.putExtra("offline_thumbnail",thumbnail);
             // Mobile player now lives in the same Android task as Home:
             // no NEW_TASK jump, and system Back can reveal the catalog.

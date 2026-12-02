@@ -35,11 +35,14 @@ public final class PersistentVideoSurface extends SurfaceView
         this.live=live;
     }
     public void setVideoURI(Uri newUri){
+        setVideoURI(newUri,null);
+    }
+    public void setVideoURI(Uri newUri,String sermonResumeKey){
         source=newUri;
         if(newUri!=null && !disposed){
             lastPreparedDispatched=false;
             PlaybackSessionService.attachView(this);
-            PlaybackSessionService.start(getContext(),newUri.toString(),title,live);
+            PlaybackSessionService.start(getContext(),newUri.toString(),title,live,sermonResumeKey);
         }
     }
     public void setMediaController(MediaController newController){

@@ -42,6 +42,7 @@ public final class PlaybackSessionService extends Service {
     public static final String EXTRA_URL="session_url";
     public static final String EXTRA_TITLE="session_title";
     public static final String EXTRA_LIVE="session_live";
+    public static final String EXTRA_RESUME_KEY="session_sermon_resume_key";
     private static final String EXTRA_POSITION="session_handoff_position";
     private static final String EXTRA_SAVED="session_saved_handoff";
     private static final String CHANNEL="church_playback_session_v5";
@@ -69,6 +70,7 @@ public final class PlaybackSessionService extends Service {
     private int retries;
     private int prepareFailureRetries;
     private int resumePosition;
+    private String sermonResumeKey;
     private int videoRecoveryAttempts;
     private boolean videoRecoveryPending;
     private long lastPersist;
@@ -98,9 +100,14 @@ public final class PlaybackSessionService extends Service {
         if(srv!=null && srv.surface==view.getHolder())srv.attach(null);
     }
     public static void start(Context context,String url,String title,boolean live){
+        start(context,url,title,live,null);
+    }
+    public static void start(Context context,String url,String title,boolean live,String resumeKey){
         Intent request=new Intent(context,PlaybackSessionService.class);
         request.setAction(ACTION_PLAY).putExtra(EXTRA_URL,url)
             .putExtra(EXTRA_TITLE,title).putExtra(EXTRA_LIVE,live);
+        if(resumeKey!=null&&!resumeKey.isEmpty())
+            request.putExtra(EXTRA_RESUME_KEY,resumeKey);
         ForegroundServiceStarts.launch(context,request);
     }
     /** Transfer a saved video at its current position without modifying it. */
@@ -201,6 +208,7 @@ public final class PlaybackSessionService extends Service {
             if(handoff)pendingRecovery=null;
             String title=intent.getStringExtra(EXTRA_TITLE);
             boolean isLive=intent.getBooleanExtra(EXTRA_LIVE,false);
+            String resumeKey=intent.getStringExtra(EXTRA_RESUME_KEY);
             if(url.equals(currentUrl)&&media!=null){
                 if(transferred!=null&&ownedRecovery!=transferred){
                     if(ownedRecovery!=null)ownedRecovery.deleteTemporary();
@@ -220,11 +228,15 @@ public final class PlaybackSessionService extends Service {
             int lastPosition=(!isLive && url.equals(snapshot.getString("url",null))
                  &&snapshot.getBoolean("active",false))?snapshot.getInt("position",0):0;
             if(handoff)lastPosition=intent.getIntExtra(EXTRA_POSITION,lastPosition);
+            if(!isLive&&!handoff&&resumeKey!=null&&!resumeKey.isEmpty()){
+                int saved=SermonPlaybackResume.read(this,resumeKey);
+                if(saved>lastPosition)lastPosition=saved;
+            }
             if(ownedRecovery!=null&&ownedRecovery!=transferred){
                 releaseMedia();ownedRecovery.deleteTemporary();ownedRecovery=null;
             }
             ownedRecovery=transferred;
-            open(url,title,isLive,lastPosition);
+            open(url,title,isLive,lastPosition,resumeKey);
             return START_STICKY;
         }
         if(intent==null){
@@ -232,18 +244,19 @@ public final class PlaybackSessionService extends Service {
             String recover=old.getString("url",null);
             if(old.getBoolean("active",false)&&PlaybackSource.supported(recover)){
                 open(recover,old.getString("title","연세중앙교회 영상"),
-                    old.getBoolean("live",false),old.getInt("position",0));
+                    old.getBoolean("live",false),old.getInt("position",0),null);
                 return START_STICKY;
             }
         }
         return START_NOT_STICKY;
     }
 
-    private void open(String url,String title,boolean isLive,int position){
+    private void open(String url,String title,boolean isLive,int position,String resumeKey){
         main.removeCallbacks(heartbeat);
         releaseMedia();
         currentUrl=url;
         Log.i(TAG,"SESSION_START one foreground media player, resumeMs="+position);
+        sermonResumeKey=isLive||resumeKey==null||resumeKey.isEmpty()?null:resumeKey;
         currentTitle=(title!=null&&!title.isEmpty())?title:"연세중앙교회 영상";
         if(mediaSession!=null)mediaSession.setMetadata(new MediaMetadata.Builder()
             .putString(MediaMetadata.METADATA_KEY_TITLE,currentTitle)
@@ -348,6 +361,7 @@ public final class PlaybackSessionService extends Service {
                     },2500);
                 }else{
                     manuallyPaused=true;
+                    if(sermonResumeKey!=null)SermonPlaybackResume.clear(PlaybackSessionService.this,sermonResumeKey);
                     savePlaybackSnapshot();
                     refreshNotification();
                     dispatchCompletion(p);
@@ -497,6 +511,7 @@ public final class PlaybackSessionService extends Service {
     }
     private void savePlaybackSnapshot(){
         if(currentUrl==null)return;
+        persistSermonResume();
         getSharedPreferences(PREFS,MODE_PRIVATE).edit()
             .putString("url",currentUrl)
             .putString("title",currentTitle)
@@ -612,8 +627,14 @@ public final class PlaybackSessionService extends Service {
         }catch(Exception ignored){}
         stopSelf();
     }
+    private void persistSermonResume(){
+        if(live||sermonResumeKey==null)return;
+        SermonPlaybackResume.save(this,sermonResumeKey,getPosition(),getDuration());
+    }
     private void stopByUser(){
         Log.i(TAG,"USER_STOP pressed");
+        persistSermonResume();
+        sermonResumeKey=null;
         getSharedPreferences(PREFS,MODE_PRIVATE).edit().putBoolean("active",false).remove("url").apply();
         main.removeCallbacksAndMessages(null);
         releaseMedia();

@@ -74,6 +74,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
     private String title="연세중앙교회 영상";
     private String sourceDate="";
     private String downloadId="",downloadTitle="",downloadAlt="",downloadThumbnail="";
+    private String sermonResumeKey="";
     private boolean live;
     private boolean prepared=false;
     private boolean audioOnly=false;
@@ -203,6 +204,14 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
                 }catch(Exception ignored){}
             }
         }catch(Exception ignored){}
+        if(live)sermonResumeKey="";
+        else{
+            sermonResumeKey=SermonPlaybackResume.key(downloadId,downloadAlt,uri,sourceDate);
+            if(sermonResumeKey.isEmpty()){
+                String extraKey=i.getStringExtra(PlaybackSessionService.EXTRA_RESUME_KEY);
+                if(extraKey!=null)sermonResumeKey=extraKey;
+            }
+        }
     }
     private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+0.5f);}
     private TextView text(String value,int size,int color,boolean strong){
@@ -517,7 +526,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
             video.setOnCompletionListener(mp->{
                 status.setText(live?"라이브 연결 재시도 중…":"영상 재생이 끝났어요");
             });
-            video.setVideoURI(Uri.parse(uri));
+            video.setVideoURI(Uri.parse(uri),live?null:sermonResumeKey);
         }catch(Exception e){
             android.util.Log.e("LogosboxPlayer","Video failed to open",e);
             status.setText("영상을 열지 못했어요. 인터넷 연결을 확인해 주세요.");
