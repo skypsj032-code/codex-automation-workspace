@@ -802,9 +802,9 @@ public final class MobileHomeActivity extends Activity {
     }
     private void applySearchHistoryPanel(LinearLayout panel,EditText field,String which){
         if(field==null)return;
-        panel=resolveRecentPanel(field,panel);
-        if(panel==null)return;
-        panel.animate().cancel();
+        final LinearLayout target=resolveRecentPanel(field,panel);
+        if(target==null)return;
+        target.animate().cancel();
         boolean focused=field.isFocused()||field.hasFocus()||keyboardActiveFor(field);
         if(!focused&&field==searchRecentField&&"search".equals(current)&&imeKeyboardVisible){
             View focus=getCurrentFocus();
@@ -813,30 +813,30 @@ public final class MobileHomeActivity extends Activity {
         boolean showRecent=SearchRecentHistory.shouldShow(imeKeyboardVisible,focused);
         int historyCount=recentSearches().size();
         if(showRecent){
-            renderRecentSearches(panel,field);
-            if(panel.getChildCount()==0){
-                panel.setVisibility(View.GONE);
-                panel.setAlpha(1f);
-                SearchRecentDebug.logPanel(which,panel,field,imeKeyboardVisible,showRecent,historyCount);
+            renderRecentSearches(target,field);
+            if(target.getChildCount()==0){
+                target.setVisibility(View.GONE);
+                target.setAlpha(1f);
+                SearchRecentDebug.logPanel(which,target,field,imeKeyboardVisible,showRecent,historyCount);
                 return;
             }
-            panel.setVisibility(View.VISIBLE);
+            target.setVisibility(View.VISIBLE);
             if(motionEnabled()){
-                if(panel.getAlpha()<1f)panel.setAlpha(0f);
-                panel.animate().alpha(1f).setDuration(150).withEndAction(()->panel.setAlpha(1f)).start();
-            }else panel.setAlpha(1f);
-        }else if(panel.getVisibility()==View.VISIBLE){
+                if(target.getAlpha()<1f)target.setAlpha(0f);
+                target.animate().alpha(1f).setDuration(150).withEndAction(()->target.setAlpha(1f)).start();
+            }else target.setAlpha(1f);
+        }else if(target.getVisibility()==View.VISIBLE){
             if(motionEnabled()){
-                panel.animate().alpha(0f).setDuration(150).withEndAction(()->{
-                    panel.setVisibility(View.GONE);
-                    panel.setAlpha(1f);
+                target.animate().alpha(0f).setDuration(150).withEndAction(()->{
+                    target.setVisibility(View.GONE);
+                    target.setAlpha(1f);
                 }).start();
             }else{
-                panel.setVisibility(View.GONE);
-                panel.setAlpha(1f);
+                target.setVisibility(View.GONE);
+                target.setAlpha(1f);
             }
         }
-        SearchRecentDebug.logPanel(which,panel,field,imeKeyboardVisible,showRecent,historyCount);
+        SearchRecentDebug.logPanel(which,target,field,imeKeyboardVisible,showRecent,historyCount);
     }
     private boolean motionEnabled(){
         return Build.VERSION.SDK_INT<26||android.animation.ValueAnimator.areAnimatorsEnabled();
