@@ -4,8 +4,6 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.nio.ByteBuffer;
-
 /** Losslessly pull ADTS AAC from MPEG-TS without {@link android.media.MediaExtractor}. */
 final class MpegTsAacDemux {
     private static final int PACKET = 188;
