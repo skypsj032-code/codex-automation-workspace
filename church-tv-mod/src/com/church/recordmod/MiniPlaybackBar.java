@@ -1,5 +1,7 @@
 package com.church.recordmod;
 
+import android.app.Activity;
+import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -17,10 +19,10 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-/** Home's small video uses the same foreground player, never a second stream. */
+/** Small video surface for the shared foreground playback session. */
 final class MiniPlaybackBar extends LinearLayout {
     private final Paint trim=new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final MobileHomeActivity home;
+    private final Activity activity;
     private final FrameLayout videoHost;
     private final LinearLayout info;
     private final TextView title,subtitle;
@@ -34,8 +36,8 @@ final class MiniPlaybackBar extends LinearLayout {
     private int pausedPosition;
     private boolean pipLayout,opening;
     private int openRequest;
-    MiniPlaybackBar(MobileHomeActivity activity){
-        super(activity);home=activity;
+    MiniPlaybackBar(Activity activity){
+        super(activity);this.activity=activity;
         setOrientation(HORIZONTAL);setGravity(Gravity.CENTER_VERTICAL);
         setPadding(dp(12),dp(11),dp(8),dp(6));setBackgroundColor(AppleStyle.SURFACE);
         setContentDescription("재생 중인 영상 미니 플레이어");
@@ -65,20 +67,23 @@ final class MiniPlaybackBar extends LinearLayout {
         toggle.setOnClickListener(v->{
             PlaybackSessionService s=PlaybackSessionService.get();
             if(s!=null){if(s.isPlaying())s.userPause();else s.userResume();}
-            refresh();home.refreshMiniPipParams();
+            refresh();refreshPip();
         });
         addView(toggle,new LayoutParams(dp(48),dp(48)));
         close=LogosIcons.button(activity, LogosIcons.Icon.CLOSE, "미니 플레이어 닫고 재생 종료");
         AppleStyle.quietAction(close,false);
         close.setOnClickListener(v->{
-            PlaybackSessionService.command(home,PlaybackSessionService.ACTION_STOP);
+            PlaybackSessionService.command(activity,PlaybackSessionService.ACTION_STOP);
             clearPausedFrame();resetAfterOpen();
-            releaseSurface();setVisibility(GONE);home.refreshMiniPipParams();
+            releaseSurface();setVisibility(GONE);refreshPip();
         });
         addView(close,new LayoutParams(dp(48),dp(48)));
         setVisibility(GONE);
     }
-    private int dp(float n){return AppleStyle.dp(home,n);}
+    private void refreshPip(){
+        if(activity instanceof MobileHomeActivity)((MobileHomeActivity)activity).refreshMiniPipParams();
+    }
+    private int dp(float n){return AppleStyle.dp(activity,n);}
     @Override protected void dispatchDraw(Canvas canvas){
         super.dispatchDraw(canvas);
         if(pipLayout)return;
@@ -146,7 +151,14 @@ final class MiniPlaybackBar extends LinearLayout {
             }
             showFrame(frame);
         }
-        if(!home.openCurrentPlayback(origin,frame))resetAfterOpen();
+        PlaybackSessionService session=PlaybackSessionService.get();
+        if(session==null){resetAfterOpen();return;}
+        Intent player=new Intent(activity,MobilePlayerActivity.class);
+        player.putExtra(PlaybackSource.isSaved(sourceUrl)?"savedVideoUrl":session.isLive()?"liveUrl":"bannerUrl",sourceUrl);
+        player.putExtra("session_title",session.getTitle());
+        player.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        MiniVideoHandoff.attach(player,origin,frame);
+        LogosMotion.start(activity,player,frame==null);
     }
     private boolean matchesPausedFrame(PlaybackSessionService session){
         return pausedFrame!=null&&session!=null&&session.isPausedByUser()&&!session.isListeningMode()&&
@@ -154,7 +166,7 @@ final class MiniPlaybackBar extends LinearLayout {
     }
     private void showFrame(Bitmap frame){
         if(frozenFrame==null){
-            frozenFrame=new ImageView(home);
+            frozenFrame=new ImageView(activity);
             frozenFrame.setScaleType(ImageView.ScaleType.FIT_CENTER);
             frozenFrame.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
             videoHost.addView(frozenFrame,new FrameLayout.LayoutParams(-1,-1));
@@ -195,7 +207,7 @@ final class MiniPlaybackBar extends LinearLayout {
             audioSymbol.setVisibility(VISIBLE);
         }else if(surface==null){
             audioSymbol.setVisibility(GONE);
-            surface=new PersistentVideoSurface(home);
+            surface=new PersistentVideoSurface(activity);
             surface.setContentDescription("재생 중인 영상 화면");
             surface.setOnClickListener(v->openPlayer());
             if(!pipLayout)surface.setOnTouchListener(resize);

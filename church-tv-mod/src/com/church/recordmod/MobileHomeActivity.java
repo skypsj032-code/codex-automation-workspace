@@ -481,21 +481,8 @@ public final class MobileHomeActivity extends Activity {
     /** Temporarily suppress automatic PiP for navigation within Logosbox. */
     void prepareInternalNavigation(){
         internalNavigation=true;
-        if(miniPlayer!=null)miniPlayer.releaseSurface();
         if(Build.VERSION.SDK_INT>=31)try{setPictureInPictureParams(miniPipParams(false));}
         catch(Exception ignored){}
-    }
-    boolean openCurrentPlayback(Rect origin,Bitmap frame){
-        PlaybackSessionService session=PlaybackSessionService.get();
-        String url=PlaybackSessionService.sessionUrl();
-        if(session==null||url==null)return false;
-        Intent player=new Intent(this,MobilePlayerActivity.class);
-        player.putExtra(PlaybackSource.isSaved(url)?"savedVideoUrl":session.isLive()?"liveUrl":"bannerUrl",url);
-        player.putExtra("session_title",session.getTitle());
-        player.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        MiniVideoHandoff.attach(player,origin,frame);
-        LogosMotion.start(this,player,frame==null);
-        return true;
     }
     private PendingIntent miniCommand(String action,int request){
         Intent intent=new Intent(this,PlaybackSessionService.class);intent.setAction(action);
@@ -562,6 +549,7 @@ public final class MobileHomeActivity extends Activity {
         }
     }
     @Override protected void onStop(){
+        if(internalNavigation&&miniPlayer!=null)miniPlayer.releaseSurface();
         if(miniPipExitPending&&!keepAudioFromPip&&!foreground&&!isChangingConfigurations()){
             miniPipExitPending=false;
             PlaybackSessionService.command(this,PlaybackSessionService.ACTION_STOP);
@@ -863,6 +851,7 @@ public final class MobileHomeActivity extends Activity {
         quickRecordFinish=null;
         currentPage=1;
         liveOpened=false;
+        liveFetching=false;
         lastLiveState="";
         handler.removeCallbacks(liveTimer);
         transitionContent(forward);
@@ -3307,8 +3296,8 @@ public final class MobileHomeActivity extends Activity {
             catch(Exception error){message=error.getMessage();}
             final String raw=data,why=message;
             handler.post(()->{
-                liveFetching=false;
                 if(isFinishing()||job!=generation||!"live".equals(current))return;
+                liveFetching=false;
                 if(raw==null){
                     String failure="ERROR:"+why;
                     if(!failure.equals(lastLiveState)){
@@ -3352,7 +3341,8 @@ public final class MobileHomeActivity extends Activity {
             LogosIcons.start(ready,LogosIcons.Icon.PLAY);
             page.addView(ready,verticalSpace(8,10));
             ready.setOnClickListener(v->openLive(stream,live.optString("finishTime","")));
-            if(AppSettings.enabled(this,AppSettings.LIVE_WAIT)&&foreground&&!liveOpened){
+            if(AppSettings.enabled(this,AppSettings.LIVE_WAIT)&&foreground&&!liveOpened&&
+                    !PlaybackSessionService.hasSession()){
                 liveOpened=true;
                 openLive(stream,live.optString("finishTime",""));
             }

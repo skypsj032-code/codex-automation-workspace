@@ -51,8 +51,10 @@ public final class RecordingLibraryActivity extends Activity {
     }
     private final List<Entry> files=new ArrayList<Entry>();
     private final SimpleDateFormat dates=new SimpleDateFormat("yyyy.MM.dd HH:mm",Locale.KOREA);
+    private LinearLayout whole;
     private LinearLayout list;
     private ScrollView listScroll;
+    private MiniPlaybackBar miniPlayer;
     private String filter="all";
     private boolean downloadJobsExpanded;
     private int resumeCount=0;
@@ -65,6 +67,7 @@ public final class RecordingLibraryActivity extends Activity {
     private boolean wasDownloading;
     private final Runnable offlinePoll=new Runnable(){
         @Override public void run(){
+            if(miniPlayer!=null)miniPlayer.refresh();
             boolean active=OfflineDownloadService.isActive();
             if(active&&offlineProgress!=null)offlineProgress.setText(OfflineDownloadService.status());
             boolean finished=wasDownloading&&!active;
@@ -113,6 +116,7 @@ public final class RecordingLibraryActivity extends Activity {
     @Override public void onResume(){
         super.onResume();
         if(AppleStyle.refreshIfChanged(this,renderedDark))return;
+        if(miniPlayer!=null)miniPlayer.resetAfterOpen();
         offlineUi.removeCallbacks(offlinePoll);offlineUi.post(offlinePoll);
         if(++resumeCount<=1||list==null)return;
         files.clear();
@@ -129,6 +133,10 @@ public final class RecordingLibraryActivity extends Activity {
     @Override protected void onPause(){
         offlineUi.removeCallbacks(offlinePoll);
         super.onPause();
+    }
+    @Override protected void onStop(){
+        if(miniPlayer!=null)miniPlayer.releaseSurface();
+        super.onStop();
     }
     private String recoveryFingerprint(){
         StringBuilder result=new StringBuilder();
@@ -196,16 +204,24 @@ public final class RecordingLibraryActivity extends Activity {
         lastPendingNaming=RecordingNames.hasPending(this);
         lastRecoveryFingerprint=recoveryFingerprint();
         lastQueueFingerprint=queueFingerprint();
-        LinearLayout whole=col();
-        whole.setBackgroundColor(AppleStyle.CANVAS);
-        setContentView(whole);
+        if(whole==null){
+            whole=col();
+            whole.setBackgroundColor(AppleStyle.CANVAS);
+            setContentView(whole);
+            if(!notebookSelection){
+                miniPlayer=new MiniPlaybackBar(this);
+                whole.addView(miniPlayer,new LinearLayout.LayoutParams(-1,-2));
+                miniPlayer.refresh();
+                whole.addView(LogosNavigation.create(this,"library"),new LinearLayout.LayoutParams(-1,-2));
+            }
+        }else whole.removeView(listScroll);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);
         listScroll=scroll;
         scroll.setVerticalScrollBarEnabled(false);
         list=col();list.setPadding(dp(16),dp(19),dp(16),dp(27));
         scroll.addView(list,new ScrollView.LayoutParams(-1,-2));
         if(previousScroll>0)scroll.post(()->scroll.scrollTo(0,previousScroll));
-        whole.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        whole.addView(scroll,0,new LinearLayout.LayoutParams(-1,0,1));
 
         LinearLayout header=row();
         TextView title=AppleStyle.label(this,notebookSelection?"보낼 파일 선택":"내 보관함",24,AppleStyle.INK,true);
@@ -313,11 +329,7 @@ public final class RecordingLibraryActivity extends Activity {
             visible==0?"앱을 삭제하면 다운로드한 파일도 지워져요.":
             "이름 변경과 공유는 파일 옵션에서 할 수 있어요.\n앱을 삭제하면 다운로드한 파일도 지워져요.",
             12,AppleStyle.TERTIARY,false);
-        if(!notebookSelection){
-            list.addView(note,block(12,0));
-            whole.addView(LogosNavigation.create(this,"library"),
-                new LinearLayout.LayoutParams(-1,-2));
-        }
+        if(!notebookSelection)list.addView(note,block(12,0));
         if(resumeCount>1)LogosMotion.reveal(list);
     }
     private Button libraryAction(String title){
