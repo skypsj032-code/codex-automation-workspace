@@ -61,7 +61,6 @@ import java.util.concurrent.Executors;
  */
 public final class MobileHomeActivity extends Activity {
     private boolean renderedDark;
-    private static final String API="http://app.yonsei.or.kr/pro/";
     private static final String HOME_NEWS_OPTION="home_news_preview";
     private static final int[] HOME_NEWS_COUNTS={0,3,5,10,15,20};
     private static final int HOME_EDIT_HOLD_MS=3000;
@@ -2422,8 +2421,7 @@ public final class MobileHomeActivity extends Activity {
         return request(endpoint,10000,15000);
     }
     private String request(String endpoint,int connectMs,int readMs)throws Exception {
-        URL url=new URL(API+endpoint);
-        HttpURLConnection conn=(HttpURLConnection)url.openConnection();
+        HttpURLConnection conn=ChurchHttp.openApiConnection(endpoint);
         conn.setInstanceFollowRedirects(true);
         conn.setConnectTimeout(connectMs);conn.setReadTimeout(readMs);
         conn.setRequestProperty("User-Agent","YonseiChurchMobile/1.0 Android");

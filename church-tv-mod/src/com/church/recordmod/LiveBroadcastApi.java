@@ -32,9 +32,8 @@ public final class LiveBroadcastApi {
         }catch(Exception ignored){return "";}
     }
     public static LiveInfo current(Context context) throws Exception{
-        String endpoint="http://app.yonsei.or.kr/pro/liveurl.php?userid="+
-            URLEncoder.encode(userId(context),"UTF-8");
-        HttpURLConnection con=(HttpURLConnection)new URL(endpoint).openConnection();
+        String query="liveurl.php?userid="+URLEncoder.encode(userId(context),"UTF-8");
+        HttpURLConnection con=ChurchHttp.openApiConnection(query);
         con.setConnectTimeout(10000);
         con.setReadTimeout(10000);
         con.setInstanceFollowRedirects(true);

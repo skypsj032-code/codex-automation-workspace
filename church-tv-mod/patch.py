@@ -230,6 +230,9 @@ s,count=re.subn(r'android:versionCode="\d+"',f'android:versionCode="{VERSION_COD
 if count!=1: print('Version code is stored in apktool.yml instead of manifest')
 s,count=re.subn(r'(<application\b[^>]*?)android:label="[^"]+"',r'\1android:label="연세중앙교회 로고스박스"',s,count=1,flags=re.S)
 if count!=1: raise SystemExit('application label not found')
+if 'android:networkSecurityConfig=' not in s:
+    s,count=re.subn(r'(<application\b)',r'\1 android:networkSecurityConfig="@xml/logos_network_security"',s,count=1)
+    if count!=1: raise SystemExit('application tag not found for network security config')
 # The launcher activity has its own app label, overriding <application>.
 # Change this too so users can distinguish the modified app from the original.
 intro_tag = r'<activity\b[^>]*android:name="yonsei_church.yonsei.tv.view.Intro.IntroActivity"[^>]*>'
