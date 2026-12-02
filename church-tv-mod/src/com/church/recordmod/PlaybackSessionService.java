@@ -108,6 +108,7 @@ public final class PlaybackSessionService extends Service {
             .putExtra(EXTRA_TITLE,title).putExtra(EXTRA_LIVE,live);
         if(resumeKey!=null&&!resumeKey.isEmpty())
             request.putExtra(EXTRA_RESUME_KEY,resumeKey);
+        CoverNowPlayingActivity.rememberStream(context,url,title,live);
         ForegroundServiceStarts.launch(context,request);
     }
     /** Transfer a saved video at its current position without modifying it. */

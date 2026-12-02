@@ -265,6 +265,7 @@ public final class MobileHomeActivity extends Activity {
     @Override public void onCreate(Bundle state){
         renderedDark=AppleStyle.prepare(this);
         super.onCreate(state);
+        if(CoverDisplayRouting.redirectIfNeeded(this))return;
         visibleHome=new java.lang.ref.WeakReference<MobileHomeActivity>(this);
         AppleStyle.window(this);
         AppSettings.base(this);
@@ -367,6 +368,8 @@ public final class MobileHomeActivity extends Activity {
     }
     @Override public void onConfigurationChanged(Configuration configuration){
         super.onConfigurationChanged(configuration);
+        if(FoldableCoverScreen.isCover(configuration.screenWidthDp,configuration.screenHeightDp,
+            configuration.smallestScreenWidthDp)){CoverDisplayRouting.redirectIfNeeded(this);return;}
         if(appFrame!=null)FoldableLayout.relayoutShell(this,appFrame);
     }
     private static String categoryTitle(String key){

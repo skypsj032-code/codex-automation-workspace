@@ -269,7 +269,7 @@ body=body[:main_filter.start()]+body[main_filter.end():]
 s=s[:intro_section.start()]+intro_section.group(1)+body+intro_section.group(3)+s[intro_section.end():]
 
 
-permissions=['ACCESS_NETWORK_STATE','WAKE_LOCK','FOREGROUND_SERVICE','FOREGROUND_SERVICE_MEDIA_PLAYBACK','FOREGROUND_SERVICE_MEDIA_PROCESSING','FOREGROUND_SERVICE_DATA_SYNC','POST_NOTIFICATIONS','RECEIVE_BOOT_COMPLETED','SCHEDULE_EXACT_ALARM']
+permissions=['ACCESS_NETWORK_STATE','WAKE_LOCK','FOREGROUND_SERVICE','FOREGROUND_SERVICE_MEDIA_PLAYBACK','FOREGROUND_SERVICE_MEDIA_PROCESSING','FOREGROUND_SERVICE_DATA_SYNC','POST_NOTIFICATIONS','RECEIVE_BOOT_COMPLETED','SCHEDULE_EXACT_ALARM','REQUEST_IGNORE_BATTERY_OPTIMIZATIONS']
 addition='\n'.join('    <uses-permission android:name="android.permission.'+p+'" />' for p in permissions)
 if s.count('<application')!=1: raise SystemExit('application tag unexpected')
 s=s.replace('<application',addition+'\n    <application',1)
@@ -406,6 +406,21 @@ services+='''
                   android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
                   android:theme="@android:style/Theme.Material.Light.NoActionBar"
                   android:label="영상 재생" />
+        <activity android:name="com.church.recordmod.SetupGuideActivity"
+                  android:exported="false"
+                  android:resizeableActivity="true"
+                  android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
+                  android:screenOrientation="unspecified"
+                  android:theme="@android:style/Theme.Material.Light.NoActionBar"
+                  android:label="기본 설정" />
+        <activity android:name="com.church.recordmod.CoverNowPlayingActivity"
+                  android:launchMode="singleTop"
+                  android:exported="false"
+                  android:resizeableActivity="true"
+                  android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
+                  android:screenOrientation="unspecified"
+                  android:theme="@android:style/Theme.Material.Light.NoActionBar"
+                  android:label="지금 재생 중" />
         <activity android:name="com.church.recordmod.MobileHomeActivity"
                   android:launchMode="singleTop"
                   android:exported="false"

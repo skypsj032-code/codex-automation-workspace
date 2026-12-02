@@ -178,6 +178,14 @@ public class SettingsActivity extends Activity {
         }
 
         section("앱");
+        Button setupGuide=AppleStyle.button(this,"기본 설정 다시 보기",false);
+        setupGuide.setContentDescription("배터리·알림 기본 설정 화면");
+        setupGuide.setOnClickListener(v->{
+            AppSettings.prefs(this).edit().putBoolean(RequiredSetup.PREF_FORCE_SHOW,true).apply();
+            RequiredSetup.clearSessionDismiss();
+            LogosMotion.start(this,new android.content.Intent(this,SetupGuideActivity.class));
+        });
+        root.addView(setupGuide,full());
         iconChooser();
         Button reset=AppleStyle.button(this,"설정 초기화",false);
         reset.setTextColor(AppleStyle.ACCENT);

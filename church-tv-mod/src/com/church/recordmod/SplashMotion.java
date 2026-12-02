@@ -27,6 +27,14 @@ import java.lang.reflect.Method;
 public final class SplashMotion {
     private static final String TAG="logosbox_splash_reveal";
     private SplashMotion(){}
+
+  static void launchAfterSplash(Activity activity){
+        Intent next=RequiredSetup.shouldShow(activity)
+            ?new Intent(activity,SetupGuideActivity.class)
+            :CoverDisplayRouting.homeIntent(activity);
+        next.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        activity.startActivity(next);
+    }
     public static void install(Activity activity){
         try{
             int id=activity.getResources().getIdentifier("intro","drawable",activity.getPackageName());
@@ -179,7 +187,7 @@ public final class SplashMotion {
                     // scheduled; recheck before leaving the reveal.
                     if(deferHome(a))return;
                     try{
-                        a.startActivity(new Intent(a,MobileHomeActivity.class));
+                        launchAfterSplash(a);
                         a.overridePendingTransition(android.R.anim.fade_in,android.R.anim.fade_out);
                         a.finish();
                     }catch(Exception error){

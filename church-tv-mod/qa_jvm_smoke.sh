@@ -5,6 +5,7 @@ bash "$root/qa_version_sync.sh"
 python3 -m py_compile "$root/patch.py"
 python3 -m py_compile "$root/wear/phone-deps.py"
 bash "$root/qa_fullscreen_progress.sh"
+bash "$root/qa_cover_display.sh"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 if command -v javac >/dev/null; then compiler=(javac); else compiler=(java com.sun.tools.javac.Main); fi
