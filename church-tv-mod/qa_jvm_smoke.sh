@@ -17,13 +17,15 @@ if command -v javac >/dev/null; then compiler=(javac); else compiler=(java com.s
     "$root/src/com/church/recordmod/SearchTrendsPolicy.java" \
     "$root/src/com/church/recordmod/UsageStatsPolicy.java" \
     "$root/src/com/church/recordmod/FoldableScreen.java" \
+    "$root/src/com/church/recordmod/SearchRecentHistory.java" \
     "$root/tests/SchedulePolicyTest.java" \
     "$root/tests/RecordingNamePolicyTest.java" \
     "$root/tests/SermonPlaybackResumeTest.java" \
     "$root/tests/ChurchHttpTest.java" \
     "$root/tests/SearchTrendsTest.java" \
     "$root/tests/UsageStatsTest.java" \
-    "$root/tests/FoldableLayoutTest.java"
+    "$root/tests/FoldableLayoutTest.java" \
+    "$root/tests/SearchRecentHistoryTest.java"
 java -cp "$tmp" com.church.recordmod.SchedulePolicyTest
 java -cp "$tmp" com.church.recordmod.RecordingNamePolicyTest
 java -cp "$tmp" com.church.recordmod.SermonPlaybackResumeTest
@@ -31,4 +33,5 @@ java -cp "$tmp" com.church.recordmod.ChurchHttpTest
 java -cp "$tmp" com.church.recordmod.SearchTrendsTest
 java -cp "$tmp" com.church.recordmod.UsageStatsTest
 java -cp "$tmp" com.church.recordmod.FoldableLayoutTest
+java -cp "$tmp" com.church.recordmod.SearchRecentHistoryTest
 echo "JVM_SMOKE_PASS"

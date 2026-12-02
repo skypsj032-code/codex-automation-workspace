@@ -30,4 +30,6 @@ Then run `church-tv-mod/qa_pip_notification.sh` from the repo root (with the bui
 
 On the **emulator**, the script passes `http://10.0.2.2:8765/live.m3u8` to the app (host loopback). `adb reverse` is still attempted but is not required when `10.0.2.2` works.
 
+The app allows cleartext HTTP only for `10.0.2.2` / `127.0.0.1` / `localhost` in `logos_network_security.xml` so local QA streams can play; other hosts stay HTTPS-only.
+
 If the stream is missing, the player shows **MediaPlayer Error (1,-1004)** and **`SESSION_READY player prepared`** never appears — that is a test-harness failure, not necessarily an app defect.

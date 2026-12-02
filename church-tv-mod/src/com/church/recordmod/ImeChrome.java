@@ -36,15 +36,13 @@ final class ImeChrome {
                         java.util.function.Consumer<Boolean> onImeVisible) {
         ImeChrome chrome = new ImeChrome(contentRoot, bottomTabs, navDivider, miniPlayer,
             pipActive, onImeHidden, onImeVisible);
-        View insetRoot = contentRoot != null ? contentRoot : activity.getWindow().getDecorView();
-        insetRoot.setOnApplyWindowInsetsListener((v, insets) -> {
+        View decor = activity.getWindow().getDecorView();
+        decor.setOnApplyWindowInsetsListener((v, insets) -> {
             if (pipActive.getAsBoolean()) return insets;
             boolean ime;
             int bottomInset;
             if (Build.VERSION.SDK_INT >= 30) {
-                int imeInset = insets.getInsets(WindowInsets.Type.ime()).bottom;
-                ime = insets.isVisible(WindowInsets.Type.ime())
-                    || imeInset > AppleStyle.dp(v.getContext(), 72);
+                ime = insets.isVisible(WindowInsets.Type.ime());
                 bottomInset = insets.getInsets(WindowInsets.Type.ime()
                     | WindowInsets.Type.navigationBars()).bottom;
             } else {
@@ -58,7 +56,7 @@ final class ImeChrome {
             }
             return insets;
         });
-        insetRoot.requestApplyInsets();
+        decor.requestApplyInsets();
     }
 
     private int estimateImeThreshold(View root) {

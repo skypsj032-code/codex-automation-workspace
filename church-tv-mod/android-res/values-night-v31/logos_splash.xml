@@ -5,6 +5,8 @@
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/logos_splash_icon</item>
         <item name="android:windowSplashScreenIconBackgroundColor">#121216</item>
         <item name="android:windowBackground">#121216</item>
+        <item name="android:statusBarColor">#121216</item>
+        <item name="android:navigationBarColor">#121216</item>
     </style>
     <style name="LogosboxSplashLight" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowSplashScreenBackground">@color/logos_splash_light</item>
@@ -17,5 +19,7 @@
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/logos_splash_icon</item>
         <item name="android:windowSplashScreenIconBackgroundColor">#121216</item>
         <item name="android:windowBackground">#121216</item>
+        <item name="android:statusBarColor">#121216</item>
+        <item name="android:navigationBarColor">#121216</item>
     </style>
 </resources>

@@ -778,7 +778,7 @@ public final class MobileHomeActivity extends Activity {
     private void applySearchHistoryPanel(LinearLayout panel,EditText field){
         if(panel==null||field==null)return;
         panel.animate().cancel();
-        boolean showRecent=SearchRecentHistory.shouldShow(imeKeyboardVisible);
+        boolean showRecent=SearchRecentHistory.shouldShow(imeKeyboardVisible,field.isFocused());
         if(showRecent){
             renderRecentSearches(panel,field);
             if(panel.getChildCount()==0){

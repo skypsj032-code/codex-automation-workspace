@@ -143,6 +143,7 @@ public final class OfflineDownloadService extends Service {
     private void download(OfflineQueue.Job job){
         File raw=null,converted=null;
         PowerManager.WakeLock wake=null;
+        OfflineTransfer.Kind transferKind=null;
         String result="다운로드를 완료하지 못했어요";
         boolean success=false;
         try{
@@ -162,6 +163,10 @@ public final class OfflineDownloadService extends Service {
                     update(count+String.format(Locale.KOREA,"%.1f MB",bytes/1048576d)+" 받는 중");
                 }
             },()->cancelled,job.audioOnly());
+            transferKind=transfer.kind;
+            if(job.audioOnly()&&transfer.kind==OfflineTransfer.Kind.HLS_TS)
+                android.util.Log.i("LogosboxOffline","AUDIO_ONLY_MUXED_HLS url="+job.url+
+                    " (MPEG-TS download before AAC extract; not a separate audio-only playlist)");
             if(cancelled)throw new IOException("다운로드가 취소되었습니다");
             update(job.audioOnly()?"저장할 음성 확인 중":"저장할 영상 확인 중");
             Tracks source=tracks(raw);
@@ -228,7 +233,8 @@ public final class OfflineDownloadService extends Service {
                 reason="잠시 후 다시 시도해 주세요.";
             result=cancelled&&!shuttingDown?"다운로드 취소됨":shuttingDown?
                 "다운로드가 중단됐어요. 다시 시도해 주세요.":"다운로드 실패 · "+reason;
-            android.util.Log.w("LogosboxOffline","Download did not complete",error);
+            android.util.Log.e("LogosboxOffline","DOWNLOAD_FAILED id="+job.id+" audioOnly="+job.audioOnly()+
+                " title="+job.title+" kind="+transferKind+" reason="+reason,error);
         }finally{
             if(raw!=null)raw.delete();if(converted!=null)converted.delete();
             if(wake!=null&&wake.isHeld())wake.release();

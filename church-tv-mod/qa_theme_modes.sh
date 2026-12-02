@@ -74,7 +74,7 @@ assert_canvas forced-dark 121216
 tap_choice '자동'
 assert_canvas returned-auto-light ece9e0
 adb shell input keyevent KEYCODE_BACK
-wait_text '로고스박스'
+wait_text '연세중앙교회'
 assert_canvas home-light ece9e0
 adb logcat -d -v threadtime > "$OUT/logcat.txt"
 echo THEME_AUTOMATIC_AND_MANUAL_UI_PASS
