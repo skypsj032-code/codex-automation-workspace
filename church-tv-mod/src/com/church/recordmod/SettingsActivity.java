@@ -25,6 +25,7 @@ public class SettingsActivity extends Activity {
     private boolean renderedDark;
 
     private LinearLayout root;
+    private final MiniPlaybackShell miniPlayback = new MiniPlaybackShell(this);
     private Button widgetLengthButton;
     private Button audioLengthButton;
 
@@ -41,10 +42,21 @@ public class SettingsActivity extends Activity {
     @Override public void onResume(){
         super.onResume();
         if(AppleStyle.refreshIfChanged(this,renderedDark))return;
+        miniPlayback.onResume();
         if(audioLengthButton!=null)RecordingDurationDialog.updateAudioSetting(audioLengthButton);
         if(widgetLengthButton!=null)
             widgetLengthButton.setText("홈 위젯 녹화시간 · "+
                 AppSettings.widgetDurationLabel(AppSettings.widgetDuration(this)));
+    }
+
+    @Override protected void onPause(){
+        miniPlayback.onPause();
+        super.onPause();
+    }
+
+    @Override protected void onStop(){
+        miniPlayback.onStop();
+        super.onStop();
     }
 
     private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+0.5f);}
@@ -58,7 +70,12 @@ public class SettingsActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(17),dp(6),dp(17),dp(30));
         scroll.addView(root);
-        setContentView(scroll);
+        LinearLayout page=new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setBackgroundColor(AppleStyle.CANVAS);
+        page.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        miniPlayback.dock(page);
+        setContentView(page);
 
         root.addView(AppleStyle.screenHeader(this,"설정"),full());
 

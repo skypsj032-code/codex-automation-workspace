@@ -32,6 +32,7 @@ public final class NotebookShareActivity extends Activity {
     private NotebookWorkService.Job job,rendered;
     private boolean resumed,sendWhenReady;
     private final Runnable jobTick=this::syncWork;
+    private final MiniPlaybackShell miniPlayback=new MiniPlaybackShell(this);
 
     @Override public void onCreate(Bundle state){
         AppleStyle.prepare(this);super.onCreate(state);AppSettings.base(this);AppleStyle.window(this);build();
@@ -55,7 +56,13 @@ public final class NotebookShareActivity extends Activity {
     private void build(){
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(AppleStyle.CANVAS);
         LinearLayout page=new LinearLayout(this);page.setOrientation(LinearLayout.VERTICAL);page.setPadding(dp(16),dp(8),dp(16),dp(25));
-        scroll.addView(page);setContentView(scroll);
+        scroll.addView(page);
+        LinearLayout shell=new LinearLayout(this);
+        shell.setOrientation(LinearLayout.VERTICAL);
+        shell.setBackgroundColor(AppleStyle.CANVAS);
+        shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        miniPlayback.dock(shell);
+        setContentView(shell);
         page.addView(AppleStyle.screenHeader(this,"NotebookLM · 말씀 정리"),space(0,12));
         fileCard=new LinearLayout(this);
         fileCard.setOrientation(LinearLayout.VERTICAL);
@@ -283,9 +290,20 @@ public final class NotebookShareActivity extends Activity {
         else if(NotebookWorkService.latest()==null)restoreNotice(intent);
         else syncWork();
     }
-    @Override protected void onResume(){super.onResume();resumed=true;syncWork();}
+    @Override protected void onResume(){
+        super.onResume();
+        resumed=true;
+        miniPlayback.onResume();
+        syncWork();
+    }
     @Override protected void onPause(){
+        miniPlayback.onPause();
         resumed=false;sendWhenReady=false;ui.removeCallbacks(jobTick);super.onPause();
+    }
+
+    @Override protected void onStop(){
+        miniPlayback.onStop();
+        super.onStop();
     }
     @Override public void onBackPressed(){LogosNavigation.backOrHome(this);}
 }

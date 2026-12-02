@@ -63,6 +63,7 @@ public final class AudioEditorActivity extends Activity {
     private long restoreSelectionStart=-1,restoreSelectionEnd=-1;
     private boolean metadataReady=false;
     private boolean busy;
+    private final MiniPlaybackShell miniPlayback=new MiniPlaybackShell(this);
     private final Runnable previewTick=new Runnable(){
         @Override public void run(){
             if(preview==null)return;
@@ -130,6 +131,7 @@ public final class AudioEditorActivity extends Activity {
         root.setPadding(dp(16),dp(13),dp(16),dp(18));
         scroll.addView(root,new ScrollView.LayoutParams(-1,-2));
         screen.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        miniPlayback.dock(screen);
         root.addView(AppleStyle.screenHeader(this,"음성·음악 편집"),space(0,12));
 
         filename=AppleStyle.label(this,"음성이나 음악 파일을 선택해 주세요",18,AppleStyle.INK,true);
@@ -691,7 +693,22 @@ public final class AudioEditorActivity extends Activity {
         if(preciseCut!=null)out.putBoolean("theme_editor_precise",preciseCut.isChecked());
         super.onSaveInstanceState(out);
     }
-    @Override protected void onPause(){stopPreview();super.onPause();}
+    @Override protected void onResume(){
+        super.onResume();
+        if(AppleStyle.refreshIfChanged(this,renderedDark))return;
+        miniPlayback.onResume();
+    }
+
+    @Override protected void onPause(){
+        miniPlayback.onPause();
+        stopPreview();super.onPause();
+    }
+
+    @Override protected void onStop(){
+        miniPlayback.onStop();
+        super.onStop();
+    }
+
     @Override protected void onDestroy(){
         stopPreview();if(analysis!=null)analysis.cancel(true);
         if(previewFile!=null){previewFile.delete();previewFile=null;}
