@@ -271,6 +271,11 @@ public final class MobileHomeActivity extends Activity {
         renderedDark=AppleStyle.prepare(this);
         super.onCreate(state);
         if(CoverDisplayRouting.redirectIfNeeded(this))return;
+        if(RequiredSetup.shouldShow(this)){
+            LogosMotion.start(this,new android.content.Intent(this,SetupGuideActivity.class));
+            finish();
+            return;
+        }
         visibleHome=new java.lang.ref.WeakReference<MobileHomeActivity>(this);
         AppleStyle.window(this);
         AppSettings.base(this);
@@ -753,7 +758,7 @@ public final class MobileHomeActivity extends Activity {
         rebuildTabs();
         wideRoot=FoldableLayout.attach(this,all);
         setContentView(wideRoot);
-        ImeChrome.install(wideRoot,bottomTabs,navDivider,miniPlayer,
+        ImeChrome.install(this,all,bottomTabs,navDivider,miniPlayer,
             ()->inMiniPip,()->{if(miniPlayer!=null)miniPlayer.refresh();},
             visible->{imeKeyboardVisible=visible;syncSearchHistoryPanels();});
     }
@@ -765,8 +770,12 @@ public final class MobileHomeActivity extends Activity {
         if(panel==null||field==null)return;
         panel.animate().cancel();
         if(imeKeyboardVisible){
-            if(panel.getChildCount()==0&&!recentSearches().isEmpty())
-                renderRecentSearches(panel,field);
+            renderRecentSearches(panel,field);
+            if(panel.getChildCount()==0){
+                panel.setVisibility(View.GONE);
+                panel.setAlpha(1f);
+                return;
+            }
             if(panel.getVisibility()!=View.VISIBLE){
                 panel.setAlpha(0f);
                 panel.setVisibility(View.VISIBLE);
@@ -2503,7 +2512,9 @@ public final class MobileHomeActivity extends Activity {
                     }
                 }
             }catch(java.io.IOException error){
-                handler.post(()->status.setText("최근 교우소식을 불러오지 못했어요."));
+                handler.post(()->{
+                    if(status[0]!=null)status[0].setText("최근 교우소식을 불러오지 못했어요.");
+                });
             }
         });
     }
@@ -3128,7 +3139,8 @@ public final class MobileHomeActivity extends Activity {
         LogosIcons.start(action,LogosIcons.Icon.DOWNLOAD);
         action.setContentDescription(name+" "+label);
         action.setMinWidth(0);action.setMinimumWidth(0);
-        AppleStyle.secondaryButton(action);
+        action.setMinimumHeight(dp(48));
+        AppleStyle.quietAction(action,false);
         parent.addView(action,split&&parent.getOrientation()==LinearLayout.HORIZONTAL?
             new LinearLayout.LayoutParams(0,-2,1):new LinearLayout.LayoutParams(-2,-2));
         downloadButtons.add(new DownloadBinding(action,name,date,url,content,alternate,audio));
@@ -3432,6 +3444,8 @@ public final class MobileHomeActivity extends Activity {
             if(focused){
                 InputMethodManager keyboard=(InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
                 if(keyboard!=null)keyboard.showSoftInput(field,InputMethodManager.SHOW_IMPLICIT);
+                handler.post(this::syncSearchHistoryPanels);
+                handler.postDelayed(this::syncSearchHistoryPanels,120);
             }
         });
         return panel;

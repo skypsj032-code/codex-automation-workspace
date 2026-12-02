@@ -155,8 +155,8 @@ public final class SplashMotion {
             super.onDraw(canvas);
             startRevealWhenVisible();
             float density=getResources().getDisplayMetrics().density;
-            float sidePad=16*density;
-            float width=Math.min(getWidth()-sidePad*2,Math.min(getWidth()*.74f,360*density));
+            float sidePad=24*density;
+            float width=Math.min(getWidth()-sidePad*2,Math.min(getWidth()*.62f,320*density));
             float height=width*bounds.height()/(float)Math.max(1,bounds.width());
             if(height>getHeight()*.28f){height=getHeight()*.28f;width=height*bounds.width()/bounds.height();}
             float x=(getWidth()-width)/2f,y=(getHeight()-height)/2f+(1-reveal)*10*density;

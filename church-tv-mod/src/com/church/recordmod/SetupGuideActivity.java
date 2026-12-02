@@ -38,9 +38,11 @@ public final class SetupGuideActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
-        if (RequiredSetup.allComplete(this)) continueToApp();
-        else RequiredSetup.dismissForSession();
-        continueToApp();
+        if (RequiredSetup.allComplete(this)) continueToApp(true);
+        else {
+            RequiredSetup.dismissForSession();
+            continueToApp(false);
+        }
     }
 
     @Override public void onRequestPermissionsResult(int request, String[] perms, int[] grants) {
@@ -84,7 +86,7 @@ public final class SetupGuideActivity extends Activity {
         later.setOnClickListener(v -> {
             RequiredSetup.dismissForSession();
             AppSettings.prefs(this).edit().putBoolean(RequiredSetup.PREF_FORCE_SHOW, false).apply();
-            continueToApp();
+            continueToApp(false);
         });
         LinearLayout.LayoutParams laterP = new LinearLayout.LayoutParams(-1, -2);
         laterP.topMargin = dp(8);
@@ -105,7 +107,7 @@ public final class SetupGuideActivity extends Activity {
         primary.setContentDescription(primary.getText());
         later.setVisibility(done ? View.GONE : View.VISIBLE);
         if (done && !AppSettings.prefs(this).getBoolean(RequiredSetup.PREF_FORCE_SHOW, false))
-            continueToApp();
+            continueToApp(true);
     }
 
     private void addRow(String label, boolean done, String description) {
@@ -136,8 +138,7 @@ public final class SetupGuideActivity extends Activity {
 
     private void openNextNeeded() {
         if (RequiredSetup.allComplete(this)) {
-            AppSettings.prefs(this).edit().putBoolean(RequiredSetup.PREF_FORCE_SHOW, false).apply();
-            continueToApp();
+            continueToApp(true);
             return;
         }
         if (!RequiredSetup.batteryDone(this)) {
@@ -166,9 +167,11 @@ public final class SetupGuideActivity extends Activity {
         }
     }
 
-    private void continueToApp() {
-        RequiredSetup.clearSessionDismiss();
-        AppSettings.prefs(this).edit().putBoolean(RequiredSetup.PREF_FORCE_SHOW, false).apply();
+    private void continueToApp(boolean setupComplete) {
+        if (setupComplete) {
+            RequiredSetup.clearSessionDismiss();
+            AppSettings.prefs(this).edit().putBoolean(RequiredSetup.PREF_FORCE_SHOW, false).apply();
+        }
         Intent next = CoverDisplayRouting.homeIntent(this);
         next.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         LogosMotion.start(this, next, false);

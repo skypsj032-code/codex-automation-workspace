@@ -13,6 +13,7 @@ import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -97,9 +98,9 @@ public final class CoverNowPlayingActivity extends Activity {
         playing.addView(liveBadge, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout transport = new LinearLayout(this);
         transport.setGravity(Gravity.CENTER);
-        Button back = coverIconButton(LogosIcons.Icon.UNDO, "10초 뒤로");
-        Button toggle = coverIconButton(LogosIcons.Icon.PAUSE, "재생·일시정지");
-        Button forward = coverIconButton(LogosIcons.Icon.REDO, "10초 앞으로");
+        ImageButton back = coverIconButton(LogosIcons.Icon.UNDO, "10초 뒤로");
+        ImageButton toggle = coverIconButton(LogosIcons.Icon.PAUSE, "재생·일시정지");
+        ImageButton forward = coverIconButton(LogosIcons.Icon.REDO, "10초 앞으로");
         transport.addView(back);
         transport.addView(toggle);
         transport.addView(forward);
@@ -144,8 +145,8 @@ public final class CoverNowPlayingActivity extends Activity {
         setContentView(root);
     }
 
-    private Button coverIconButton(LogosIcons.Icon icon, String description) {
-        Button b = LogosIcons.button(this, icon, description);
+    private ImageButton coverIconButton(LogosIcons.Icon icon, String description) {
+        ImageButton b = LogosIcons.button(this, icon, description);
         b.setMinimumHeight(dp(56));
         b.setMinimumWidth(dp(56));
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(64), dp(64));
@@ -171,7 +172,7 @@ public final class CoverNowPlayingActivity extends Activity {
         boolean live = session.isLive();
         liveBadge.setText(live ? "방송 중" : FullscreenPlayer.format(session.getPosition()));
         liveBadge.setVisibility(View.VISIBLE);
-        Button toggle = (Button) ((LinearLayout) playing.getChildAt(2)).getChildAt(1);
+        ImageButton toggle = (ImageButton) ((LinearLayout) playing.getChildAt(2)).getChildAt(1);
         LogosIcons.show(toggle, session.isPlaying() ? LogosIcons.Icon.PAUSE : LogosIcons.Icon.PLAY);
         toggle.setContentDescription(session.isPlaying() ? "일시정지" : "재생");
         View transport = playing.getChildAt(2);
