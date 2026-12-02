@@ -180,7 +180,7 @@ public final class StreamFinalizer {
             long audioSpanUs=audioFirstPts>=0&&audioLastPts>=audioFirstPts?audioLastPts-audioFirstPts:-1;
             long videoSpanUs=videoFirstPts>=0&&videoLastPts>=videoFirstPts?videoLastPts-videoFirstPts:-1;
             long deltaUs=(audioLastPts>=0&&videoLastPts>=0)?Math.abs(audioLastPts-videoLastPts):-1;
-            android.util.Log.i("ChurchRecorder","REC_AV_SYNC remux audioPts="+audioFirstPts+".."+audioLastPts
+            java.util.logging.Logger.getLogger("ChurchRecorder").info("REC_AV_SYNC remux audioPts="+audioFirstPts+".."+audioLastPts
                 +"us="+audioSpanUs+" videoPts="+videoFirstPts+".."+videoLastPts+"us="+videoSpanUs
                 +" endDeltaUs="+deltaUs+" samples="+samples);
         } catch (RuntimeException error) {

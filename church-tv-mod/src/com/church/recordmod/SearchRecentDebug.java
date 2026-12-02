@@ -27,7 +27,7 @@ final class SearchRecentDebug {
         float alpha = panel.getAlpha();
         float transY = panel.getTranslationY();
         Rect global = new Rect();
-        boolean onScreen = panel.getGlobalVisibleRect(global);
+        boolean onScreen = panel.isShown() && panel.getGlobalVisibleRect(global);
         int fieldW = field == null ? -1 : field.getWidth();
         int fieldH = field == null ? -1 : field.getHeight();
         Rect fieldGlobal = new Rect();
@@ -43,7 +43,7 @@ final class SearchRecentDebug {
         logAncestors(which, panel);
         panel.post(() -> {
             Rect after = new Rect();
-            boolean visible = panel.getGlobalVisibleRect(after);
+            boolean visible = panel.isShown() && panel.getGlobalVisibleRect(after);
             float alphaNow=panel.getAlpha();
             android.util.Log.i(TAG, which + " post glob=" + after.width() + "x" + after.height()
                 + "@" + after.top + " h=" + panel.getHeight() + " alpha=" + alphaNow

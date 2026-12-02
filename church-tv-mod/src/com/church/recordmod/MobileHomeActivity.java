@@ -102,6 +102,9 @@ public final class MobileHomeActivity extends Activity {
     private HorizontalScrollView categoryScroll;
     private ScrollView scroll;
     private String current="home";
+    private RecordingLibraryScreen libraryScreen;
+    private Bundle libraryState;
+    private String libraryBack="home";
     private String currentKey="";
     private String ybsSection="";
     private String ybsSearchQuery="";
@@ -342,6 +345,10 @@ public final class MobileHomeActivity extends Activity {
             String name=categoryTitle(key);
             if(name!=null)loadCategory(name,key,false);
             else choose("home");
+        }else if("library".equals(initial)){
+            libraryState=state;
+            choose("library");
+            if(state!=null)libraryBack=state.getString("library_back","home");
         }else if("live".equals(initial)||"more".equals(initial)||"video_menu".equals(initial)||
                  "audio_tools".equals(initial)||isBrowseMode(initial))choose(initial);
         else choose("home");
@@ -378,6 +385,10 @@ public final class MobileHomeActivity extends Activity {
         out.putString("sermon_query",sermonQuery);
         out.putString("sermon_category",sermonCategory);
         out.putString("sermon_topic",sermonTopic);
+        if(libraryScreen!=null){
+            libraryScreen.saveState(out);
+            out.putString("library_back",libraryBack);
+        }
         super.onSaveInstanceState(out);
     }
     @Override public void onConfigurationChanged(Configuration configuration){
@@ -405,6 +416,7 @@ public final class MobileHomeActivity extends Activity {
         if("ybs_list".equals(current)){showYbsGroup(currentKey);return;}
         if("ybs_group".equals(current)){choose("ybstv",true);return;}
         if("ybs_search".equals(current)){choose("ybstv",true);return;}
+        if("library".equals(current)){choose(libraryBack,true);return;}
         if("video_menu".equals(current)||"audio_tools".equals(current)){choose("more",true);return;}
         if(!"home".equals(current)){
             choose(isBrowseMode(current)?browseBack:"home",true);
@@ -457,6 +469,7 @@ public final class MobileHomeActivity extends Activity {
         if(miniPlayer!=null)miniPlayer.resetAfterOpen();
         handler.post(this::refreshResumeChips);
         foreground=true;internalNavigation=false;miniPipExitPending=false;
+        if(libraryScreen!=null)libraryScreen.resume();
         AppSettings.applyOrientation(this);
         IntentFilter connection=new IntentFilter(ConnectivityManager.CONNECTIVITY_ACTION);
         if(Build.VERSION.SDK_INT>=33)registerReceiver(homeNetworkChange,connection,Context.RECEIVER_NOT_EXPORTED);
@@ -474,6 +487,7 @@ public final class MobileHomeActivity extends Activity {
     @Override public void onPause(){
         if(homeDrag!=null)homeDrag.cancel();
         foreground=false;
+        if(libraryScreen!=null)libraryScreen.pause();
         if(homeNetworkRegistered){
             unregisterReceiver(homeNetworkChange);
             homeNetworkRegistered=false;
@@ -485,6 +499,10 @@ public final class MobileHomeActivity extends Activity {
         handler.removeCallbacks(sermonCatalogPoll);
         handler.removeCallbacks(searchTrendsPoll);
         super.onPause();
+    }
+    @Override protected void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);
+        if(libraryScreen!=null)libraryScreen.activityResult(request,result);
     }
     @Override public boolean dispatchTouchEvent(MotionEvent event){
         return homeDrag!=null&&homeDrag.onTouchEvent(event)||super.dispatchTouchEvent(event);
@@ -768,7 +786,7 @@ public final class MobileHomeActivity extends Activity {
                 if(wideRoot!=null)wideRoot.setBackgroundColor(AppleStyle.CANVAS);
             });
         }
-        ImeChrome.install(this,all,bottomTabs,navDivider,miniPlayer,
+        ImeChrome.install(this,bottomTabs,navDivider,miniPlayer,
             ()->inMiniPip,()->{if(miniPlayer!=null)miniPlayer.refresh();},
             visible->{
                 imeKeyboardVisible=visible;
@@ -779,8 +797,6 @@ public final class MobileHomeActivity extends Activity {
                         homeSearchField.clearFocus();
                 }
                 syncSearchHistoryPanels();
-                if(visible&&"search".equals(current))
-                    handler.postDelayed(this::syncSearchHistoryPanels,120);
             });
     }
     private void syncSearchHistoryPanels(){
@@ -789,84 +805,42 @@ public final class MobileHomeActivity extends Activity {
         if("search".equals(current))
             applySearchHistoryPanel(searchRecentPanel,searchRecentField,"search");
     }
-    private LinearLayout resolveRecentPanel(EditText field,LinearLayout panel){
-        if(panel!=null&&panel.getParent()!=null)return panel;
-        if(field!=null&&field.getTag() instanceof LinearLayout)
-            return (LinearLayout)field.getTag();
-        return panel;
-    }
-    private boolean keyboardActiveFor(EditText field){
-        if(field==null)return false;
-        InputMethodManager keyboard=(InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
-        return keyboard!=null&&keyboard.isActive(field);
-    }
     private void applySearchHistoryPanel(LinearLayout panel,EditText field,String which){
-        if(field==null)return;
-        final LinearLayout target=resolveRecentPanel(field,panel);
-        if(target==null)return;
-        target.animate().cancel();
-        boolean focused=field.isFocused()||field.hasFocus()||keyboardActiveFor(field);
-        if(!focused&&field==searchRecentField&&"search".equals(current)&&imeKeyboardVisible){
-            View focus=getCurrentFocus();
-            focused=focus==field||focus==page||focus==scroll;
+        if(panel==null||field==null||!panel.isAttachedToWindow())return;
+        if(!SearchRecentHistory.shouldShow(imeKeyboardVisible,field.hasFocus())){
+            if(panel.getVisibility()==View.VISIBLE){
+                hideSearchHistoryPanel(panel);
+                SearchRecentDebug.logPanel(which,panel,field,imeKeyboardVisible,false,recentSearches().size());
+            }
+            return;
         }
-        boolean showRecent=SearchRecentHistory.shouldShow(imeKeyboardVisible,focused);
-        int historyCount=recentSearches().size();
-        if(showRecent){
-            renderRecentSearches(target,field);
-            if(target.getChildCount()==0){
-                target.setVisibility(View.GONE);
-                target.setAlpha(1f);
-                SearchRecentDebug.logPanel(which,target,field,imeKeyboardVisible,showRecent,historyCount);
-                return;
-            }
-            boolean reveal=target.getVisibility()!=View.VISIBLE;
-            target.setVisibility(View.VISIBLE);
-            if(scroll!=null&&page!=null){
-                scrollRecentSearchIntoView(field,target);
-                if(scroll.getHeight()<=0){
-                    contentStage.requestLayout();
-                    scroll.requestLayout();
-                }
-                scroll.post(()->scrollRecentSearchIntoView(field,target));
-            }
-            final LinearLayout fadeTarget=target;
-            final String fadeWhich=which;
-            if(motionEnabled()&&reveal){
-                fadeTarget.setAlpha(0f);
-                fadeTarget.animate().alpha(1f).setDuration(150).withEndAction(()->{
-                    fadeTarget.setAlpha(1f);
-                    android.util.Log.i("LogosboxRecent",fadeWhich+" fadeEnd alpha="+fadeTarget.getAlpha());
-                }).start();
-            }else{
-                target.setAlpha(1f);
-                android.util.Log.i("LogosboxRecent",which+" fadeEnd alpha=1 skip");
-            }
-            if(target.getHeight()==0)target.requestLayout();
-        }else if(target.getVisibility()==View.VISIBLE){
-            target.animate().cancel();
-            target.setVisibility(View.GONE);
-            target.setAlpha(1f);
+        if(panel.getVisibility()==View.VISIBLE&&panel.getChildCount()>0)return;
+        renderRecentSearches(panel,field);
+        if(panel.getChildCount()==0)return;
+        panel.setVisibility(View.VISIBLE);
+        panel.post(()->{
+            if(!panel.isShown()||!field.hasFocus())return;
+            // ponytail: Bring the field and first history row into view; the rest can scroll.
+            panel.requestRectangleOnScreen(new Rect(0,-field.getHeight(),panel.getWidth(),
+                Math.min(panel.getHeight(),dp(100))),true);
+        });
+        Runnable reportVisible=()->{
+            if(!panel.isShown())return;
+            android.util.Log.i("LogosboxRecent",which+" fadeEnd alpha="+panel.getAlpha());
+            SearchRecentDebug.logPanel(which,panel,field,imeKeyboardVisible,true,recentSearches().size());
+        };
+        if(motionEnabled()){
+            panel.setAlpha(0f);
+            panel.animate().alpha(1f).setDuration(150).withEndAction(reportVisible).start();
+        }else{
+            panel.setAlpha(1f);
+            panel.post(reportVisible);
         }
-        SearchRecentDebug.logPanel(which,target,field,imeKeyboardVisible,showRecent,historyCount);
     }
-    private void scrollRecentSearchIntoView(EditText field,LinearLayout panel){
-        if(scroll==null||field==null||page==null)return;
-        View content=scroll.getChildAt(0);
-        if(content==null)return;
-        android.graphics.Rect area=new android.graphics.Rect();
-        field.getDrawingRect(area);
-        scroll.offsetDescendantRectToMyCoords(field,area);
-        int extra=dp(12);
-        if(panel!=null&&panel.getVisibility()==View.VISIBLE){
-            int panelHeight=panel.getHeight();
-            if(panelHeight<=0)panelHeight=panel.getMeasuredHeight();
-            if(panelHeight<=0)panelHeight=dp(160);
-            extra+=panelHeight;
-        }
-        area.bottom=area.bottom+extra;
-        area.top=area.top-dp(8);
-        scroll.requestChildRectangleOnScreen(content,area,true);
+    private void hideSearchHistoryPanel(LinearLayout panel){
+        panel.animate().cancel();
+        panel.setVisibility(View.GONE);
+        panel.setAlpha(1f);
     }
     private boolean motionEnabled(){
         return Build.VERSION.SDK_INT<26||android.animation.ValueAnimator.areAnimatorsEnabled();
@@ -874,11 +848,13 @@ public final class MobileHomeActivity extends Activity {
     private String bottomNavTab(){
         if("home".equals(current))return "home";
         if("live".equals(current))return "live";
+        if("library".equals(current))return "library";
         if(isBrowseMode(current)&&("home".equals(browseBack)||"live".equals(browseBack)))return browseBack;
         return "more";
     }
     private void rebuildTabs(){
         updateHomeEditHeader();
+        appHeader.setVisibility("library".equals(current)?View.GONE:View.VISIBLE);
         // Category shortcuts are only needed while browsing video lists.
         if(categoryScroll!=null){
             boolean showCategories=isBrowseMode(current)&&!"search".equals(current)&&!"sermons".equals(current)&&
@@ -897,11 +873,7 @@ public final class MobileHomeActivity extends Activity {
         addTab("search","검색");
 
         LogosNavigation.fill(this,bottomTabs,bottomNavTab(),
-            tab->{
-                if("library".equals(tab)) {
-                    LogosNavigation.go(this,"library");
-                }else if(!tab.equals(current))choose(tab);
-            });
+            tab->{if(!tab.equals(current))choose(tab);});
     }
     private boolean categorySelected(String code){
         return ("worship".equals(code)&&"sermons".equals(current))||code.equals(current)||(("category".equals(current)||
@@ -1048,6 +1020,7 @@ public final class MobileHomeActivity extends Activity {
     private int tabOrder(String m){
         if("home".equals(m))return 0;
         if("live".equals(m))return 1;
+        if("library".equals(m))return 2;
         if("more".equals(m))return 100;
         if("worship".equals(m)||"sermons".equals(m))return 10;
         if("praise".equals(m))return 11;
@@ -1074,6 +1047,8 @@ public final class MobileHomeActivity extends Activity {
         if("home".equals(current)&&!"home".equals(mode))pauseHomeLive();
         homeEditing=false;
         if("worship".equals(mode))mode="sermons";
+        if("library".equals(mode)&&!"library".equals(current))libraryBack=current;
+        if(libraryScreen!=null){libraryScreen.pause();libraryScreen=null;}
         // Keep the browse entry point across category changes and YBSTV screens.
         if(isBrowseMode(mode) && !isBrowseMode(current))
             browseBack="home".equals(current)||"live".equals(current)||"video_menu".equals(current)?current:"more";
@@ -1126,6 +1101,13 @@ public final class MobileHomeActivity extends Activity {
         else if("kids".equals(current))loadCategory("어린이","B144",false);
         else if("prayer".equals(current))loadCategory("기도음악","P000",false);
         else if("live".equals(current))renderLiveWelcome();
+        else if("library".equals(current)){
+            // Keep the existing shell and video surface attached across all four tabs.
+            libraryScreen=new RecordingLibraryScreen(this,scroll,page,false,()->{},libraryState);
+            libraryState=null;
+            libraryScreen.show();
+            if(foreground)libraryScreen.resume();
+        }
         else if("search".equals(current)){
             if(globalQuery.isEmpty())renderSearch();else searchResults(globalQuery);
         }
@@ -3520,14 +3502,12 @@ public final class MobileHomeActivity extends Activity {
         LinearLayout panel=column();
         panel.setVisibility(View.GONE);
         parent.addView(panel,new LinearLayout.LayoutParams(-1,-2));
-        field.setTag(panel);
         field.setOnFocusChangeListener((view,focused)->{
             if(focused){
                 InputMethodManager keyboard=(InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
                 if(keyboard!=null)keyboard.showSoftInput(field,InputMethodManager.SHOW_IMPLICIT);
             }
             handler.post(this::syncSearchHistoryPanels);
-            if(focused)handler.postDelayed(this::syncSearchHistoryPanels,120);
         });
         field.setOnTouchListener((view,event)->{
             if(event.getAction()==MotionEvent.ACTION_UP){
@@ -3541,7 +3521,10 @@ public final class MobileHomeActivity extends Activity {
     private void renderRecentSearches(LinearLayout panel,EditText field){
         panel.removeAllViews();
         java.util.List<String> entries=recentSearches();
-        if(entries.isEmpty())return;
+        if(entries.isEmpty()){
+            hideSearchHistoryPanel(panel);
+            return;
+        }
         LinearLayout group=menuGroup(panel);
         LinearLayout header=row();group.addView(header,new LinearLayout.LayoutParams(-1,-2));
         TextView title=text("최근 검색",14,AppleStyle.INK,true);

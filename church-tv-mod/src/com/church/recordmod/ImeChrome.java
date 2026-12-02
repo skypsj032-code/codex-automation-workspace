@@ -8,7 +8,6 @@ import android.view.WindowInsets;
 
 /** Hides bottom navigation and mini player while the IME is visible. */
 final class ImeChrome {
-    private final View contentRoot;
     private final View bottomTabs;
     private final View navDivider;
     private final View miniPlayer;
@@ -16,44 +15,29 @@ final class ImeChrome {
     private final Runnable onImeHidden;
     private final java.util.function.Consumer<Boolean> onImeVisible;
     private boolean hiddenByIme;
-    private int baseContentBottomPadding;
-
-    private ImeChrome(View contentRoot, View bottomTabs, View navDivider, View miniPlayer,
+    private ImeChrome(View bottomTabs, View navDivider, View miniPlayer,
                       java.util.function.BooleanSupplier pipActive, Runnable onImeHidden,
                       java.util.function.Consumer<Boolean> onImeVisible) {
-        this.contentRoot = contentRoot;
         this.bottomTabs = bottomTabs;
         this.navDivider = navDivider;
         this.miniPlayer = miniPlayer;
         this.pipActive = pipActive;
         this.onImeHidden = onImeHidden;
         this.onImeVisible = onImeVisible;
-        if (contentRoot != null) baseContentBottomPadding = contentRoot.getPaddingBottom();
     }
 
-    static void install(Activity activity, View contentRoot, View bottomTabs, View navDivider,
+    static void install(Activity activity, View bottomTabs, View navDivider,
                         View miniPlayer, java.util.function.BooleanSupplier pipActive, Runnable onImeHidden,
                         java.util.function.Consumer<Boolean> onImeVisible) {
-        ImeChrome chrome = new ImeChrome(contentRoot, bottomTabs, navDivider, miniPlayer,
+        ImeChrome chrome = new ImeChrome(bottomTabs, navDivider, miniPlayer,
             pipActive, onImeHidden, onImeVisible);
         View decor = activity.getWindow().getDecorView();
         decor.setOnApplyWindowInsetsListener((v, insets) -> {
             if (pipActive.getAsBoolean()) return insets;
-            boolean ime;
-            int bottomInset;
-            if (Build.VERSION.SDK_INT >= 30) {
-                ime = insets.isVisible(WindowInsets.Type.ime());
-                bottomInset = insets.getInsets(WindowInsets.Type.ime()
-                    | WindowInsets.Type.navigationBars()).bottom;
-            } else {
-                bottomInset = insets.getSystemWindowInsetBottom();
-                ime = bottomInset > chrome.estimateImeThreshold(v);
-            }
+            // ponytail: The decor already fits system bars and adjustResize fits the IME.
+            boolean ime = Build.VERSION.SDK_INT >= 30 ? insets.isVisible(WindowInsets.Type.ime())
+                : insets.getSystemWindowInsetBottom() > chrome.estimateImeThreshold(v);
             chrome.apply(ime);
-            if (contentRoot != null) {
-                contentRoot.setPadding(contentRoot.getPaddingLeft(), contentRoot.getPaddingTop(),
-                    contentRoot.getPaddingRight(), chrome.baseContentBottomPadding + bottomInset);
-            }
             return insets;
         });
         decor.requestApplyInsets();

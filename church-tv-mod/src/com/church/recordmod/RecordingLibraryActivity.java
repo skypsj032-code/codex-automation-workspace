@@ -7,6 +7,7 @@ import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.ContentUris;
 import android.content.Context;
+import android.content.ContextWrapper;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.database.Cursor;
@@ -34,7 +35,68 @@ import java.util.Locale;
 /** Library for media created by Logosbox; no external-media scraping. */
 public final class RecordingLibraryActivity extends Activity {
     private boolean renderedDark;
+    private RecordingLibraryScreen screen;
+    private MiniPlaybackBar miniPlayer;
     private boolean notebookSelection;
+
+    @Override public void onCreate(Bundle state){
+        renderedDark=AppleStyle.prepare(this);
+        super.onCreate(state);
+        AppleStyle.window(this);
+        notebookSelection=getIntent()!=null&&getIntent().getBooleanExtra("notebook_select",false);
+        LinearLayout whole=new LinearLayout(this);
+        whole.setOrientation(LinearLayout.VERTICAL);
+        whole.setBackgroundColor(AppleStyle.CANVAS);
+        ScrollView scroll=new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setVerticalScrollBarEnabled(false);
+        LinearLayout list=new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(list,new ScrollView.LayoutParams(-1,-2));
+        whole.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        if(!notebookSelection){
+            miniPlayer=new MiniPlaybackBar(this);
+            whole.addView(miniPlayer,new LinearLayout.LayoutParams(-1,-2));
+            whole.addView(LogosNavigation.create(this,"library"),new LinearLayout.LayoutParams(-1,-2));
+        }
+        setContentView(whole);
+        screen=new RecordingLibraryScreen(this,scroll,list,notebookSelection,
+            miniPlayer==null?()->{}:miniPlayer::refresh,state);
+        screen.show();
+    }
+    @Override protected void onSaveInstanceState(Bundle out){
+        screen.saveState(out);
+        super.onSaveInstanceState(out);
+    }
+    @Override public void onBackPressed(){
+        if(notebookSelection)finish();
+        else LogosNavigation.backOrHome(this);
+    }
+    @Override public void onResume(){
+        super.onResume();
+        if(AppleStyle.refreshIfChanged(this,renderedDark))return;
+        if(miniPlayer!=null)miniPlayer.resetAfterOpen();
+        screen.resume();
+    }
+    @Override protected void onPause(){
+        screen.pause();
+        super.onPause();
+    }
+    @Override protected void onStop(){
+        if(miniPlayer!=null)miniPlayer.releaseSurface();
+        super.onStop();
+    }
+    @Override protected void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);
+        screen.activityResult(request,result);
+    }
+}
+
+/** Keep the same library view and actions in the tab and standalone entry points. */
+final class RecordingLibraryScreen extends ContextWrapper {
+    private final Activity activity;
+    private final boolean notebookSelection;
+    private final Runnable refreshPlayback;
     private static final int DELETE_REQUEST=781;
     private static final class Entry {
         final Uri uri;final String name,mime,sourceDate,thumbnailPath;final long bytes,date,durationMs;final boolean offline;
@@ -54,10 +116,8 @@ public final class RecordingLibraryActivity extends Activity {
     }
     private final List<Entry> files=new ArrayList<Entry>();
     private final SimpleDateFormat dates=new SimpleDateFormat("yyyy.MM.dd HH:mm",Locale.KOREA);
-    private LinearLayout whole;
-    private LinearLayout list;
-    private ScrollView listScroll;
-    private MiniPlaybackBar miniPlayer;
+    private final LinearLayout list;
+    private final ScrollView listScroll;
     private String filter="all";
     private boolean downloadJobsExpanded;
     private int resumeCount=0;
@@ -71,14 +131,14 @@ public final class RecordingLibraryActivity extends Activity {
     private BroadcastReceiver recordingReadyReceiver;
     private final Runnable offlinePoll=new Runnable(){
         @Override public void run(){
-            if(miniPlayer!=null)miniPlayer.refresh();
+            refreshPlayback.run();
             boolean active=OfflineDownloadService.isActive();
             if(active&&offlineProgress!=null)offlineProgress.setText(OfflineDownloadService.status());
             boolean finished=wasDownloading&&!active;
             if(finished||!queueFingerprint().equals(lastQueueFingerprint)){
                 String status=OfflineDownloadService.status();
                 show();
-                if(finished&&status!=null&&!status.isEmpty())Toast.makeText(RecordingLibraryActivity.this,status,Toast.LENGTH_LONG).show();
+                if(finished&&status!=null&&!status.isEmpty())Toast.makeText(activity,status,Toast.LENGTH_LONG).show();
             }
             wasDownloading=active;
             offlineUi.postDelayed(this,1500);
@@ -103,13 +163,37 @@ public final class RecordingLibraryActivity extends Activity {
         if(n>=1048576L)return String.format(Locale.US,"%.1fMB",n/1048576d);
         return Math.max(0,n)/1024L+"KB";
     }
-    @Override public void onCreate(Bundle b){
-        renderedDark=AppleStyle.prepare(this);super.onCreate(b);
-        if(b!=null){
-            filter=b.getString("library_filter",filter);
-            downloadJobsExpanded=b.getBoolean("library_download_jobs",downloadJobsExpanded);
+    RecordingLibraryScreen(Activity activity,ScrollView scroll,LinearLayout list,
+                           boolean notebookSelection,Runnable refreshPlayback,Bundle state){
+        super(activity);
+        this.activity=activity;
+        this.listScroll=scroll;
+        this.list=list;
+        this.notebookSelection=notebookSelection;
+        this.refreshPlayback=refreshPlayback;
+        list.setPadding(dp(16),dp(19),dp(16),dp(27));
+        if(state!=null){
+            filter=state.getString("library_filter",filter);
+            downloadJobsExpanded=state.getBoolean("library_download_jobs",downloadJobsExpanded);
         }
-        notebookSelection=getIntent()!=null&&getIntent().getBooleanExtra("notebook_select",false);
+    }
+    void saveState(Bundle out){
+        out.putString("library_filter",filter);
+        out.putBoolean("library_download_jobs",downloadJobsExpanded);
+    }
+    void pause(){
+        offlineUi.removeCallbacks(offlinePoll);
+        if(recordingReadyReceiver!=null){
+            unregisterReceiver(recordingReadyReceiver);
+            recordingReadyReceiver=null;
+        }
+    }
+    /** Do not rebuild the entire file list every time a saved player returns.
+     * Keep the scroll position and the same button elements unless the file
+     * collection or pending naming state actually changed.
+     */
+    void resume(){
+        if(recordingReadyReceiver!=null)return;
         recordingReadyReceiver=new BroadcastReceiver(){
             @Override public void onReceive(Context context,Intent intent){show();}
         };
@@ -117,37 +201,9 @@ public final class RecordingLibraryActivity extends Activity {
         if(Build.VERSION.SDK_INT>=33)
             registerReceiver(recordingReadyReceiver,ready,Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(recordingReadyReceiver,ready);
-        show();
-    }
-    @Override protected void onSaveInstanceState(Bundle out){
-        out.putString("library_filter",filter);
-        out.putBoolean("library_download_jobs",downloadJobsExpanded);
-        super.onSaveInstanceState(out);
-    }
-    @Override protected void onDestroy(){
-        if(recordingReadyReceiver!=null){
-            try{unregisterReceiver(recordingReadyReceiver);}catch(Exception ignored){}
-            recordingReadyReceiver=null;
-        }
-        super.onDestroy();
-    }
-    @Override public void onBackPressed(){
-        if(notebookSelection){finish();return;}
-        // Normal tab navigation reveals the already-running Home.
-        // Avoid CLEAR_TOP/new launcher stack and unwanted splash replay.
-        LogosNavigation.backOrHome(this);
-    }
-    /** Do not rebuild the entire file list every time a saved player returns.
-     * Keep the scroll position and the same button elements unless the file
-     * collection or pending naming state actually changed.
-     */
-    @Override public void onResume(){
-        super.onResume();
-        if(AppleStyle.refreshIfChanged(this,renderedDark))return;
-        if(miniPlayer!=null)miniPlayer.resetAfterOpen();
-        offlineUi.removeCallbacks(offlinePoll);offlineUi.post(offlinePoll);
-        if(++resumeCount<=1||list==null){
-            if(resumeCount==1)offlineUi.postDelayed(()->{if(!isFinishing())show();},450);
+        offlineUi.post(offlinePoll);
+        if(++resumeCount==1){
+            offlineUi.postDelayed(()->{if(recordingReadyReceiver!=null)show();},450);
             return;
         }
         files.clear();
@@ -160,14 +216,6 @@ public final class RecordingLibraryActivity extends Activity {
         String recovery=recoveryFingerprint();
         if(!signature.equals(lastFingerprint)||pending!=lastPendingNaming||
            !recovery.equals(lastRecoveryFingerprint))show();
-    }
-    @Override protected void onPause(){
-        offlineUi.removeCallbacks(offlinePoll);
-        super.onPause();
-    }
-    @Override protected void onStop(){
-        if(miniPlayer!=null)miniPlayer.releaseSurface();
-        super.onStop();
     }
     private String recoveryFingerprint(){
         StringBuilder result=new StringBuilder();
@@ -220,9 +268,8 @@ public final class RecordingLibraryActivity extends Activity {
             }
         }catch(Exception ex){android.util.Log.w("Logosbox","Recordings query failed",ex);}
     }
-    private void show(){
-        int previousScroll=listScroll==null?0:listScroll.getScrollY();
-        AppleStyle.window(this);
+    void show(){
+        int previousScroll=listScroll.getScrollY();
         files.clear();
         query(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,"연세중앙교회 녹화");
         query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,RecordingService.AUDIO_FOLDER);
@@ -235,24 +282,8 @@ public final class RecordingLibraryActivity extends Activity {
         lastPendingNaming=RecordingNames.hasPending(this);
         lastRecoveryFingerprint=recoveryFingerprint();
         lastQueueFingerprint=queueFingerprint();
-        if(whole==null){
-            whole=col();
-            whole.setBackgroundColor(AppleStyle.CANVAS);
-            setContentView(whole);
-            if(!notebookSelection){
-                miniPlayer=new MiniPlaybackBar(this);
-                whole.addView(miniPlayer,new LinearLayout.LayoutParams(-1,-2));
-                miniPlayer.refresh();
-                whole.addView(LogosNavigation.create(this,"library"),new LinearLayout.LayoutParams(-1,-2));
-            }
-        }else whole.removeView(listScroll);
-        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);
-        listScroll=scroll;
-        scroll.setVerticalScrollBarEnabled(false);
-        list=col();list.setPadding(dp(16),dp(19),dp(16),dp(27));
-        scroll.addView(list,new ScrollView.LayoutParams(-1,-2));
-        if(previousScroll>0)scroll.post(()->scroll.scrollTo(0,previousScroll));
-        whole.addView(scroll,0,new LinearLayout.LayoutParams(-1,0,1));
+        list.removeAllViews();
+        if(previousScroll>0)listScroll.post(()->listScroll.scrollTo(0,previousScroll));
 
         LinearLayout header=row();
         TextView title=AppleStyle.label(this,notebookSelection?"보낼 파일 선택":"내 보관함",24,AppleStyle.INK,true);
@@ -264,7 +295,7 @@ public final class RecordingLibraryActivity extends Activity {
         refresh.setContentDescription("보관함 새로고침");
         refresh.setOnClickListener(v->show());
         header.addView(refresh,new LinearLayout.LayoutParams(-2,-2));
-        if(notebookSelection)list.addView(AppleStyle.screenHeader(this,"보낼 파일 선택"),block(0,2));
+        if(notebookSelection)list.addView(AppleStyle.screenHeader(activity,"보낼 파일 선택"),block(0,2));
         else list.addView(header,block(0,2));
         LinearLayout filters=row();
         AppleStyle.segmentBar(filters);
@@ -353,7 +384,7 @@ public final class RecordingLibraryActivity extends Activity {
         }
         if(visible==0&&downloads.isEmpty()&&showsDownloads){
             Button browse=AppleStyle.button(this,"홈에서 영상 찾기",true);
-            browse.setOnClickListener(v->LogosNavigation.go(this,"home"));
+            browse.setOnClickListener(v->LogosNavigation.go(activity,"home"));
             list.addView(browse,block(0,8));
         }
         TextView note=AppleStyle.label(this,
@@ -441,8 +472,8 @@ public final class RecordingLibraryActivity extends Activity {
             try{value=RecordingRecovery.restore(app,file);}
             catch(Exception error){android.util.Log.w("LogosboxRecovery","Could not save the recording again",error);}
             final RecordingRecovery.Result saved=value;
-            runOnUiThread(()->{
-                if(isFinishing()||isDestroyed())return;
+            activity.runOnUiThread(()->{
+                if(activity.isFinishing()||activity.isDestroyed()||!list.isAttachedToWindow())return;
                 if(waiting.isShowing())waiting.dismiss();
                 show();
                 if(saved==null){
@@ -534,7 +565,7 @@ public final class RecordingLibraryActivity extends Activity {
             new String[]{"재생","이름 변경","NotebookLM으로 보내기","공유","삭제"}:entry.isAudio()?
             new String[]{"재생","이름 변경","음성 편집","NotebookLM으로 보내기","공유","삭제"}:
             new String[]{"재생","이름 변경","NotebookLM으로 보내기","공유","삭제"};
-        AppleStyle.showFileOptions(this,entry.name,options,(dialog,which)->{
+        AppleStyle.showFileOptions(activity,entry.name,options,(dialog,which)->{
                 String selected=options[which];
                 if("재생".equals(selected))open(entry);
                 else if("이름 변경".equals(selected)){
@@ -547,13 +578,13 @@ public final class RecordingLibraryActivity extends Activity {
                     i.putExtra(RecordingNameActivity.EXTRA_DIRECT_URI,entry.uri.toString());
                     i.putExtra(RecordingNameActivity.EXTRA_DIRECT_NAME,filename);
                     i.putExtra(RecordingNameActivity.EXTRA_DIRECT_MIME,entry.mime);
-                    LogosMotion.start(this,i);
+                    LogosMotion.start(activity,i);
                 }else if("음성 편집".equals(selected)){
                     Intent i=new Intent(this,AudioEditorActivity.class);
                     i.putExtra(AudioEditorActivity.EXTRA_URI,entry.uri.toString());
                     i.putExtra(AudioEditorActivity.EXTRA_NAME,entry.name);
                     i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                    LogosMotion.start(this,i);
+                    LogosMotion.start(activity,i);
                 }else if("NotebookLM으로 보내기".equals(selected))
                     sendNotebook(entry);
                 else if("공유".equals(selected))offlineUi.post(()->share(entry));
@@ -569,14 +600,14 @@ public final class RecordingLibraryActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("선택한 파일")
             .setView(panel).setNegativeButton("취소",null)
             .setPositiveButton("음성 준비",(dialog,which)->{
-                setResult(RESULT_OK,NotebookShare.mediaData(this,entry.uri,entry.mime,entry.name));
-                finish();
-                LogosMotion.back(this);
+                activity.setResult(Activity.RESULT_OK,NotebookShare.mediaData(activity,entry.uri,entry.mime,entry.name));
+                activity.finish();
+                LogosMotion.back(activity);
             }).show();
     }
 
     private void sendNotebook(Entry entry){
-        LogosMotion.start(this,NotebookShare.mediaIntent(this,entry.uri,entry.mime,entry.name));
+        LogosMotion.start(activity,NotebookShare.mediaIntent(activity,entry.uri,entry.mime,entry.name));
     }
     private void open(Entry e){
         Intent i=new Intent(this,RecordedMediaActivity.class);
@@ -584,7 +615,7 @@ public final class RecordingLibraryActivity extends Activity {
         i.putExtra(RecordedMediaActivity.EXTRA_MIME,e.mime);
         i.putExtra(RecordedMediaActivity.EXTRA_FILENAME,e.name);
         i.setData(e.uri);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        LogosMotion.start(this,i);
+        LogosMotion.start(activity,i);
     }
     private void share(Entry e){
         try{
@@ -608,7 +639,7 @@ public final class RecordingLibraryActivity extends Activity {
                     }else if(Build.VERSION.SDK_INT>=30){
                         PendingIntent request=MediaStore.createDeleteRequest(
                             getContentResolver(),Collections.singletonList(e.uri));
-                        startIntentSenderForResult(request.getIntentSender(),DELETE_REQUEST,
+                        activity.startIntentSenderForResult(request.getIntentSender(),DELETE_REQUEST,
                             null,0,0,0);
                     }else{
                         if(getContentResolver().delete(e.uri,null,null)>0)show();
@@ -619,8 +650,7 @@ public final class RecordingLibraryActivity extends Activity {
                 }
             }).show();
     }
-    @Override protected void onActivityResult(int request,int result,Intent data){
-        super.onActivityResult(request,result,data);
-        if(request==DELETE_REQUEST&&result==RESULT_OK)show();
+    void activityResult(int request,int result){
+        if(request==DELETE_REQUEST&&result==Activity.RESULT_OK)show();
     }
 }
