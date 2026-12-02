@@ -113,6 +113,7 @@ public final class MobileHomeActivity extends Activity {
     private LinearLayout homeSearchBar,homeSearchHistory;
     private Button homeEdit;
     private TextView appTitle;
+    private android.widget.ImageView appLogo;
     private boolean homeEditing;
     private final java.util.Map<HomeLayout.Card,HomeTile> homeTiles=new java.util.EnumMap<>(HomeLayout.Card.class);
     private Button addHomeCard;
@@ -381,11 +382,11 @@ public final class MobileHomeActivity extends Activity {
     @Override public void onBackPressed(){
         if(homeEditing){setHomeEditing(false);return;}
         if("ybs_list".equals(current)){showYbsGroup(currentKey);return;}
-        if("ybs_group".equals(current)){choose("ybstv");return;}
-        if("ybs_search".equals(current)){choose("ybstv");return;}
-        if("video_menu".equals(current)||"audio_tools".equals(current)){choose("more");return;}
+        if("ybs_group".equals(current)){choose("ybstv",true);return;}
+        if("ybs_search".equals(current)){choose("ybstv",true);return;}
+        if("video_menu".equals(current)||"audio_tools".equals(current)){choose("more",true);return;}
         if(!"home".equals(current)){
-            choose(isBrowseMode(current)?browseBack:"home");
+            choose(isBrowseMode(current)?browseBack:"home",true);
             return;
         }
         long now=android.os.SystemClock.elapsedRealtime();
@@ -431,6 +432,7 @@ public final class MobileHomeActivity extends Activity {
     @Override public void onResume(){
         super.onResume();
         if(AppleStyle.refreshIfChanged(this,renderedDark))return;
+        refreshHeaderLogo();
         if(miniPlayer!=null)miniPlayer.resetAfterOpen();
         handler.post(this::refreshResumeChips);
         foreground=true;internalNavigation=false;miniPipExitPending=false;
@@ -624,15 +626,14 @@ public final class MobileHomeActivity extends Activity {
         LinearLayout head=row();
         appHeader=head;
         head.setPadding(dp(19),dp(6),dp(12),dp(3));
-        TextView big=text("로고스박스",32,AppleStyle.INK,true);
-        appTitle=big;
-        big.setIncludeFontPadding(false);
-        big.setMaxLines(1);
-        big.setEllipsize(null);
-        if(Build.VERSION.SDK_INT>=26)big.setAutoSizeTextTypeUniformWithConfiguration(
-            20,32,1,TypedValue.COMPLEX_UNIT_SP);
-        AppleStyle.accessibilityHeading(big);
-        big.setAccessibilityDelegate(new View.AccessibilityDelegate(){
+        android.widget.ImageView logo=new android.widget.ImageView(this);
+        appLogo=logo;
+        logo.setContentDescription("연세중앙교회");
+        logo.setAdjustViewBounds(true);
+        logo.setScaleType(android.widget.ImageView.ScaleType.FIT_START);
+        refreshHeaderLogo();
+        if(Build.VERSION.SDK_INT>=28)logo.setAccessibilityHeading(true);
+        logo.setAccessibilityDelegate(new View.AccessibilityDelegate(){
             @Override public void onInitializeAccessibilityNodeInfo(View view,
                 android.view.accessibility.AccessibilityNodeInfo info){
                 super.onInitializeAccessibilityNodeInfo(view,info);
@@ -649,7 +650,12 @@ public final class MobileHomeActivity extends Activity {
                 return super.performAccessibilityAction(view,action,args);
             }
         });
-        head.addView(big,new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout.LayoutParams logoParams=new LinearLayout.LayoutParams(0,-2,1);
+        logoParams.height=dp(40);
+        head.addView(logo,logoParams);
+        appTitle=text("홈 편집",24,AppleStyle.INK,true);
+        appTitle.setVisibility(View.GONE);
+        head.addView(appTitle,new LinearLayout.LayoutParams(0,-2,1));
         homeEdit=AppleStyle.button(this,"완료",true);
         homeEdit.setTextSize(13);
         homeEdit.setMinimumHeight(dp(48));
@@ -829,14 +835,14 @@ public final class MobileHomeActivity extends Activity {
         scroll.setAlpha(1f);
         scroll.setTranslationX(offset);
         scroll.animate().translationX(0f)
-            .setDuration(250)
+            .setDuration(220)
             .setInterpolator(new android.view.animation.DecelerateInterpolator(1.35f))
             .start();
         previous.animate().cancel();
         previous.setAlpha(1f);
         previous.setTranslationX(0f);
         previous.animate().translationX(-offset*0.35f)
-            .setDuration(225)
+            .setDuration(220)
             .setInterpolator(new android.view.animation.DecelerateInterpolator())
             .withEndAction(()->{
                 if(previous.getParent()==contentStage)contentStage.removeView(previous);
@@ -847,12 +853,28 @@ public final class MobileHomeActivity extends Activity {
     private int tabOrder(String m){
         if("home".equals(m))return 0;
         if("live".equals(m))return 1;
-        return 2;
+        if("more".equals(m))return 100;
+        if("worship".equals(m)||"sermons".equals(m))return 10;
+        if("praise".equals(m))return 11;
+        if("prayer".equals(m))return 12;
+        if("replay".equals(m))return 13;
+        if("news".equals(m))return 14;
+        if("culture".equals(m))return 15;
+        if("special".equals(m))return 16;
+        if("kids".equals(m))return 17;
+        if("search".equals(m))return 18;
+        if("ybstv".equals(m)||"ybs_group".equals(m)||"ybs_list".equals(m)||"ybs_search".equals(m))return 25;
+        if("video_menu".equals(m)||"audio_tools".equals(m)||"category".equals(m))return 30;
+        return 50;
     }
     private LinearLayout resultsParent(){
         return contentTarget==null?page:contentTarget;
     }
     private void choose(String mode){
+        choose(mode,false);
+    }
+    /** @param backward true when returning toward a parent tab (system Back). */
+    private void choose(String mode,boolean backward){
         if(homeDrag!=null)homeDrag.cancel();
         clearHomeLive();
         homeTiles.clear();
@@ -862,7 +884,7 @@ public final class MobileHomeActivity extends Activity {
         if(isBrowseMode(mode) && !isBrowseMode(current))
             browseBack="home".equals(current)||"video_menu".equals(current)?current:"more";
         lastHomeBackAt=0L;
-        boolean forward=tabOrder(mode)>=tabOrder(current);
+        boolean forward=!backward && tabOrder(mode)>tabOrder(current);
         generation++;
         if(globalFeed!=null){globalFeed.close();globalFeed=null;}
         current=mode;
@@ -1615,18 +1637,24 @@ public final class MobileHomeActivity extends Activity {
         if(!editing)refreshHomeOnReconnect();
     }
 
+    private void refreshHeaderLogo(){
+        if(appLogo==null)return;
+        boolean dark=AppleStyle.usesDarkMode(this);
+        String asset=dark?"logosbox_header_logo_dark":"logosbox_header_logo_light";
+        int id=getResources().getIdentifier(asset,"drawable",getPackageName());
+        if(id==0){
+            id=getResources().getIdentifier("church_launcher_record","drawable",getPackageName());
+        }
+        if(id!=0)appLogo.setImageResource(id);
+    }
+
     private void updateHomeEditHeader(){
-        appTitle.setText(homeEditing?"홈 편집":"로고스박스");
-        appTitle.setTextColor(AppleStyle.INK);
-        if(Build.VERSION.SDK_INT>=26){
-            if(homeEditing){
-                appTitle.setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE);
-                appTitle.setTextSize(24);
-            }else{
-                appTitle.setAutoSizeTextTypeUniformWithConfiguration(
-                    20,32,1,TypedValue.COMPLEX_UNIT_SP);
-            }
-        }else appTitle.setTextSize(homeEditing?24:32);
+        if(appLogo!=null){
+            if(!homeEditing)refreshHeaderLogo();
+            appLogo.setVisibility(homeEditing?View.GONE:View.VISIBLE);
+        }
+        appTitle.setVisibility(homeEditing?View.VISIBLE:View.GONE);
+        if(homeEditing)appTitle.setText("홈 편집");
         homeEdit.setVisibility(homeEditing?View.VISIBLE:View.GONE);
         addHomeCard.setVisibility(homeEditing?View.VISIBLE:View.GONE);
         addHomeCard.setEnabled(homeCards.size()<HomeLayout.Card.values().length);

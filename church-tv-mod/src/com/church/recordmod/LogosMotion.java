@@ -2,14 +2,13 @@ package com.church.recordmod;
 
 import android.app.Activity;
 import android.content.Intent;
-import android.os.Build;
 import android.view.View;
 import android.view.animation.DecelerateInterpolator;
 
 /**
  * One navigation motion contract for all Logosbox screens.
  * In-page tab transitions are handled by MobileHomeActivity's two-scroll
- * cross-slide; Activity navigation uses a subtle system cross-fade.
+ * cross-slide; Activity navigation uses a short horizontal slide.
  * Playback drags move the existing container through PlaybackDragMotion.
  */
 public final class LogosMotion {
@@ -17,27 +16,37 @@ public final class LogosMotion {
     public static void start(Activity activity,Intent intent){
         start(activity,intent,true);
     }
-    static void start(Activity activity,Intent intent,boolean fade){
+    static void start(Activity activity,Intent intent,boolean animate){
         if(activity instanceof MobileHomeActivity && intent.getComponent()!=null&&
             activity.getPackageName().equals(intent.getComponent().getPackageName()))
             ((MobileHomeActivity)activity).prepareInternalNavigation();
-        android.util.Log.i("LogosboxMotion",(fade?"ACTIVITY_FADE ":"ACTIVITY_OPEN ")+activity.getClass().getSimpleName()+
+        android.util.Log.i("LogosboxMotion",(animate?"ACTIVITY_OPEN ":"ACTIVITY_INSTANT ")+activity.getClass().getSimpleName()+
             " -> "+(intent.getComponent()==null?"external":intent.getComponent().getShortClassName()));
         activity.startActivity(intent);
-        if(fade)forward(activity);
+        if(animate)forward(activity);
         else activity.overridePendingTransition(0,0);
     }
+    private static int anim(Activity activity,String name){
+        return activity.getResources().getIdentifier(name,"anim",activity.getPackageName());
+    }
+    private static void slide(Activity activity,int enter,int exit){
+        if(enter!=0&&exit!=0)
+            activity.overridePendingTransition(enter,exit);
+        else{
+            activity.overridePendingTransition(android.R.anim.fade_in,android.R.anim.fade_out);
+        }
+    }
     public static void forward(Activity activity){
-        // Built-in native resources avoid device-dependent emoji icon fades
-        // and remain compatible with Android 11 (Galaxy S20) and 13+.
-        if(activity!=null)
-            activity.overridePendingTransition(android.R.anim.fade_in,
-                android.R.anim.fade_out);
+        if(activity==null)return;
+        slide(activity,
+            anim(activity,"logos_activity_open_enter"),
+            anim(activity,"logos_activity_open_exit"));
     }
     public static void back(Activity activity){
-        if(activity!=null)
-            activity.overridePendingTransition(android.R.anim.fade_in,
-                android.R.anim.fade_out);
+        if(activity==null)return;
+        slide(activity,
+            anim(activity,"logos_activity_close_enter"),
+            anim(activity,"logos_activity_close_exit"));
     }
     public static void reveal(View view){
         if(view==null)return;
@@ -48,7 +57,7 @@ public final class LogosMotion {
         view.setTranslationY(8f*view.getResources().getDisplayMetrics().density);
         view.animate().translationY(0f)
             .setInterpolator(new DecelerateInterpolator(1.3f))
-            .setDuration(235)
+            .setDuration(220)
             .start();
     }
 }
