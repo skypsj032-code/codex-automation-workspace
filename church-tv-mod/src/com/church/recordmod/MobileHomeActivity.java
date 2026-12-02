@@ -111,6 +111,10 @@ public final class MobileHomeActivity extends Activity {
     private final android.util.LruCache<String,HomeNewsSummary> homeNewsSummaries=new android.util.LruCache<>(90);
     private java.util.List<HomeLayout.Card> homeCards;
     private LinearLayout homeSearchBar,homeSearchHistory;
+    private EditText homeSearchField;
+    private LinearLayout searchRecentPanel;
+    private EditText searchRecentField;
+    private boolean imeKeyboardVisible;
     private Button homeEdit;
     private TextView appTitle;
     private android.widget.ImageView appLogo;
@@ -715,7 +719,20 @@ public final class MobileHomeActivity extends Activity {
         wideRoot=FoldableLayout.attach(this,all);
         setContentView(wideRoot);
         ImeChrome.install(wideRoot,bottomTabs,navDivider,miniPlayer,
-            ()->inMiniPip,()->{if(miniPlayer!=null)miniPlayer.refresh();});
+            ()->inMiniPip,()->{if(miniPlayer!=null)miniPlayer.refresh();},
+            visible->{imeKeyboardVisible=visible;syncSearchHistoryPanels();});
+    }
+    private void syncSearchHistoryPanels(){
+        applySearchHistoryPanel(homeSearchHistory,homeSearchField);
+        applySearchHistoryPanel(searchRecentPanel,searchRecentField);
+    }
+    private void applySearchHistoryPanel(LinearLayout panel,EditText field){
+        if(panel==null||field==null)return;
+        if(imeKeyboardVisible){
+            panel.setVisibility(View.VISIBLE);
+            if(panel.getChildCount()==0&&!recentSearches().isEmpty())
+                renderRecentSearches(panel,field);
+        }else panel.setVisibility(View.GONE);
     }
     private String bottomNavTab(){
         if("home".equals(current))return "home";
@@ -2101,11 +2118,13 @@ public final class MobileHomeActivity extends Activity {
         block.setContentDescription("홈 영상 검색");
         LinearLayout search=row();
         EditText field=videoSearchField("설교 제목 검색","");
+        homeSearchField=field;
         LogosIcons.start(field,LogosIcons.Icon.SEARCH);
         search.addView(field,new LinearLayout.LayoutParams(0,dp(51),1));
         addVideoSearchSubmit(search,field);
         block.addView(search,new LinearLayout.LayoutParams(-1,-2));
         homeSearchHistory=addRecentSearches(block,field);
+        syncSearchHistoryPanels();
         return block;
     }
     private void homeBulletinCard(LinearLayout church,String label){
@@ -3193,8 +3212,9 @@ public final class MobileHomeActivity extends Activity {
         }
         addVideoSearchSubmit(box,field);
         page.addView(box,verticalSpace(4,8));
-        LinearLayout recent=addRecentSearches(page,field);
-        if(globalQuery.isEmpty())renderRecentSearches(recent,field);
+        searchRecentField=field;
+        searchRecentPanel=addRecentSearches(page,field);
+        syncSearchHistoryPanels();
         LinearLayout filters=row();
         AppleStyle.segmentBar(filters);
         page.addView(filters,verticalSpace(0,8));
@@ -3297,10 +3317,14 @@ public final class MobileHomeActivity extends Activity {
     }
     private LinearLayout addRecentSearches(LinearLayout parent,EditText field){
         LinearLayout panel=column();
+        panel.setVisibility(View.GONE);
         parent.addView(panel,new LinearLayout.LayoutParams(-1,-2));
-        Runnable show=()->{if(panel.getChildCount()==0)renderRecentSearches(panel,field);};
-        field.setOnFocusChangeListener((view,focused)->{if(focused)show.run();});
-        field.setOnClickListener(view->show.run());
+        field.setOnFocusChangeListener((view,focused)->{
+            if(focused){
+                InputMethodManager keyboard=(InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
+                if(keyboard!=null)keyboard.showSoftInput(field,InputMethodManager.SHOW_IMPLICIT);
+            }
+        });
         return panel;
     }
     private void renderRecentSearches(LinearLayout panel,EditText field){
