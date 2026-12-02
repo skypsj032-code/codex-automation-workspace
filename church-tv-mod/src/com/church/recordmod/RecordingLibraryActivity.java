@@ -3,9 +3,12 @@ package com.church.recordmod;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.ContentUris;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
@@ -65,6 +68,7 @@ public final class RecordingLibraryActivity extends Activity {
     private final android.os.Handler offlineUi=new android.os.Handler(android.os.Looper.getMainLooper());
     private TextView offlineProgress;
     private boolean wasDownloading;
+    private BroadcastReceiver recordingReadyReceiver;
     private final Runnable offlinePoll=new Runnable(){
         @Override public void run(){
             if(miniPlayer!=null)miniPlayer.refresh();
@@ -101,7 +105,22 @@ public final class RecordingLibraryActivity extends Activity {
     }
     @Override public void onCreate(Bundle b){
         renderedDark=AppleStyle.prepare(this);super.onCreate(b);
-        notebookSelection=getIntent()!=null&&getIntent().getBooleanExtra("notebook_select",false);show();
+        notebookSelection=getIntent()!=null&&getIntent().getBooleanExtra("notebook_select",false);
+        recordingReadyReceiver=new BroadcastReceiver(){
+            @Override public void onReceive(Context context,Intent intent){show();}
+        };
+        IntentFilter ready=new IntentFilter(RecordingNames.ACTION_READY);
+        if(Build.VERSION.SDK_INT>=33)
+            registerReceiver(recordingReadyReceiver,ready,Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(recordingReadyReceiver,ready);
+        show();
+    }
+    @Override protected void onDestroy(){
+        if(recordingReadyReceiver!=null){
+            try{unregisterReceiver(recordingReadyReceiver);}catch(Exception ignored){}
+            recordingReadyReceiver=null;
+        }
+        super.onDestroy();
     }
     @Override public void onBackPressed(){
         if(notebookSelection){finish();return;}
@@ -118,10 +137,13 @@ public final class RecordingLibraryActivity extends Activity {
         if(AppleStyle.refreshIfChanged(this,renderedDark))return;
         if(miniPlayer!=null)miniPlayer.resetAfterOpen();
         offlineUi.removeCallbacks(offlinePoll);offlineUi.post(offlinePoll);
-        if(++resumeCount<=1||list==null)return;
+        if(++resumeCount<=1||list==null){
+            if(resumeCount==1)offlineUi.postDelayed(()->{if(!isFinishing())show();},450);
+            return;
+        }
         files.clear();
         query(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,"연세중앙교회 녹화");
-        query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,"연세중앙교회 녹음");
+        query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,RecordingService.AUDIO_FOLDER);
         query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,"로고스박스 편집");
         queryOffline();
         String signature=fingerprint();
@@ -504,7 +526,7 @@ public final class RecordingLibraryActivity extends Activity {
             new String[]{"재생","이름 변경","음성 편집","NotebookLM으로 보내기","공유","삭제"}:
             new String[]{"재생","이름 변경","NotebookLM으로 보내기","공유","삭제"};
         new AlertDialog.Builder(this)
-            .setTitle(entry.name)
+            .setCustomTitle(AppleStyle.fileDialogTitle(this,entry.name))
             .setItems(options,(dialog,which)->{
                 String selected=options[which];
                 if("재생".equals(selected))open(entry);
@@ -522,7 +544,7 @@ public final class RecordingLibraryActivity extends Activity {
                     LogosMotion.start(this,i);
                 }else if("NotebookLM으로 보내기".equals(selected))
                     sendNotebook(entry);
-                else if("공유".equals(selected))share(entry);
+                else if("공유".equals(selected))offlineUi.post(()->share(entry));
                 else if("삭제".equals(selected))delete(entry);
             }).setNegativeButton("닫기",null).show();
     }

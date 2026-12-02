@@ -24,14 +24,35 @@ public final class RecordingNamePolicy {
     }
 
     public static String generate(boolean audio, String extension, long startedAt, long endedAt) {
+        return generate(audio, extension, startedAt, endedAt, null);
+    }
+
+    public static String generate(boolean audio, String extension, long startedAt, long endedAt, String playbackTitle) {
         long timestamp = startedAt > 0 ? startedAt : endedAt;
         Calendar start = Calendar.getInstance(SEOUL, Locale.KOREA);
         start.setTimeInMillis(timestamp);
         int minute = start.get(Calendar.HOUR_OF_DAY) * 60 + start.get(Calendar.MINUTE);
-        String prefix = worshipName(start.get(Calendar.DAY_OF_WEEK), minute);
+        String fromTitle = worshipPrefixFromPlaybackTitle(playbackTitle);
+        String prefix = fromTitle != null ? fromTitle : worshipName(start.get(Calendar.DAY_OF_WEEK), minute);
         SimpleDateFormat format = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.KOREA);
         format.setTimeZone(SEOUL);
         return prefix + "_" + (audio ? "음성" : "영상") + "_" + format.format(new Date(timestamp)) + extension;
+    }
+
+    static String worshipPrefixFromPlaybackTitle(String playbackTitle) {
+        if (playbackTitle == null || playbackTitle.trim().isEmpty()) return null;
+        String compact = playbackTitle.replace(" ", "").toLowerCase(Locale.ROOT);
+        if (compact.contains("금요철야")) return "금요철야예배";
+        if (compact.contains("삼일1부")) return "삼일1부예배";
+        if (compact.contains("삼일예배") || compact.contains("삼일")) return "삼일예배";
+        if (compact.contains("새벽예배") || compact.contains("새벽")) return "새벽예배";
+        if (compact.contains("주일5부")) return "주일5부예배";
+        if (compact.contains("주일4부")) return "주일4부예배";
+        if (compact.contains("주일3부")) return "주일3부예배";
+        if (compact.contains("주일2부")) return "주일2부예배";
+        if (compact.contains("주일1부")) return "주일1부예배";
+        if (compact.contains("매일밤기도") || compact.contains("기도회")) return "매일밤기도회";
+        return null;
     }
 
     private static String worshipName(int day, int minute) {

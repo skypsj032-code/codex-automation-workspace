@@ -425,7 +425,10 @@ public class RecordingService extends Service {
                 playbackUnverified=true;
                 conversionError="이 기기에서 재생 확인이 되지 않음";
             }
-            String name=RecordingNames.generatedName(audio,ext,captureStartedAt,recordingEndedAt);
+            String playbackTitle=null;
+            PlaybackSessionService playback=PlaybackSessionService.get();
+            if(playback!=null)playbackTitle=playback.getTitle();
+            String name=RecordingNames.generatedName(audio,ext,captureStartedAt,recordingEndedAt,playbackTitle);
             state="파일 저장 중 · "+name;
             updateStatus();
             destStream=openOutput(name,mime);

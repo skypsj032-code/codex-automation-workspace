@@ -9,6 +9,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
@@ -120,6 +121,14 @@ public final class AppleStyle {
         text.setIncludeFontPadding(true);
         if(bold)text.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
         else text.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));
+        return text;
+    }
+    /** File option dialogs: one centered line, ellipsis in the middle. */
+    public static TextView fileDialogTitle(Context c,String title){
+        TextView text=label(c,title,18,INK,true);
+        text.setGravity(Gravity.CENTER_HORIZONTAL);
+        text.setMaxLines(1);
+        text.setEllipsize(TextUtils.TruncateAt.MIDDLE);
         return text;
     }
     static int primaryFill(){return darkMode?ThemePalette.BRAND:ThemePalette.LIGHT_ACCENT;}

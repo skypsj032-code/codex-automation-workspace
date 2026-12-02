@@ -372,7 +372,7 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
                 "파일 공유","다른 앱으로 재생","보관함으로 돌아가기"}:
             new String[]{"이름 변경","NotebookLM으로 보내기","파일 공유","다른 앱으로 재생","보관함으로 돌아가기"};
         new android.app.AlertDialog.Builder(this)
-            .setTitle(name)
+            .setCustomTitle(AppleStyle.fileDialogTitle(this,name))
             .setItems(entries,(dialog,which)->{
                 String action=entries[which];
                 if("이름 변경".equals(action)){
@@ -392,7 +392,7 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
                     startInsideApp(i);
                 }else if("NotebookLM으로 보내기".equals(action))
                     startInsideApp(NotebookShare.mediaIntent(this,saved,mime,name));
-                else if("파일 공유".equals(action))shareMedia();
+                else if("파일 공유".equals(action))ui.post(this::shareMedia);
                 else if("다른 앱으로 재생".equals(action))openExternal();
                 else if("보관함으로 돌아가기".equals(action))returnToLibrary();
             }).setNegativeButton("닫기",null).show();

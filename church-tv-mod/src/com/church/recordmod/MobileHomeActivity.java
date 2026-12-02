@@ -82,6 +82,12 @@ public final class MobileHomeActivity extends Activity {
     private boolean firstScene=true;
     private static volatile java.lang.ref.WeakReference<MobileHomeActivity> visibleHome=
         new java.lang.ref.WeakReference<MobileHomeActivity>(null);
+    private static final class ResumeChipData {
+        final String content,alternate,url,date,name;
+        ResumeChipData(String content,String alternate,String url,String date,String name){
+            this.content=content;this.alternate=alternate;this.url=url;this.date=date;this.name=name;
+        }
+    }
     /** Used by the legacy splash guard. A paused Home is still a valid
      * application destination behind Settings, Library, or the player.
      */
@@ -227,6 +233,7 @@ public final class MobileHomeActivity extends Activity {
                 quickRecordStatus.setVisibility(quickRecordStatus.length()>0?View.VISIBLE:View.GONE);
             }
             refreshDownloadButtons();
+            refreshResumeChips();
             handler.postDelayed(this,UiPolling.RECORDING_STATUS_MS);
         }
     };
@@ -420,6 +427,7 @@ public final class MobileHomeActivity extends Activity {
         super.onResume();
         if(AppleStyle.refreshIfChanged(this,renderedDark))return;
         if(miniPlayer!=null)miniPlayer.resetAfterOpen();
+        handler.post(this::refreshResumeChips);
         foreground=true;internalNavigation=false;miniPipExitPending=false;
         AppSettings.applyOrientation(this);
         IntentFilter connection=new IntentFilter(ConnectivityManager.CONNECTIVITY_ACTION);
@@ -2773,6 +2781,7 @@ public final class MobileHomeActivity extends Activity {
         if(largerText||customAudio!=null)card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(9),dp(10),dp(9),dp(10));
         card.setBackground(bg(AppleStyle.SURFACE,16));
+        card.setTag(new ResumeChipData(content,alternate,url,offlineDate,name));
         LinearLayout playTarget=row();
         if(largerText)playTarget.setOrientation(LinearLayout.VERTICAL);
         playTarget.setFocusable(true);playTarget.setContentDescription(name+" "+item.optString("date","")+" 재생");
@@ -2827,20 +2836,60 @@ public final class MobileHomeActivity extends Activity {
             confirmSermonResume(content,name,alternate,offlineDate,url,()->{
                 if(customAction!=null)customAction.run();else openVideo(item,key);
             })));
-        int resumeMs=SermonPlaybackResume.read(this,SermonPlaybackResume.key(content,alternate,url,offlineDate));
-        if(resumeMs>0){
-            Button resumeChip=button("이어듣기");
-            resumeChip.setTextSize(12);
-            resumeChip.setContentDescription(name+" 이어듣기");
-            AppleStyle.quietAction(resumeChip,false);
-            LogosIcons.start(resumeChip,LogosIcons.Icon.PLAY);
-            LinearLayout chipRow=row();
-            chipRow.setPadding(0,dp(6),0,0);
-            chipRow.addView(resumeChip,new LinearLayout.LayoutParams(-2,-2));
-            info.addView(chipRow);
-            resumeChip.setOnClickListener(v->openStream(url,name,offlineDate,item.optString("thumbnail",""),
-                content,alternate,SermonPlaybackResume.key(content,alternate,url,offlineDate)));
+        if(SermonPlaybackResume.read(this,SermonPlaybackResume.key(content,alternate,url,offlineDate))>0)
+            attachResumeChip(info,new ResumeChipData(content,alternate,url,offlineDate,name),
+                item.optString("thumbnail",""));
+    }
+    private void refreshResumeChips(){
+        refreshResumeChipsIn(sermonItems);
+        refreshResumeChipsIn(globalItems);
+        if(contentTarget==null)refreshResumeChipsIn(page);
+    }
+    private void refreshResumeChipsIn(LinearLayout parent){
+        if(parent==null)return;
+        for(int i=0;i<parent.getChildCount();i++){
+            View card=parent.getChildAt(i);
+            if(!(card.getTag() instanceof ResumeChipData))continue;
+            ResumeChipData meta=(ResumeChipData)card.getTag();
+            if(SermonPlaybackResume.read(this,SermonPlaybackResume.key(meta.content,meta.alternate,meta.url,meta.date))<=0)
+                continue;
+            LinearLayout info=findVideoCardInfo(card);
+            if(info==null||hasResumeChip(info))continue;
+            attachResumeChip(info,meta,"");
         }
+    }
+    private LinearLayout findVideoCardInfo(View card){
+        if(!(card instanceof LinearLayout))return null;
+        LinearLayout row=(LinearLayout)card;
+        if(row.getChildCount()==0)return null;
+        View playTarget=row.getChildAt(0);
+        if(!(playTarget instanceof LinearLayout))return null;
+        LinearLayout target=(LinearLayout)playTarget;
+        if(target.getChildCount()<2)return null;
+        View info=target.getChildAt(1);
+        return info instanceof LinearLayout?(LinearLayout)info:null;
+    }
+    private boolean hasResumeChip(LinearLayout info){
+        for(int i=0;i<info.getChildCount();i++){
+            View child=info.getChildAt(i);
+            CharSequence label=child.getContentDescription();
+            if(label!=null&&label.toString().contains("이어듣기"))return true;
+        }
+        return false;
+    }
+    private void attachResumeChip(LinearLayout info,ResumeChipData meta,String thumbnail){
+        Button resumeChip=button("이어듣기");
+        resumeChip.setTextSize(12);
+        resumeChip.setContentDescription(meta.name+" 이어듣기");
+        AppleStyle.quietAction(resumeChip,false);
+        LogosIcons.start(resumeChip,LogosIcons.Icon.PLAY);
+        LinearLayout chipRow=row();
+        chipRow.setPadding(0,dp(6),0,0);
+        chipRow.addView(resumeChip,new LinearLayout.LayoutParams(-2,-2));
+        info.addView(chipRow);
+        final String key=SermonPlaybackResume.key(meta.content,meta.alternate,meta.url,meta.date);
+        resumeChip.setOnClickListener(v->openStream(meta.url,meta.name,meta.date,thumbnail,
+            meta.content,meta.alternate,key));
     }
     private void confirmSermonResume(String content,String title,String alternate,String date,String url,Runnable play){
         String key=SermonPlaybackResume.key(content,alternate,url,date);

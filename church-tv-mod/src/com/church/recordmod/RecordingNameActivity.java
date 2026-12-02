@@ -292,7 +292,10 @@ final class RecordingNames {
         return generatedName(audio,extension,recordedAt,recordedAt);
     }
     static String generatedName(boolean audio,String extension,long startedAt,long endedAt){
-        return RecordingNamePolicy.generate(audio,extension,startedAt,endedAt);
+        return generatedName(audio,extension,startedAt,endedAt,null);
+    }
+    static String generatedName(boolean audio,String extension,long startedAt,long endedAt,String playbackTitle){
+        return RecordingNamePolicy.generate(audio,extension,startedAt,endedAt,playbackTitle);
     }
     static String extension(String filename){
         if(filename==null)return ".mp4";

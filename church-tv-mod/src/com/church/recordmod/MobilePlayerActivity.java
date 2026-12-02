@@ -908,7 +908,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
     }
     @Override public void onPause(){
         clearMiniHandoff();
-        handler.removeCallbacks(recorderUi);
+        if(!RecordingService.activeNow)handler.removeCallbacks(recorderUi);
         appPaused=true;
         // Never pause() in a lifecycle method: a single foreground MediaPlayer
         // continues through launcher, other apps, settings and screen lock.
