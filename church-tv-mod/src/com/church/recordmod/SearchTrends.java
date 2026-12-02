@@ -11,7 +11,6 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.json.JSONArray;
@@ -19,8 +18,6 @@ import org.json.JSONObject;
 
 final class SearchTrends {
     private static final String CONSENT="video_trend_consent";
-    private static final String INSTALL="video_trend_install";
-    private static final String ISSUED="video_trend_install_issued";
     private static final Pattern TERM=Pattern.compile("[\\p{L} ]{2,36}");
 
     static String endpoint(Context context){
@@ -31,9 +28,9 @@ final class SearchTrends {
         SharedPreferences prefs=AppSettings.prefs(context);
         boolean stored=prefs.getBoolean(CONSENT,true);
         if(SearchTrendsPolicy.needsDeclineMigration(prefs.contains(CONSENT),stored)){
-            prefs.edit().putBoolean(CONSENT,true).apply();
+            prefs.edit().putBoolean(CONSENT,true).putBoolean(UsageStatsPolicy.PREF_SEND,false).apply();
         }
-        return SearchTrendsPolicy.participates();
+        return UsageStatsPolicy.sharingEnabled(prefs.getBoolean(UsageStatsPolicy.PREF_SEND,true));
     }
     static String publicTerm(String title,String query){
         if(!TERM.matcher(query).matches()||!VideoSearch.matches(title,query))return "";
@@ -54,14 +51,8 @@ final class SearchTrends {
 
     static void vote(Context context,String endpoint,String term)throws Exception{
         if(!participating(context))return;
-        SharedPreferences prefs=AppSettings.prefs(context);
-        String token=prefs.getString(INSTALL,"");
-        long now=System.currentTimeMillis(),age=now-prefs.getLong(ISSUED,0);
-        if(token.isEmpty()||age<0||age>=7L*24*60*60*1000){
-            token=UUID.randomUUID().toString();
-            prefs.edit().putString(INSTALL,token).putLong(ISSUED,now).apply();
-        }
-        byte[] body=new JSONObject().put("term",term).put("client",token).toString().getBytes(StandardCharsets.UTF_8);
+        byte[] body=new JSONObject().put("term",term).put("client",UsageClientId.resolve(context))
+            .toString().getBytes(StandardCharsets.UTF_8);
         HttpURLConnection connection=connection(endpoint);
         try{
             connection.setRequestMethod("POST");connection.setDoOutput(true);

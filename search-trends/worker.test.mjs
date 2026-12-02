@@ -48,3 +48,41 @@ test('ranks matching public titles by distinct recent installs', async () => {
         db.close();
     }
 });
+
+test('heartbeat and admin stats stay compatible with trends', async () => {
+    const db = new DatabaseSync(':memory:');
+    db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
+    const env = {
+        DB: { prepare: sql => ({ bind: (...args) => ({
+            first: async () => db.prepare(sql).get(...args),
+            all: async () => ({ results: db.prepare(sql).all(...args) }),
+            run: async () => db.prepare(sql).run(...args),
+        }) }) },
+        VOTE_LIMIT: { limit: async () => ({ success: true }) },
+        ADMIN_TOKEN: 'qa-admin-token',
+    };
+    globalThis.caches = { default: { match: async () => null, put: async () => {} } };
+    const client = 'a603294a-1336-4884-8610-63c8f3a6fd1a';
+    const context = { waitUntil() {} };
+  const beat = await worker.fetch(new Request('https://test.example/v1/heartbeat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ client, version: '5.26.63' }),
+    }), env, context);
+    assert.equal(beat.status, 204);
+    assert.equal(
+        db.prepare('SELECT COUNT(*) AS total FROM daily_active WHERE client = ?').get(client).total,
+        1,
+    );
+    const unauthorized = await worker.fetch(new Request('https://test.example/v1/admin/stats?period=7'), env, context);
+    assert.equal(unauthorized.status, 401);
+    const stats = await worker.fetch(new Request('https://test.example/v1/admin/stats?period=7', {
+        headers: { Authorization: 'Bearer qa-admin-token' },
+    }), env, context);
+    assert.equal(stats.status, 200);
+    const payload = await stats.json();
+    assert.ok(Array.isArray(payload.series));
+    assert.ok(Array.isArray(payload.searchTerms));
+    delete globalThis.caches;
+    db.close();
+});

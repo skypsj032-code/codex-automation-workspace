@@ -50,6 +50,7 @@ public final class AppSettings {
     static final String AUDIO_DURATION_MINUTES="audio_duration_minutes";
     public static final String WIDGET_WAIT_MINUTES="widget_wait_minutes";
     public static final String NOTIFICATION_DETAIL="notification_detail";
+    public static final String USAGE_STATS_SEND=UsageStatsPolicy.PREF_SEND;
     private static final String STORE="church_tv_user_options_v3";
     // Widget quick-record duration: 0 means no app-defined automatic stop.
     static int audioDuration(Context c){
@@ -93,7 +94,8 @@ public final class AppSettings {
                 PIP_HOME.equals(key)||PIP_BUTTON.equals(key)||
                 VIDEO_RECORD.equals(key)||AUDIO_RECORD.equals(key)||
                 LIVE_WAIT.equals(key)||SHOW_CONTROLS.equals(key)||
-                SCHEDULE_ENABLED.equals(key)||NOTIFICATION_DETAIL.equals(key)) {
+                SCHEDULE_ENABLED.equals(key)||NOTIFICATION_DETAIL.equals(key)||
+                USAGE_STATS_SEND.equals(key)) {
             return prefs(c).getBoolean(key,true);
         }
         return prefs(c).getBoolean(key,false);
@@ -188,6 +190,7 @@ public final class AppSettings {
                 @Override public void onActivityResumed(Activity activity){
                     if(activity.getPackageName().equals(ownPackage)){
                         foreground=new WeakReference<Activity>(activity);
+                        UsageHeartbeat.maybeSend(activity.getApplicationContext());
                         applyOrientation(activity);
                         // Pending filename prompts belong to the completed
                         // recording workflow. Never steal focus from video

@@ -178,6 +178,8 @@ public class SettingsActivity extends Activity {
         }
 
         section("앱");
+        toggle("사용 통계 보내기",AppSettings.USAGE_STATS_SEND,true,
+            "앱 사용 수와 검색어를 이름 없이 모아 더 나은 앱을 만드는 데 써요.");
         Button setupGuide=AppleStyle.button(this,"기본 설정 다시 보기",false);
         setupGuide.setContentDescription("배터리·알림 기본 설정 화면");
         setupGuide.setOnClickListener(v->{

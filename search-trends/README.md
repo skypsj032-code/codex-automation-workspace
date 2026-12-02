@@ -26,3 +26,21 @@ npx wrangler deploy
 새 계정에 별도로 설치할 때는 D1 데이터베이스를 생성하고 `wrangler.toml`의 ID를 교체한 뒤 `npx wrangler d1 execute logosbox-search-trends --remote --file schema.sql`로 스키마를 초기화한다.
 
 APK는 운영 주소를 기본으로 사용한다. 다른 서버를 연결할 때는 APK 패치 시 `LOGOSBOX_TRENDS_URL`에 HTTPS 주소를 지정한다. 빈 값으로 설정하면 순위 화면을 비활성화한다.
+
+## 익명 사용 통계 (5.26.63+)
+
+- `POST /v1/heartbeat` — JSON `{ "client", "version" }` (앱은 QA용으로 `"day"`(KST)도 보냄). 서버는 KST 기준 일자로 `daily_active`에 저장하며 IP는 DB에 넣지 않는다. 성공 시 **204**.
+- `GET /v1/admin/stats?period=7|30|90` — DAU/WAU 시계열, 버전별 사용자 수, 검색어 건수(기기 연결 없음). JSON.
+- `GET /admin?period=7|30|90` — 위 데이터를 보여 주는 간단한 HTML 대시보드.
+- 보존: `daily_active` **90일**, `votes` **24시간**(기존). cron이 매시 정각에 정리한다.
+
+### 관리자 인증
+
+1. **권장:** Cloudflare Zero Trust Access로 Worker 경로 `/admin`, `/v1/admin/*` 보호. 허용 이메일 `skypsj032@gmail.com`(Google 로그인).
+2. **대체:** `npx wrangler secret put ADMIN_TOKEN` 로 토큰 설정 후 `Authorization: Bearer <토큰>` (토큰 값은 문서·로그에 출력하지 않음).
+
+원격 D1 마이그레이션(기존 vote 데이터 유지, additive):
+
+```sh
+npx wrangler d1 execute logosbox-search-trends --remote --file schema-migration-usage.sql
+```
