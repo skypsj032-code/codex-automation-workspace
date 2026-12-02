@@ -157,10 +157,17 @@ private struct RecentSearchesSection: View {
 private struct SearchTrendsSection: View {
     @Binding var terms: [String]?
     @Binding var failed: Bool
+    var loading: Bool
     let onSelect: (String) -> Void
 
     var body: some View {
-        if let terms {
+        if loading {
+            Section {
+                ProgressView("순위를 불러오는 중이에요")
+            } header: {
+                Text("실시간 검색 순위")
+            }
+        } else if let terms {
             Section {
                 if failed {
                     Text("지금 순위를 불러오지 못했어요").foregroundStyle(.secondary)
@@ -366,6 +373,7 @@ private struct VideoSearchScreen: View {
     @State private var history = SearchHistory.load()
     @State private var trends: [String]?
     @State private var trendsFailed = false
+    @State private var trendsLoading = true
     @State private var loading = false
     @State private var failed = false
     @State private var showRecents = false
@@ -394,7 +402,7 @@ private struct VideoSearchScreen: View {
                 RecentSearchesSection(history: $history, onSelect: search)
             }
             if submitted.isEmpty {
-                SearchTrendsSection(terms: $trends, failed: $trendsFailed, onSelect: search)
+                SearchTrendsSection(terms: $trends, failed: $trendsFailed, loading: trendsLoading, onSelect: search)
             }
             if !submitted.isEmpty {
                 Section("검색 결과") {
@@ -458,7 +466,9 @@ private struct VideoSearchScreen: View {
     }
 
     private func refreshTrends() async {
+        trendsLoading = true
         trendsFailed = false
+        defer { trendsLoading = false }
         do {
             trends = try await ChurchFeed.searchTrends()
         } catch {
