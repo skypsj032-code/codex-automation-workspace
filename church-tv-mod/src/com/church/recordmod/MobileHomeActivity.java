@@ -2349,14 +2349,12 @@ public final class MobileHomeActivity extends Activity {
                 record.putExtra(RecordingService.EXTRA_URL,found.url);
                 record.putExtra(RecordingService.EXTRA_MODE,
                     audio?RecordingService.MODE_AUDIO:"video");
-                try{
-                    if(android.os.Build.VERSION.SDK_INT>=26)startForegroundService(record);
-                    else startService(record);
+                if(ForegroundServiceStarts.launch(this,record)){
                     if(quickRecordStatus!=null)
                         quickRecordStatus.setText("녹화 연결 요청 완료 · 실제 시작 여부는 상단 알림창에서 확인하세요");
                     Toast.makeText(this,audio?"라이브 녹음 연결 중":"라이브 녹화 연결 중",Toast.LENGTH_SHORT).show();
-                }catch(Exception e){
-                    android.util.Log.e("LogosboxHome","Recording start failed",e);
+                }else{
+                    android.util.Log.e("LogosboxHome","Recording start denied");
                     if(quickRecordStatus!=null)quickRecordStatus.setText(
                         audio?"녹음을 시작하지 못했어요. 다시 시도해 주세요.":"녹화를 시작하지 못했어요. 다시 시도해 주세요.");
                     Toast.makeText(this,"시작하지 못했어요. 다시 시도해 주세요.",Toast.LENGTH_LONG).show();

@@ -100,8 +100,7 @@ public final class PlaybackSessionService extends Service {
         Intent request=new Intent(context,PlaybackSessionService.class);
         request.setAction(ACTION_PLAY).putExtra(EXTRA_URL,url)
             .putExtra(EXTRA_TITLE,title).putExtra(EXTRA_LIVE,live);
-        if(Build.VERSION.SDK_INT>=26)context.startForegroundService(request);
-        else context.startService(request);
+        ForegroundServiceStarts.launch(context,request);
     }
     /** Transfer a saved video at its current position without modifying it. */
     public static void startSaved(Context context,String url,String title,int position,
@@ -113,10 +112,10 @@ public final class PlaybackSessionService extends Service {
         request.setAction(ACTION_PLAY).putExtra(EXTRA_URL,url).putExtra(EXTRA_TITLE,title)
             .putExtra(EXTRA_LIVE,false).putExtra(EXTRA_POSITION,Math.max(0,position))
             .putExtra(EXTRA_SAVED,true);
-        try{
-            if(Build.VERSION.SDK_INT>=26)context.startForegroundService(request);
-            else context.startService(request);
-        }catch(RuntimeException error){pendingRecovery=null;throw error;}
+        if(!ForegroundServiceStarts.launch(context,request)){
+            pendingRecovery=null;
+            throw new IllegalStateException("재생 세션을 백그라운드에서 시작하지 못했습니다");
+        }
     }
     public static void command(Context context,String action){
         Intent i=new Intent(context,PlaybackSessionService.class);
@@ -172,12 +171,12 @@ public final class PlaybackSessionService extends Service {
             return START_NOT_STICKY;
         }
         if(ACTION_PIP_LISTEN.equals(action)){
-            if(currentUrl==null){stopSelf();return START_NOT_STICKY;}
+            if(currentUrl==null){abortForegroundExit("재생 중인 영상이 없습니다");return START_NOT_STICKY;}
             listenFromPip();return START_STICKY;
         }
         if(ACTION_RECORD_VIDEO.equals(action)||ACTION_RECORD_AUDIO.equals(action)){
             recordFromNotification(ACTION_RECORD_AUDIO.equals(action));
-            if(currentUrl==null){stopSelf();return START_NOT_STICKY;}
+            if(currentUrl==null){abortForegroundExit("재생 중인 영상이 없습니다");return START_NOT_STICKY;}
             return START_STICKY;
         }
         if(ACTION_PAUSE.equals(action)){
@@ -193,7 +192,8 @@ public final class PlaybackSessionService extends Service {
         if(ACTION_PLAY.equals(action)){
             String url=intent.getStringExtra(EXTRA_URL);
             if(!PlaybackSource.supported(url)){
-                stopSelf();return START_NOT_STICKY;
+                abortForegroundExit("재생할 수 없는 주소입니다");
+                return START_NOT_STICKY;
             }
             boolean handoff=intent.getBooleanExtra(EXTRA_SAVED,false);
             SavedPlaybackRecovery.Result transferred=handoff?pendingRecovery:null;
@@ -444,11 +444,8 @@ public final class PlaybackSessionService extends Service {
                 .putExtra(RecordingService.EXTRA_URL,currentUrl)
                 .putExtra(RecordingService.EXTRA_IS_LIVE,live)
                 .putExtra(RecordingService.EXTRA_MODE,audio?RecordingService.MODE_AUDIO:"video");
-            try{
-                if(Build.VERSION.SDK_INT>=26)startForegroundService(start);
-                else startService(start);
-            }catch(Exception error){
-                Log.e(TAG,"Recording start from notification failed",error);
+            if(!ForegroundServiceStarts.launch(this,start)){
+                Log.e(TAG,"Recording start from notification denied");
                 Toast.makeText(this,"녹화·녹음을 시작하지 못했어요. 앱에서 다시 시도해 주세요",Toast.LENGTH_LONG).show();
             }
         }else if(decision==RecordingShortcutPolicy.Decision.STOP){
@@ -585,6 +582,22 @@ public final class PlaybackSessionService extends Service {
         if(currentUrl==null)return;
         NotificationManager manager=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
         manager.notify(NOTIFY_ID,notification());
+    }
+    private Notification placeholderNotification(String text){
+        Notification.Builder b=Build.VERSION.SDK_INT>=26?
+            new Notification.Builder(this,CHANNEL):new Notification.Builder(this);
+        return b.setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentTitle(currentTitle)
+            .setContentText(text==null||text.isEmpty()?"연세중앙교회 영상":text)
+            .setOngoing(false).setOnlyAlertOnce(true).build();
+    }
+    private void abortForegroundExit(String text){
+        try{
+            startForeground(NOTIFY_ID,placeholderNotification(text));
+            if(Build.VERSION.SDK_INT>=24)stopForeground(STOP_FOREGROUND_REMOVE);
+            else stopForeground(true);
+        }catch(Exception ignored){}
+        stopSelf();
     }
     private void stopByUser(){
         Log.i(TAG,"USER_STOP pressed");

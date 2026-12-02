@@ -212,11 +212,8 @@ public final class ScheduledRecordingManager {
         i.putExtra(RecordingService.EXTRA_WAIT_LIVE,j.waitForLive);
         i.putExtra(RecordingService.EXTRA_WAIT_UNTIL,stopAt);
         i.putExtra(RecordingService.EXTRA_SCHEDULE_ID,j.id);
-        try{
-            if(Build.VERSION.SDK_INT>=26)context.startForegroundService(i);
-            else context.startService(i);
-        }catch(Exception error){
-            android.util.Log.e("ChurchSchedule","Scheduled foreground recording start denied",error);
+        if(!ForegroundServiceStarts.launch(context,i)){
+            android.util.Log.e("ChurchSchedule","Scheduled foreground recording start denied");
             reportSkipped(context,id,"휴대폰에서 예약 녹화를 시작하지 못했습니다");
             ChurchQuickWidget.updateAll(context);
         }

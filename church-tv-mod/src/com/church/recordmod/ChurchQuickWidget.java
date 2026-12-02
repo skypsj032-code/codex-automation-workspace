@@ -76,14 +76,10 @@ public class ChurchQuickWidget extends AppWidgetProvider {
                 // altogether. Non-wait mode exits after its first API response.
                 start.putExtra(RecordingService.EXTRA_WAIT_UNTIL,
                     System.currentTimeMillis()+(wait==0?30000L:wait*60000L));
-                try{
-                    if(Build.VERSION.SDK_INT>=26)context.startForegroundService(start);
-                    else context.startService(start);
-                    accepted=true;
-                }catch(Exception ex){
-                    android.util.Log.e("ChurchWidget","Quick record start failed",ex);
-                    RecordingService.showQuickCheck(context,
-                        "녹화 시작 실패: "+ex.getClass().getSimpleName());
+                if(ForegroundServiceStarts.launch(context,start))accepted=true;
+                else{
+                    android.util.Log.e("ChurchWidget","Quick record start denied");
+                    RecordingService.showQuickCheck(context,"녹화 시작 실패: 백그라운드 제한");
                 }
             }
             updateAll(context);

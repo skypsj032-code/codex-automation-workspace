@@ -83,11 +83,9 @@ public final class OfflineDownloadService extends Service {
     }
     private static boolean startQueue(Context context){
         active=true;publicStatus="다운로드 준비 중";
-        try{
-            Intent i=new Intent(context,OfflineDownloadService.class).setAction(START);
-            if(Build.VERSION.SDK_INT>=26)context.startForegroundService(i);else context.startService(i);
-            return true;
-        }catch(Exception error){active=false;return false;}
+        Intent i=new Intent(context,OfflineDownloadService.class).setAction(START);
+        if(!ForegroundServiceStarts.launch(context,i)){active=false;return false;}
+        return true;
     }
     static synchronized void cancel(Context context,String id){
         if(id==null||id.isEmpty())return;
@@ -106,7 +104,7 @@ public final class OfflineDownloadService extends Service {
     }
     @Override public int onStartCommand(Intent intent,int flags,int startId){
         latestStartId=startId;
-        if(intent==null){active=false;stopSelf();return START_NOT_STICKY;}
+        if(intent==null){active=false;stopSelfResult(startId);return START_NOT_STICKY;}
         if(CANCEL.equals(intent.getAction())){
             String id=intent.getStringExtra("job_id");
             if(id!=null&&id.equals(activeJobId)){
@@ -115,7 +113,8 @@ public final class OfflineDownloadService extends Service {
             if(task==null){active=false;stopSelfResult(startId);}
             return START_NOT_STICKY;
         }
-        if(!START.equals(intent.getAction())||task!=null)return START_NOT_STICKY;
+        if(!START.equals(intent.getAction()))return START_NOT_STICKY;
+        if(task!=null){stopSelfResult(startId);return START_NOT_STICKY;}
         active=true;cancelled=false;shuttingDown=false;
         notificationTitle="말씀 다운로드";
         publicStatus="다운로드 준비 중";
@@ -303,6 +302,17 @@ public final class OfflineDownloadService extends Service {
         if(".ogg".equals(extension))return video?"video/ogg":"audio/ogg";
         if(".webm".equals(extension))return video?"video/webm":"audio/webm";
         return video?"video/mp2t":"audio/mp2t";
+    }
+    private void stopSelfResult(int startId){
+        try{
+            if(notificationTitle.isEmpty())notificationTitle="말씀 다운로드";
+            String status=publicStatus==null||publicStatus.isEmpty()?"다운로드 준비 중":publicStatus;
+            startForeground(ID,notification(status,false));
+            if(Build.VERSION.SDK_INT>=24)stopForeground(STOP_FOREGROUND_REMOVE);
+            else stopForeground(true);
+        }catch(Exception ignored){}
+        if(Build.VERSION.SDK_INT>=24)stopSelf(startId);
+        else stopSelf();
     }
     private void update(String text){
         publicStatus=text;

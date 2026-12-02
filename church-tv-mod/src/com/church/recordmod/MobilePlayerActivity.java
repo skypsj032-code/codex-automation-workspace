@@ -560,12 +560,10 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         intent.putExtra(RecordingService.EXTRA_IS_LIVE,live);
         intent.putExtra(RecordingService.EXTRA_MODE,
             voice?RecordingService.MODE_AUDIO:"video");
-        try{
-            if(Build.VERSION.SDK_INT>=26)startForegroundService(intent);
-            else startService(intent);
+        if(ForegroundServiceStarts.launch(this,intent))
             toast(voice?"녹음을 시작하고 있어요":"녹화를 시작하고 있어요");
-        }catch(Exception e){
-            android.util.Log.e("LogosboxPlayer","Recording failed to start",e);
+        else{
+            android.util.Log.e("LogosboxPlayer","Recording start denied");
             toast(voice?"녹음을 시작하지 못했어요. 다시 시도해 주세요.":"녹화를 시작하지 못했어요. 다시 시도해 주세요.");
         }
     }

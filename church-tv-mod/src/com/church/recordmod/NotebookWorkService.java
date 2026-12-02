@@ -51,10 +51,7 @@ public final class NotebookWorkService extends Service {
         Intent intent = new Intent(context, NotebookWorkService.class);
         if (destination != null) intent.setData(destination).addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
         else intent.setData(source).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        try {
-            if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent);
-            else context.startService(intent);
-        } catch (IllegalStateException | SecurityException error) {
+        if (!ForegroundServiceStarts.launch(context, intent)) {
             latest = previous;
             return null;
         }
