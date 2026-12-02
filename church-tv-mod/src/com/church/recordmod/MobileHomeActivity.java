@@ -730,6 +730,7 @@ public final class MobileHomeActivity extends Activity {
         boolean selected=categorySelected(code);
         Button b=AppleStyle.button(this,title,selected);
         b.setTextSize(13);
+        b.setContentDescription(title+(selected?" 선택됨":"")+" 상단 메뉴");
         if(!selected)b.setBackground(bg(AppleStyle.SURFACE,19));
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,dp(46));
         p.leftMargin=dp(4);p.rightMargin=dp(4);
@@ -746,7 +747,7 @@ public final class MobileHomeActivity extends Activity {
                 "kids".equals(current)||"search".equals(current)));
         LinearLayout item=column();
         item.setGravity(Gravity.CENTER);
-        item.setContentDescription(label);
+        item.setContentDescription(label+(selected?" 선택됨":"")+" 하단 탭");
         item.setClickable(true);
         item.setFocusable(true);
         item.setBackground(bg(selected?AppleStyle.SOFT_RED:AppleStyle.SURFACE,14));
@@ -2001,6 +2002,7 @@ public final class MobileHomeActivity extends Activity {
     }
     private LinearLayout createHomeSearchBar(){
         LinearLayout block=column();
+        block.setContentDescription("홈 영상 검색");
         LinearLayout search=row();
         EditText field=videoSearchField("설교 제목 검색","");
         LogosIcons.start(field,LogosIcons.Icon.SEARCH);
@@ -2978,10 +2980,12 @@ public final class MobileHomeActivity extends Activity {
         field.setPadding(dp(10),0,dp(10),0);
         field.setBackground(bg(AppleStyle.SURFACE,10));
         field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        field.setContentDescription(hint);
         return field;
     }
     private void addVideoSearchSubmit(LinearLayout box,EditText field){
         Button go=button("검색");
+        go.setContentDescription("검색 실행");
         LinearLayout.LayoutParams goParams=new LinearLayout.LayoutParams(dp(80),dp(51));
         goParams.leftMargin=dp(7);
         box.addView(go,goParams);
@@ -3169,9 +3173,12 @@ public final class MobileHomeActivity extends Activity {
         globalQuery=q;globalResults.clear();globalLoading=false;globalMore=true;shareSearch=false;
         downloadButtons.clear();page.removeAllViews();renderSearch();
         globalStatus=text("로고스박스와 YBSTV에서 검색하고 있어요…",13,AppleStyle.SECONDARY,false);
+        globalStatus.setContentDescription("검색 진행 상태");
         globalStatus.setPadding(dp(3),dp(5),dp(3),dp(8));page.addView(globalStatus);
         globalItems=column();page.addView(globalItems,verticalSpace(0,4));
-        globalNext=button("결과 더 보기");globalNext.setVisibility(View.GONE);
+        globalNext=button("결과 더 보기");
+        globalNext.setContentDescription("검색 결과 더 보기");
+        globalNext.setVisibility(View.GONE);
         globalNext.setOnClickListener(v->loadMoreGlobalSearch(true));page.addView(globalNext,verticalSpace(6,14));
         final YbsCatalog.Group group=YbsCatalog.group(globalGroup);
         final String folded=VideoSearch.fold(q);
