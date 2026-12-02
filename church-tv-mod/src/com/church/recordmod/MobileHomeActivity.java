@@ -821,20 +821,11 @@ public final class MobileHomeActivity extends Activity {
                 return;
             }
             target.setVisibility(View.VISIBLE);
-            if(motionEnabled()){
-                if(target.getAlpha()<1f)target.setAlpha(0f);
-                target.animate().alpha(1f).setDuration(150).withEndAction(()->target.setAlpha(1f)).start();
-            }else target.setAlpha(1f);
+            target.setAlpha(1f);
+            if(target.getHeight()==0)target.requestLayout();
         }else if(target.getVisibility()==View.VISIBLE){
-            if(motionEnabled()){
-                target.animate().alpha(0f).setDuration(150).withEndAction(()->{
-                    target.setVisibility(View.GONE);
-                    target.setAlpha(1f);
-                }).start();
-            }else{
-                target.setVisibility(View.GONE);
-                target.setAlpha(1f);
-            }
+            target.setVisibility(View.GONE);
+            target.setAlpha(1f);
         }
         SearchRecentDebug.logPanel(which,target,field,imeKeyboardVisible,showRecent,historyCount);
     }

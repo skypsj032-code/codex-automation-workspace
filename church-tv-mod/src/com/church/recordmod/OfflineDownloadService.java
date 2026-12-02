@@ -178,8 +178,12 @@ public final class OfflineDownloadService extends Service {
                 update("음성 파일 저장 중");
                 if(transfer.kind==OfflineTransfer.Kind.HLS_TS){
                     converted=OfflineStore.temporary(this,".aac");
-                    try{MpegTsAacDemux.extractAdts(raw,converted);}
-                    catch(IOException demux){
+                    try{
+                        MpegTsAacDemux.extractAdts(raw,converted);
+                        AdtsDuration.Result demuxed=AdtsDuration.measure(converted);
+                        android.util.Log.i("LogosboxOffline","TS_DEMUX frames="+demuxed.frames+
+                            " rateHz="+demuxed.sampleRateHz+" ms="+demuxed.durationMs);
+                    }catch(IOException demux){
                         throw new IOException("MPEG-TS 음성 추출 실패 · "+
                             (demux.getMessage()==null?"원인을 확인할 수 없습니다":demux.getMessage()),demux);
                     }

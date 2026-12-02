@@ -6,6 +6,8 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+CHUNK=65536
+
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--sample",required=True)
@@ -16,6 +18,10 @@ def main():
     started=time.monotonic()
     class Handler(BaseHTTPRequestHandler):
         protocol_version="HTTP/1.0"
+        def _write_body(self,body):
+            for i in range(0,len(body),CHUNK):
+                self.wfile.write(body[i:i+CHUNK])
+            self.wfile.flush()
         def send_entity(self,body,kind,playlist=False):
             total=len(body)
             rng=self.headers.get("Range")
@@ -36,14 +42,13 @@ def main():
                 self.send_header("Cache-Control","no-cache")
                 self.send_header("Connection","close")
                 self.end_headers()
-                self.wfile.write(body)
-                self.wfile.flush()
+                self._write_body(body)
                 return
             if rng:
                 m=re.fullmatch(r"bytes=(\d+)-(\d*)",rng.strip())
                 if m:
                     start=int(m.group(1))
-                    end=int(m.group(2)) if m.group(2) else total-1
+                    tail=m.group(2)
                     if start>=total:
                         self.send_response(416)
                         self.send_header("Content-Type",kind)
@@ -52,6 +57,7 @@ def main():
                         self.send_header("Connection","close")
                         self.end_headers()
                         return
+                    end=int(tail) if tail else total-1
                     end=min(end,total-1)
                     if start<=end:
                         chunk=body[start:end+1]
@@ -62,8 +68,7 @@ def main():
                         self.send_header("Accept-Ranges","bytes")
                         self.send_header("Connection","close")
                         self.end_headers()
-                        self.wfile.write(chunk)
-                        self.wfile.flush()
+                        self._write_body(chunk)
                         return
             self.send_response(200)
             self.send_header("Content-Type",kind)
@@ -72,8 +77,7 @@ def main():
             self.send_header("Cache-Control","no-store")
             self.send_header("Connection","close")
             self.end_headers()
-            self.wfile.write(body)
-            self.wfile.flush()
+            self._write_body(body)
         def do_GET(self):
             if self.path in ("/live.m3u8","/"):
                 seq=max(0,int((time.monotonic()-started)/2))
@@ -95,6 +99,7 @@ def main():
                 self.send_error(404)
         def log_message(self,fmt,*args):
             return
+    ThreadingHTTPServer.allow_reuse_address=True
     server=ThreadingHTTPServer(("0.0.0.0",args.port),Handler)
     print("QA6_STREAM_READY",args.port,len(segment),flush=True)
     server.serve_forever()

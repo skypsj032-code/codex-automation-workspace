@@ -30,7 +30,8 @@ if command -v javac >/dev/null; then compiler=(javac); else compiler=(java com.s
     "$root/tests/FoldableLayoutTest.java" \
     "$root/tests/SearchRecentHistoryTest.java" \
     "$root/tests/MpegTsAacDemuxTest.java" \
-    "$root/tests/AdtsDurationTest.java"
+    "$root/tests/AdtsDurationTest.java" \
+    "$root/tests/MpegTsAacDemuxIntegrationTest.java"
 java -cp "$tmp" com.church.recordmod.SchedulePolicyTest
 java -cp "$tmp" com.church.recordmod.RecordingNamePolicyTest
 java -cp "$tmp" com.church.recordmod.SermonPlaybackResumeTest
@@ -41,4 +42,5 @@ java -cp "$tmp" com.church.recordmod.FoldableLayoutTest
 java -cp "$tmp" com.church.recordmod.SearchRecentHistoryTest
 java -cp "$tmp" com.church.recordmod.MpegTsAacDemuxTest
 java -cp "$tmp" com.church.recordmod.AdtsDurationTest
+java -cp "$tmp" com.church.recordmod.MpegTsAacDemuxIntegrationTest
 echo "JVM_SMOKE_PASS"

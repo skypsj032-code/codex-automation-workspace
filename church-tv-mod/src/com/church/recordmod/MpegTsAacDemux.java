@@ -9,6 +9,7 @@ import java.nio.ByteBuffer;
 /** Losslessly pull ADTS AAC from MPEG-TS without {@link android.media.MediaExtractor}. */
 final class MpegTsAacDemux {
     private static final int PACKET = 188;
+    private static final int CARRY_CAP = 4 * 1024 * 1024;
 
     private MpegTsAacDemux() {}
 
@@ -25,17 +26,16 @@ final class MpegTsAacDemux {
     private static int discoverAudioPid(FileInputStream input) throws IOException {
         byte[] packet = new byte[PACKET];
         int pmtPid = -1;
-        int audioPid = -1;
         while (readPacket(input, packet)) {
             if ((packet[0] & 0xFF) != 0x47) continue;
             int pid = pid(packet);
             int start = payloadStart(packet);
-            if (start < 0 || start >= PACKET) continue;
-            int payload = PACKET - start;
-            if (pid == 0 && pusi(packet) && payload > 0) {
-                pmtPid = parsePatPmtPid(packet, start, payload);
-            } else if (pmtPid >= 0 && pid == pmtPid && pusi(packet) && payload > 0) {
-                audioPid = parsePmtAudioPid(packet, start, payload);
+            if (start < 0) continue;
+            int payloadLen = PACKET - start;
+            if (pid == 0 && pusi(packet)) {
+                pmtPid = parsePatPmtPid(packet, start, payloadLen);
+            } else if (pmtPid >= 0 && pid == pmtPid && pusi(packet)) {
+                int audioPid = parsePmtAudioPid(packet, start, payloadLen);
                 if (audioPid >= 0) return audioPid;
             }
         }
@@ -44,7 +44,7 @@ final class MpegTsAacDemux {
     }
 
     private static int parsePatPmtPid(byte[] packet, int start, int length) {
-        int offset = start + (packet[start] & 0xFF) + 1;
+        int offset = start;
         if (offset + 8 > start + length) return -1;
         if ((packet[offset] & 0xFF) != 0x00) return -1;
         int sectionEnd = offset + 3 + sectionLength(packet, offset);
@@ -59,7 +59,7 @@ final class MpegTsAacDemux {
     }
 
     private static int parsePmtAudioPid(byte[] packet, int start, int length) {
-        int offset = start + (packet[start] & 0xFF) + 1;
+        int offset = start;
         if (offset + 12 > start + length) return -1;
         if ((packet[offset] & 0xFF) != 0x02) return -1;
         int sectionEnd = offset + 3 + sectionLength(packet, offset);
@@ -70,8 +70,8 @@ final class MpegTsAacDemux {
             int type = packet[offset] & 0xFF;
             int elementary = ((packet[offset + 1] & 0x1F) << 8) | (packet[offset + 2] & 0xFF);
             int info = ((packet[offset + 3] & 0x0F) << 8) | (packet[offset + 4] & 0xFF);
-            if (type == 0x0F) return elementary;
-            if (type == 0x03 || type == 0x0F) fallback = elementary;
+            if (type == 0x0F || type == 0x11) return elementary;
+            if (type == 0x03 || type == 0x04 || type == 0x0F || type == 0x11) fallback = elementary;
             offset += 5 + info;
         }
         return fallback;
@@ -89,12 +89,8 @@ final class MpegTsAacDemux {
             int pid = pid(packet);
             int start = payloadStart(packet);
             if (start < 0) continue;
-            for (int i = start; i + 7 < PACKET; i++) {
-                if ((packet[i] & 0xFF) == 0xFF && (packet[i + 1] & 0xF6) == 0xF0) {
-                    scores[pid]++;
-                    break;
-                }
-            }
+            int payload = scanPayloadForAdts(packet, start, PACKET - start);
+            if (payload > 0) scores[pid] += payload;
         }
         int best = -1, bestScore = 0;
         for (int i = 0; i < scores.length; i++) {
@@ -108,7 +104,7 @@ final class MpegTsAacDemux {
 
     private static int writeAudioPid(FileInputStream input, int audioPid, File destination) throws IOException {
         byte[] packet = new byte[PACKET];
-        byte[] carry = new byte[16384];
+        byte[] carry = new byte[CARRY_CAP];
         int carryLen = 0;
         int frames = 0;
         try (FileOutputStream output = new FileOutputStream(destination)) {
@@ -117,32 +113,45 @@ final class MpegTsAacDemux {
                 if (pid(packet) != audioPid) continue;
                 int start = payloadStart(packet);
                 if (start < 0) continue;
+                if (pusi(packet)) start = skipPesHeader(packet, start, PACKET);
                 int len = PACKET - start;
                 if (len > 0) {
-                    if (carryLen + len > carry.length) carryLen = compactCarry(carry, carryLen);
+                    if (carryLen + len > carry.length) {
+                        int[] drained = drainAdts(carry, carryLen, output);
+                        frames += drained[0];
+                        carryLen = drained[1];
+                    }
                     if (carryLen + len > carry.length)
-                        throw new IOException("AAC 프레임 버퍼가 가득 찼습니다");
+                        throw new IOException("AAC PES 버퍼가 가득 찼습니다");
                     System.arraycopy(packet, start, carry, carryLen, len);
                     carryLen += len;
+                    int[] drained = drainAdts(carry, carryLen, output);
+                    frames += drained[0];
+                    carryLen = drained[1];
                 }
-                int[] drained = drainAdts(carry, carryLen, output);
-                frames += drained[0];
-                carryLen = drained[1];
             }
             if (carryLen > 0) {
                 int[] drained = drainAdts(carry, carryLen, output);
                 frames += drained[0];
-                carryLen = drained[1];
             }
         }
         return frames;
     }
 
-    private static int compactCarry(byte[] carry, int length) {
-        int keep = Math.min(length, 4095);
-        if (keep > 0 && keep < length)
-            System.arraycopy(carry, length - keep, carry, 0, keep);
-        return keep;
+    private static int scanPayloadForAdts(byte[] data, int start, int length) {
+        int from = skipPesHeader(data, start, start + length);
+        for (int i = from; i + 7 < start + length; i++) {
+            if ((data[i] & 0xFF) == 0xFF && (data[i + 1] & 0xF6) == 0xF0) return 1;
+        }
+        return 0;
+    }
+
+    private static int skipPesHeader(byte[] data, int pos, int end) {
+        if (pos + 14 >= end) return pos;
+        if (data[pos] != 0x00 || data[pos + 1] != 0x00 || data[pos + 2] != 0x01) return pos;
+        int pesHeader = data[pos + 8] & 0xFF;
+        int next = pos + 9 + pesHeader;
+        return next <= end ? next : pos;
     }
 
     /** @return int[]{framesWritten, remainingCarryLength} */
@@ -154,9 +163,9 @@ final class MpegTsAacDemux {
                 pos++;
                 continue;
             }
-            ByteBuffer view = ByteBuffer.wrap(data, pos, length - pos);
-            int frame = AdtsFrames.frameLength(view, 0);
-            int header = AdtsFrames.headerLength(view, 0);
+            int header = (data[pos + 1] & 1) == 1 ? 7 : 9;
+            int frame = ((data[pos + 3] & 3) << 11) | ((data[pos + 4] & 255) << 3)
+                | ((data[pos + 5] & 0xE0) >> 5);
             if (frame <= header || pos + frame > length) break;
             output.write(data, pos, frame);
             frames++;
