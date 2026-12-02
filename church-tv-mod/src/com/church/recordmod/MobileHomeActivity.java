@@ -11,6 +11,7 @@ import android.content.res.Configuration;
 import android.graphics.Rect;
 import android.graphics.drawable.Icon;
 import android.os.Build;
+import android.util.TypedValue;
 import android.util.Rational;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -614,8 +615,11 @@ public final class MobileHomeActivity extends Activity {
         TextView big=text("로고스박스",32,AppleStyle.INK,true);
         appTitle=big;
         big.setIncludeFontPadding(false);
-        big.setContentDescription("로고스박스");
-        if(Build.VERSION.SDK_INT>=28)big.setAccessibilityHeading(true);
+        big.setMaxLines(1);
+        big.setEllipsize(null);
+        if(Build.VERSION.SDK_INT>=26)big.setAutoSizeTextTypeUniformWithConfiguration(
+            20,32,1,TypedValue.COMPLEX_UNIT_SP);
+        AppleStyle.accessibilityHeading(big);
         big.setAccessibilityDelegate(new View.AccessibilityDelegate(){
             @Override public void onInitializeAccessibilityNodeInfo(View view,
                 android.view.accessibility.AccessibilityNodeInfo info){
@@ -1599,7 +1603,16 @@ public final class MobileHomeActivity extends Activity {
 
     private void updateHomeEditHeader(){
         appTitle.setText(homeEditing?"홈 편집":"로고스박스");
-        appTitle.setTextSize(homeEditing?24:32);
+        appTitle.setTextColor(AppleStyle.INK);
+        if(Build.VERSION.SDK_INT>=26){
+            if(homeEditing){
+                appTitle.setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE);
+                appTitle.setTextSize(24);
+            }else{
+                appTitle.setAutoSizeTextTypeUniformWithConfiguration(
+                    20,32,1,TypedValue.COMPLEX_UNIT_SP);
+            }
+        }else appTitle.setTextSize(homeEditing?24:32);
         homeEdit.setVisibility(homeEditing?View.VISIBLE:View.GONE);
         addHomeCard.setVisibility(homeEditing?View.VISIBLE:View.GONE);
         addHomeCard.setEnabled(homeCards.size()<HomeLayout.Card.values().length);

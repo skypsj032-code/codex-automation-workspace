@@ -16,6 +16,8 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import androidx.core.view.ViewCompat;
+
 /**
  * Clean, accessible, Apple-inspired Android style; NOT an iOS imitation.
  * Native Android widgets, notification controls, and accessibility remain.
@@ -53,6 +55,10 @@ public final class AppleStyle {
     public static boolean refreshIfChanged(Activity activity,boolean renderedDark){
         if(usesDarkMode(activity)==renderedDark)return false;
         activity.recreate();return true;
+    }
+    /** Heading for screen titles; ViewCompat backports below API 28. */
+    public static void accessibilityHeading(View view){
+        ViewCompat.setAccessibilityHeading(view,true);
     }
     public static int dp(Context c,float value){
         return (int)(value*c.getResources().getDisplayMetrics().density+0.5f);
