@@ -81,7 +81,8 @@ public final class NotebookWorkService extends Service {
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         Job job = latest;
         if (job != null && job.thread != null) return START_NOT_STICKY;
-        startForeground(PROGRESS_ID, notification(job, true));
+        ForegroundServiceNotifications.promote(this, PROGRESS_ID, notification(job, true),
+            ForegroundServiceNotifications.TYPE_DATA_SYNC);
         if (job == null || job.done) {
             stopSelf();
             return START_NOT_STICKY;

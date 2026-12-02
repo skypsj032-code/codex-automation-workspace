@@ -118,7 +118,8 @@ public final class OfflineDownloadService extends Service {
         active=true;cancelled=false;shuttingDown=false;
         notificationTitle="말씀 다운로드";
         publicStatus="다운로드 준비 중";
-        startForeground(ID,notification("다운로드 준비 중",true));
+        ForegroundServiceNotifications.promote(this, ID, notification("다운로드 준비 중", true),
+            ForegroundServiceNotifications.TYPE_DATA_SYNC);
         task=new Thread(this::runQueue,"LogosboxOfflineDownload");
         task.start();
         return START_NOT_STICKY;
@@ -307,7 +308,8 @@ public final class OfflineDownloadService extends Service {
         try{
             if(notificationTitle.isEmpty())notificationTitle="말씀 다운로드";
             String status=publicStatus==null||publicStatus.isEmpty()?"다운로드 준비 중":publicStatus;
-            startForeground(ID,notification(status,false));
+            ForegroundServiceNotifications.promote(this, ID, notification(status, false),
+                ForegroundServiceNotifications.TYPE_DATA_SYNC);
             if(Build.VERSION.SDK_INT>=24)stopForeground(STOP_FOREGROUND_REMOVE);
             else stopForeground(true);
         }catch(Exception ignored){}

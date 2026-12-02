@@ -42,7 +42,8 @@ public class BackgroundAudioService extends Service {
            !(url.startsWith("https://")||url.startsWith("http://"))) {
             stopSelf();return START_NOT_STICKY;
         }
-        startForeground(ID,notification());
+        ForegroundServiceNotifications.promote(this, ID, notification(),
+            ForegroundServiceNotifications.TYPE_MEDIA_PLAYBACK);
         release();
         try {
             final int position=Math.max(0,intent.getIntExtra(EXTRA_POSITION,0));

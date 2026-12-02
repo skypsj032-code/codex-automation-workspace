@@ -231,7 +231,8 @@ public class RecordingService extends Service {
         recoveryPending=false;
         hadNetworkInterruption=false;
         widgetState=state;
-        startForeground(ID,notifyBuild(state,true));
+        ForegroundServiceNotifications.promote(this, ID, notifyBuild(state, true),
+            ForegroundServiceNotifications.TYPE_MEDIA_PROCESSING);
         if(recordingAudioNow){
             lastWearState=SystemClock.elapsedRealtime();
             WearCaptureSync.publish(this);
@@ -578,7 +579,8 @@ public class RecordingService extends Service {
     private void abortStartWithoutCapture(String message){
         announceFailure(message);
         try{
-            startForeground(ID,notifyBuild(message,true));
+            ForegroundServiceNotifications.promote(this, ID, notifyBuild(message, true),
+                ForegroundServiceNotifications.TYPE_MEDIA_PROCESSING);
             if(Build.VERSION.SDK_INT>=24)stopForeground(STOP_FOREGROUND_REMOVE);
             else stopForeground(true);
         }catch(Exception ignored){}

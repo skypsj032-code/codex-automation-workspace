@@ -211,7 +211,8 @@ public final class PlaybackSessionService extends Service {
                 attach(currentView.get()==null?surface:
                     (currentView.get().hasSurface()?currentView.get().getHolder():null));
                 dispatchState();
-                startForeground(NOTIFY_ID,notification());
+                ForegroundServiceNotifications.promote(this, NOTIFY_ID, notification(),
+                    ForegroundServiceNotifications.TYPE_MEDIA_PLAYBACK);
                 return START_STICKY;
             }
             SharedPreferences snapshot=getSharedPreferences(PREFS,MODE_PRIVATE);
@@ -255,7 +256,8 @@ public final class PlaybackSessionService extends Service {
         videoRecoveryPending=false;
         resumePosition=Math.max(0,position);
         savePlaybackSnapshot();
-        startForeground(NOTIFY_ID,notification());
+        ForegroundServiceNotifications.promote(this, NOTIFY_ID, notification(),
+            ForegroundServiceNotifications.TYPE_MEDIA_PLAYBACK);
         prepareMedia();
     }
 
@@ -593,7 +595,8 @@ public final class PlaybackSessionService extends Service {
     }
     private void abortForegroundExit(String text){
         try{
-            startForeground(NOTIFY_ID,placeholderNotification(text));
+            ForegroundServiceNotifications.promote(this, NOTIFY_ID, placeholderNotification(text),
+                ForegroundServiceNotifications.TYPE_MEDIA_PLAYBACK);
             if(Build.VERSION.SDK_INT>=24)stopForeground(STOP_FOREGROUND_REMOVE);
             else stopForeground(true);
         }catch(Exception ignored){}
