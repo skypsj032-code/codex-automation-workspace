@@ -2,6 +2,9 @@ plugins {
     id 'com.android.application' version '8.11.1'
 }
 
+def logosboxVersion = new Properties()
+file("${rootDir}/../logosbox_version.properties").withInputStream { logosboxVersion.load(it) }
+
 android {
     namespace 'com.church.logosbox.wear'
     compileSdk 36
@@ -10,8 +13,8 @@ android {
         applicationId 'yonsei_church.yonsei.tv.mod'
         minSdk 30
         targetSdk 34
-        versionCode 10883
-        versionName '5.26.25'
+        versionCode logosboxVersion.getProperty('versionCode').toInteger()
+        versionName logosboxVersion.getProperty('versionName')
     }
 
     sourceSets.main.java.srcDir 'src/shared/java'
