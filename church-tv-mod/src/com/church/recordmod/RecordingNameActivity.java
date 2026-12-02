@@ -375,6 +375,8 @@ final class RecordingNames {
         String key=pending.optString("uri","");
         if(key.length()==0)throw new IOException("저장된 파일 주소가 없습니다");
         Uri uri=Uri.parse(key);
+        Long preserve=RecordingNamePolicy.recordedInstantFromAutoName(old);
+        if(preserve==null)preserve=mediaStoreAddedMillis(c,uri);
         if(!old.equals(target)){
             if("content".equals(uri.getScheme())){
                 ContentValues change=new ContentValues();
@@ -390,7 +392,17 @@ final class RecordingNames {
                     throw new IOException("기존 파일을 찾거나 이름을 변경할 수 없어요");
             }else throw new IOException("지원하지 않는 저장 경로예요");
         }
+        if(preserve!=null&&preserve>0)RecordingLibraryDates.remember(c,key,preserve);
         complete(c,key);
         return target;
+    }
+
+    private static long mediaStoreAddedMillis(Context c,Uri uri){
+        if(uri==null||!"content".equals(uri.getScheme()))return 0L;
+        try(Cursor q=c.getContentResolver().query(uri,
+                new String[]{MediaStore.MediaColumns.DATE_ADDED},null,null,null)){
+            if(q!=null&&q.moveToFirst())return Math.max(0L,q.getLong(0))*1000L;
+        }catch(Exception ignored){}
+        return 0L;
     }
 }

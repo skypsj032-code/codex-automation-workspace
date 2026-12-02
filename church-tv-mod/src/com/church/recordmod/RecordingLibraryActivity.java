@@ -473,12 +473,11 @@ public final class RecordingLibraryActivity extends Activity {
         AppleStyle.quietAction(line,false);
         line.setClickable(true);
         line.setFocusable(true);
-        java.util.regex.Matcher automatic=RecordingNamePolicy.AUTO_FILE.matcher(entry.name);
-        boolean generated=!entry.offline&&automatic.matches();
+        boolean generated=!entry.offline&&RecordingNamePolicy.AUTO_FILE.matcher(entry.name).matches();
         String titleText=generated?RecordingNamePolicy.displayTitle(entry.name):entry.name;
-        String dateText=generated?automatic.group(3)+"."+automatic.group(4)+"."+automatic.group(5)+
-            " "+automatic.group(6)+":"+automatic.group(7):
-            entry.offline&&!entry.sourceDate.isEmpty()?entry.sourceDate:dates.format(new Date(entry.date));
+        String dateText=entry.offline&&!entry.sourceDate.isEmpty()?entry.sourceDate:
+            dates.format(new Date(RecordingLibraryDates.displayInstant(
+                this,entry.uri.toString(),entry.name,entry.date)));
         line.setContentDescription(titleText+" "+dateText+(notebookSelection?" 선택":" 재생"));
         android.graphics.Bitmap thumbnail=null;
         if(!entry.isAudio()&&!entry.thumbnailPath.isEmpty())try{
@@ -584,12 +583,14 @@ public final class RecordingLibraryActivity extends Activity {
         LogosMotion.start(this,i);
     }
     private void share(Entry e){
-        Intent i=new Intent(Intent.ACTION_SEND);
-        i.setType(e.mime);i.putExtra(Intent.EXTRA_STREAM,e.uri);
-        i.setClipData(ClipData.newUri(getContentResolver(),e.name,e.uri));
-        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        try{startActivity(Intent.createChooser(i,"녹화 파일 공유"));}
-        catch(Exception ex){Toast.makeText(this,"공유할 앱이 없어요",Toast.LENGTH_SHORT).show();}
+        try{
+            String display=RecordingShare.displayFilename(this,e.uri,e.name,e.mime);
+            Uri shareUri=RecordingShare.uriFor(this,e.uri,display,e.mime);
+            startActivity(Intent.createChooser(
+                RecordingShare.sendIntent(this,shareUri,display,e.mime),"녹화 파일 공유"));
+        }catch(Exception ex){
+            Toast.makeText(this,"공유할 앱이 없어요",Toast.LENGTH_SHORT).show();
+        }
     }
     private void delete(Entry e){
         new AlertDialog.Builder(this).setTitle(e.offline?"다운로드 삭제":"녹화 파일 삭제")

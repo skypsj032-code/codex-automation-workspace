@@ -728,11 +728,10 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
     }
     private void shareMedia(){
         try{
-            Intent send=new Intent(Intent.ACTION_SEND);
-            send.setType(mime);send.putExtra(Intent.EXTRA_STREAM,saved);
-            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            send.setClipData(ClipData.newUri(getContentResolver(),name,saved));
-            startActivity(Intent.createChooser(send,"녹화 파일 공유"));
+            String display=RecordingShare.displayFilename(this,saved,name,mime);
+            Uri shareUri=RecordingShare.uriFor(this,saved,display,mime);
+            startActivity(Intent.createChooser(
+                RecordingShare.sendIntent(this,shareUri,display,mime),"녹화 파일 공유"));
         }catch(Exception e){Toast.makeText(this,"공유할 앱을 찾지 못했습니다",Toast.LENGTH_SHORT).show();}
     }
     private void openExternal(){

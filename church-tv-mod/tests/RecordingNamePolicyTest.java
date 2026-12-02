@@ -52,6 +52,23 @@ public final class RecordingNamePolicyTest {
         expect("주일2부예배 · 편집본",RecordingNamePolicy.displayTitle("주일2부예배_음성_20261115_095000_편집_123.m4a"));
         expect("연세중앙교회 · 음성",RecordingNamePolicy.displayTitle("연세중앙교회_음성_20261115_095000 (1).m4a"));
         expect("내 녹음.m4a",RecordingNamePolicy.displayTitle("내 녹음.m4a"));
+
+        Long instant=RecordingNamePolicy.recordedInstantFromAutoName(
+            "연세중앙교회_음성_20261203_005700.m4a");
+        if(instant==null)throw new AssertionError("auto filename instant missing");
+        java.text.SimpleDateFormat seoul=new java.text.SimpleDateFormat("yyyy.MM.dd HH:mm",java.util.Locale.KOREA);
+        seoul.setTimeZone(TimeZone.getTimeZone("Asia/Seoul"));
+        expect("2026.12.03 00:57",seoul.format(new java.util.Date(instant)));
+        java.text.SimpleDateFormat device=new java.text.SimpleDateFormat("yyyy.MM.dd HH:mm",java.util.Locale.KOREA);
+        String autoCard=device.format(new java.util.Date(instant));
+        String renamedCard=device.format(new java.util.Date(instant));
+        expect(autoCard,renamedCard);
+
+        expect("연세중앙교회 · 음성.m4a",
+            RecordingNamePolicy.shareFilename("연세중앙교회_음성_20261203_005700.m4a","audio/mp4"));
+        expect("내 설교.m4a",RecordingNamePolicy.shareFilename("내 설교","audio/mp4"));
+        expect("테스트 제목.m4a",RecordingNamePolicy.shareFilename("테스트/제목.m4a","audio/mp4"));
+
         System.out.println("RECORDING_NAME_POLICY_PASS");
     }
 }

@@ -5,6 +5,7 @@ import java.util.Calendar;
 import java.util.Date;
 import java.util.Locale;
 import java.util.TimeZone;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public final class RecordingNamePolicy {
@@ -18,9 +19,83 @@ public final class RecordingNamePolicy {
     private RecordingNamePolicy() {}
 
     static String displayTitle(String filename) {
-        java.util.regex.Matcher name=AUTO_FILE.matcher(filename);
+        Matcher name=AUTO_FILE.matcher(filename);
         if(!name.matches())return filename;
         return name.group(1)+" · "+(name.group(8)!=null?"편집본":name.group(2));
+    }
+
+    /** Epoch millis for the Seoul wall clock embedded in auto-generated recording filenames. */
+    static String shareFilename(String storageName, String mime) {
+        String ext = extensionForShare(storageName, mime);
+        String title = displayTitle(storageName == null ? "" : storageName);
+        String base = sanitizeShareTitle(title);
+        if (base.isEmpty()) base = "녹화";
+        String lower = base.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(ext.toLowerCase(Locale.ROOT))) return base;
+        return base + ext;
+    }
+
+    private static String extensionForShare(String storageName, String mime) {
+        if (storageName != null) {
+            int dot = storageName.lastIndexOf('.');
+            if (dot >= 0 && dot < storageName.length() - 1)
+                return storageName.substring(dot).toLowerCase(Locale.ROOT);
+        }
+        if (mime == null) return ".mp4";
+        switch (mime) {
+            case "audio/mp4":
+            case "audio/x-m4a":
+                return ".m4a";
+            case "audio/mpeg":
+                return ".mp3";
+            case "audio/aac":
+                return ".aac";
+            case "audio/wav":
+            case "audio/x-wav":
+                return ".wav";
+            case "video/mp2t":
+                return ".ts";
+            case "audio/ogg":
+                return ".ogg";
+            case "video/webm":
+                return ".webm";
+            default:
+                return mime.startsWith("audio/") ? ".m4a" : ".mp4";
+        }
+    }
+
+    private static String sanitizeShareTitle(String raw) {
+        if (raw == null) return "";
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < raw.length(); i++) {
+            char ch = raw.charAt(i);
+            if (ch == '/' || ch == '\\' || ch == ':' || ch == '*' || ch == '?' || ch == '"' || ch == '<'
+                || ch == '>' || ch == '|' || Character.isISOControl(ch)) out.append(' ');
+            else out.append(ch);
+        }
+        String val = out.toString().trim().replaceAll("\\s{2,}", " ");
+        while (val.endsWith(".")) val = val.substring(0, val.length() - 1).trim();
+        return val.length() > 110 ? val.substring(0, 110).trim() : val;
+    }
+
+    static Long recordedInstantFromAutoName(String filename) {
+        if (filename == null) return null;
+        Matcher match = AUTO_FILE.matcher(filename);
+        if (!match.matches()) return null;
+        try {
+            int year = Integer.parseInt(match.group(3));
+            int month = Integer.parseInt(match.group(4));
+            int day = Integer.parseInt(match.group(5));
+            int hour = Integer.parseInt(match.group(6));
+            int minute = Integer.parseInt(match.group(7));
+            Calendar when = Calendar.getInstance(SEOUL, Locale.KOREA);
+            when.clear();
+            when.set(year, month - 1, day, hour, minute, 0);
+            when.set(Calendar.MILLISECOND, 0);
+            return when.getTimeInMillis();
+        } catch (RuntimeException invalid) {
+            return null;
+        }
     }
 
     public static String generate(boolean audio, String extension, long startedAt, long endedAt) {
