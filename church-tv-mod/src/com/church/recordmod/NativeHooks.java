@@ -55,7 +55,7 @@ public final class NativeHooks {
         second.setOrientation(LinearLayout.HORIZONTAL);
         controls.addView(second);
 
-        Button pip=button(activity,"작은창");
+        Button pip=button(activity,"작은 화면");
         LogosIcons.start(pip,LogosIcons.Icon.PIP);
         pip.setOnClickListener(new View.OnClickListener(){
             @Override public void onClick(View v){enterPip(activity);}
