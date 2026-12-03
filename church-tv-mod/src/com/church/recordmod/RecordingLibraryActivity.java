@@ -367,7 +367,7 @@ final class RecordingLibraryScreen extends ContextWrapper {
         }
         if(visible>0)list.addView(entries,block(4,8));
         if(visible==0&&downloads.isEmpty()){
-            String emptyText="offline".equals(filter)?"영상 재생 화면에서 영상이나 음성을 다운로드해 보세요.":
+            String emptyText="offline".equals(filter)?"영상 재생 화면에서 ‘영상 받기’ 또는 ‘음성 받기’를 눌러 보세요.":
                 "audio".equals(filter)?"녹음을 시작하면 여기에서 들을 수 있어요.":
                 "video".equals(filter)?"녹화를 시작하면 여기에서 볼 수 있어요.":"녹화·녹음하거나 다운로드한 파일을 여기에서 열 수 있어요.";
             TextView empty=AppleStyle.label(this,
@@ -426,7 +426,7 @@ final class RecordingLibraryScreen extends ContextWrapper {
             });
             actions.addView(retry,new LinearLayout.LayoutParams(0,dp(48),1));
         }
-        Button cancel=AppleStyle.button(this,"failed".equals(job.state)?"목록에서 삭제":"취소",false);
+        Button cancel=AppleStyle.button(this,"failed".equals(job.state)?"목록에서 삭제":"저장 없이 취소",false);
         cancel.setOnClickListener(v->{OfflineDownloadService.cancel(this,job.id);show();});
         LinearLayout.LayoutParams cancelSize=new LinearLayout.LayoutParams(0,dp(48),1);
         cancelSize.leftMargin=dp(6);actions.addView(cancel,cancelSize);
@@ -464,7 +464,7 @@ final class RecordingLibraryScreen extends ContextWrapper {
     private void restoreCapture(File file){
         final AlertDialog waiting=new AlertDialog.Builder(this)
             .setTitle("녹화 원본 저장 중")
-            .setMessage("파일을 확인하고 있습니다. 잠시만 기다려 주세요.")
+            .setMessage("파일을 확인하고 있어요. 잠시만 기다려 주세요.")
             .setCancelable(false).show();
         final android.content.Context app=getApplicationContext();
         new Thread(()->{

@@ -211,7 +211,7 @@ private struct LiveScreen: View {
             } else if failed {
                 Button("방송 상태 다시 확인") { Task { await load() } }
             } else if let stream {
-                Button { playback.play(stream, title: "실시간 예배") } label: {
+                Button { playback.play(stream, title: "라이브 예배") } label: {
                     Label("라이브 시청", systemImage: "play.circle")
                 }
             } else {

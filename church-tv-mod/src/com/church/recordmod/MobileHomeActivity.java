@@ -431,7 +431,7 @@ public final class MobileHomeActivity extends Activity {
         long now=android.os.SystemClock.elapsedRealtime();
         if(now-lastHomeBackAt>2200L){
             lastHomeBackAt=now;
-            Toast.makeText(this,"뒤로가기를 한 번 더 누르면 앱을 나갑니다",
+            Toast.makeText(this,"뒤로 가기를 한 번 더 누르면 앱을 나가요",
                 Toast.LENGTH_SHORT).show();
             return;
         }
@@ -441,7 +441,7 @@ public final class MobileHomeActivity extends Activity {
             return;
         }
         new android.app.AlertDialog.Builder(this).setTitle("앱을 나갈까요?")
-            .setMessage("재생을 계속 들으며 나가거나 재생을 종료할 수 있어요. 진행 중인 녹화는 계속됩니다.")
+            .setMessage("재생을 계속 들으며 나가거나 재생을 종료할 수 있어요. 진행 중인 녹화는 계속돼요.")
             .setNegativeButton("계속 듣기",(d,w)->moveTaskToBack(true))
             .setNeutralButton("취소",null)
             .setPositiveButton("재생 종료 후 나가기",(d,w)->{
@@ -589,7 +589,7 @@ public final class MobileHomeActivity extends Activity {
         RemoteAction stop=new RemoteAction(Icon.createWithResource(this,android.R.drawable.ic_menu_close_clear_cancel),
             "재생 종료","재생 종료",miniCommand(PlaybackSessionService.ACTION_STOP,9842));
         RemoteAction listen=new RemoteAction(Icon.createWithResource(this,android.R.drawable.ic_lock_silent_mode_off),
-            "듣기 모드","작은창을 닫고 듣기 모드로 전환",miniCommand(PlaybackSessionService.ACTION_PIP_LISTEN,9844));
+            "듣기 모드","작은 화면을 닫고 듣기 모드로 전환",miniCommand(PlaybackSessionService.ACTION_PIP_LISTEN,9844));
         params.setActions(java.util.Arrays.asList(toggle,listen,stop));
         if(miniPlayer!=null){
             Rect rect=new Rect();
@@ -602,7 +602,7 @@ public final class MobileHomeActivity extends Activity {
             PendingIntent action=PendingIntent.getBroadcast(this,9843,close,
                 PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
             params.setCloseAction(new RemoteAction(Icon.createWithResource(this,android.R.drawable.ic_menu_close_clear_cancel),
-                "작은창 닫기","작은창을 닫고 재생을 종료합니다",action));
+                "작은 화면 닫기","작은 화면을 닫고 재생을 종료해요",action));
         }
         return params.build();
     }
@@ -1732,7 +1732,7 @@ public final class MobileHomeActivity extends Activity {
     private void openWebsite(String url){
         if(!YbsCatalog.isOfficialUrl(url))return;
         try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(url)));}
-        catch(Exception ignored){Toast.makeText(this,"웹사이트를 열 수 없습니다.",Toast.LENGTH_SHORT).show();}
+        catch(Exception ignored){Toast.makeText(this,"웹사이트를 열 수 없어요.",Toast.LENGTH_SHORT).show();}
     }
     private void addYbsVideo(YbsCatalog.Video video){
         try{
@@ -1754,7 +1754,7 @@ public final class MobileHomeActivity extends Activity {
         if(ybsOpening)return;
         ybsOpening=true;
         final int job=generation;
-        Toast.makeText(this,download?"다운로드할 영상을 확인하고 있어요":"영상을 연결하고 있어요",Toast.LENGTH_SHORT).show();
+        Toast.makeText(this,download?"받을 영상을 확인하고 있어요":"영상을 연결하고 있어요",Toast.LENGTH_SHORT).show();
         workers.execute(()->{
             String stream=null;
             try{stream=YbsCatalog.streamUrl(requestYbs(video.pageUrl));}catch(Exception ignored){}
@@ -1764,8 +1764,8 @@ public final class MobileHomeActivity extends Activity {
                 if(job!=generation||isFinishing())return;
                 if(result!=null){if(download)startOfflineDownload(result,video.title,video.date,video.thumbnail,content,alternate,audio);
                     else openStream(result,video.title,video.date,video.thumbnail,content,alternate);}
-                else new android.app.AlertDialog.Builder(this).setTitle(download?"다운로드할 수 없어요":"영상 열기")
-                    .setMessage(download?"이 영상은 앱에서 다운로드할 수 없어요. YBSTV에서 시청할 수 있어요.":
+                else new android.app.AlertDialog.Builder(this).setTitle(download?"파일을 받을 수 없어요":"영상 열기")
+                    .setMessage(download?"이 영상은 앱에서 받을 수 없어요. YBSTV에서 시청할 수 있어요.":
                         "이 영상은 YBSTV 화면에서 확인할 수 있어요.")
                     .setNegativeButton("취소",null)
                     .setPositiveButton("YBSTV 열기",(dialog,which)->openWebsite(video.pageUrl))
@@ -2599,10 +2599,10 @@ public final class MobileHomeActivity extends Activity {
     }
     private void quickRecord(boolean audio){
         if(quickRecordChecking){
-            Toast.makeText(this,"라이브 방송 상태를 확인하는 중입니다",Toast.LENGTH_SHORT).show();return;
+            Toast.makeText(this,"라이브 방송 상태를 확인하고 있어요",Toast.LENGTH_SHORT).show();return;
         }
         if(RecordingService.activeNow){
-            Toast.makeText(this,"녹화·녹음 중입니다. 종료하려면 상단 알림창에서 중지·저장을 누르세요",Toast.LENGTH_LONG).show();return;
+            Toast.makeText(this,"녹화·녹음 중이에요. 종료하려면 상단 알림창에서 중지·저장을 누르세요",Toast.LENGTH_LONG).show();return;
         }
         if(!AppSettings.enabled(this,audio?AppSettings.AUDIO_RECORD:AppSettings.VIDEO_RECORD)){
             Toast.makeText(this,"설정에서 "+(audio?"음성 녹음":"영상 녹화")+" 사용을 켜 주세요",Toast.LENGTH_LONG).show();return;
@@ -2628,7 +2628,7 @@ public final class MobileHomeActivity extends Activity {
                 if(isFinishing()||isDestroyed())return;
                 if(found==null||!found.open||found.url==null){
                     String reason=problem!=null?"방송에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.":
-                        (found==null?"라이브 상태를 확인하지 못했습니다":found.message);
+                        (found==null?"라이브 상태를 확인하지 못했어요":found.message);
                     if(quickRecordStatus!=null){
                         quickRecordStatus.setText((audio?"녹음":"녹화")+" 시작 안 됨 · "+reason);
                         quickRecordStatus.setTextColor(AppleStyle.ACCENT);
@@ -2641,7 +2641,7 @@ public final class MobileHomeActivity extends Activity {
                     return;
                 }
                 if(RecordingService.activeNow){
-                    Toast.makeText(this,"이미 녹화 중입니다",Toast.LENGTH_SHORT).show();return;
+                    Toast.makeText(this,"이미 녹화 중이에요",Toast.LENGTH_SHORT).show();return;
                 }
                 Intent record=new Intent(this,RecordingService.class);
                 record.setAction(RecordingService.ACTION_START);
@@ -3206,7 +3206,7 @@ public final class MobileHomeActivity extends Activity {
     }
     private Button bindDownload(LinearLayout parent,String name,String date,String url,String content,
                                 String alternate,boolean audio,boolean split){
-        String label=audio?"음성 받기":split?"영상 받기":"다운로드";
+        String label=audio?"음성 받기":split?"영상 받기":"받기";
         Button action=button(label);action.setTextSize(12);
         LogosIcons.start(action,LogosIcons.Icon.DOWNLOAD);
         action.setContentDescription(name+" "+label);
@@ -3259,7 +3259,7 @@ public final class MobileHomeActivity extends Activity {
                 java.util.List<OfflineQueue.Job> jobs=OfflineJobs.list(this);
                 java.util.List<OfflineStore.Item> saved=OfflineStore.list(this);
                 for(DownloadBinding binding:bindings){
-                    String label="다운로드";
+                    String label="받기";
                     for(OfflineStore.Item item:saved){
                         if(OfflineIdentity.matches(item.identity,item.title,item.date,binding.content,binding.title,
                             binding.alternate,binding.date,binding.url,binding.audio)){
@@ -3360,7 +3360,7 @@ public final class MobileHomeActivity extends Activity {
                       if(item!=null){addVideo(item,"R000");count++;}
                   }
               }
-              if(count==0)error("다시보기 영상이 없습니다.",this::loadReplay);
+              if(count==0)error("다시보기 영상이 없어요.",this::loadReplay);
           },this::loadReplay);
     }
 
@@ -3692,8 +3692,8 @@ public final class MobileHomeActivity extends Activity {
         lastLiveState="";
         page.removeAllViews();
         pageHeading(page,"라이브 생방송","방송 일정에 따라 서버가 영상을 열면 재생할 수 있어요",true);
-        TextView tip=text("실시간 방송 상태를 확인하고 있어요.\n"+
-            "자동 대기가 켜져 있으면 방송 시작 후 이 화면에서 바로 입장합니다.",15,AppleStyle.INK,false);
+        TextView tip=text("라이브 방송 상태를 확인하고 있어요.\n"+
+            "자동 대기가 켜져 있으면 방송이 시작될 때 이 화면에서 바로 입장해요.",15,AppleStyle.INK,false);
         tip.setPadding(dp(16),dp(16),dp(16),dp(16));
         tip.setBackground(bg(AppleStyle.SURFACE,16));
         page.addView(tip,verticalSpace(3,12));
@@ -3719,7 +3719,7 @@ public final class MobileHomeActivity extends Activity {
                     if(!failure.equals(lastLiveState)){
                         lastLiveState=failure;
                         page.removeAllViews();
-                        pageHeading("라이브 연결 상태","방송 상태를 확인할 수 없습니다");
+                        pageHeading("라이브 연결 상태","방송 상태를 확인할 수 없어요");
                         error("인터넷 연결을 확인한 뒤 다시 시도해 주세요.",()->renderLiveWelcome());
                         LogosMotion.reveal(page);
                     }

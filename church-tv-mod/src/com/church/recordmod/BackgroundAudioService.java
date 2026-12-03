@@ -80,7 +80,7 @@ public class BackgroundAudioService extends Service {
             new Notification.Builder(this,CHANNEL):new Notification.Builder(this);
         return b.setSmallIcon(android.R.drawable.ic_media_play)
            .setContentTitle("연세중앙교회 음성 재생")
-           .setContentText("화면 잠금 후에도 음성이 유지됩니다")
+           .setContentText("화면을 잠가도 음성이 계속 재생돼요")
            .setOngoing(true)
            .addAction(android.R.drawable.ic_media_pause,"중지",action)
            .build();

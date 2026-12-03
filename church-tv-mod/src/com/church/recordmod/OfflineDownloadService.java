@@ -44,7 +44,7 @@ public final class OfflineDownloadService extends Service {
     private static final String UNSUPPORTED_AUDIO="이 영상의 음성 형식은 따로 저장할 수 없어요.";
     static synchronized String request(Context context,String url,String title,String date,String thumbnail,String content,String alternate,boolean audioOnly){
         String kind=audioOnly?"음성":"영상";
-        if(url==null||!(url.startsWith("https://")||url.startsWith("http://")))return kind+"을 다운로드할 수 없어요";
+        if(url==null||!(url.startsWith("https://")||url.startsWith("http://")))return kind+"을 받을 수 없어요";
         if(!AppSettings.downloadWifiAllowed(context))return "Wi-Fi에 연결한 뒤 다운로드해 주세요";
         String id=OfflineIdentity.key(content,title,date,url,audioOnly);
         if(OfflineStore.findSermon(context,content,title,alternate,date,url,audioOnly)!=null)return "이미 보관함에 저장된 "+kind+"이에요";
@@ -53,7 +53,7 @@ public final class OfflineDownloadService extends Service {
             if(OfflineIdentity.matches(job.id,job.title,job.date,content,title,alternate,date,url,audioOnly)){existing=job;break;}
         if(existing!=null){
             if(!"failed".equals(existing.state))
-                return "downloading".equals(existing.state)?"이미 "+kind+" 다운로드 중이에요":"이미 "+kind+" 다운로드를 기다리고 있어요";
+                return "downloading".equals(existing.state)?"이미 "+kind+"을 받고 있어요":"이미 "+kind+" 받기 요청이 대기 중이에요";
             // A newly resolved website stream can have fresher access details.
             OfflineJobs.remove(context,existing.id);
         }
@@ -64,7 +64,7 @@ public final class OfflineDownloadService extends Service {
             OfflineJobs.fail(context,id,"다운로드를 시작하지 못했어요. 다시 시도해 주세요.");
             return "다운로드를 시작하지 못했어요";
         }
-        return wasActive?"앞선 다운로드가 끝나면 시작해요":kind+" 다운로드를 시작했어요. 파일은 보관함에서 확인할 수 있어요";
+        return wasActive?"앞선 다운로드가 끝나면 시작해요":kind+"을 받기 시작했어요. 파일은 보관함에서 확인할 수 있어요";
     }
     static synchronized String retry(Context context,String id){
         if(!AppSettings.downloadWifiAllowed(context))return "Wi-Fi에 연결한 뒤 다시 시도해 주세요";
@@ -265,7 +265,7 @@ public final class OfflineDownloadService extends Service {
             if(reason==null||!(reason.startsWith("Wi-Fi")||reason.contains("공간이 부족해요")||
                 NO_AUDIO.equals(reason)||UNSUPPORTED_AUDIO.equals(reason)))
                 reason="잠시 후 다시 시도해 주세요.";
-            result=cancelled&&!shuttingDown?"다운로드 취소됨":shuttingDown?
+            result=cancelled&&!shuttingDown?"다운로드를 취소했어요":shuttingDown?
                 "다운로드가 중단됐어요. 다시 시도해 주세요.":"다운로드 실패 · "+reason;
             android.util.Log.e("LogosboxOffline","DOWNLOAD_FAILED id="+job.id+" audioOnly="+job.audioOnly()+
                 " title="+job.title+" kind="+transferKind+" reason="+reason,error);
@@ -374,7 +374,7 @@ public final class OfflineDownloadService extends Service {
         if(ongoing){
             if(!activeJobId.isEmpty()){
                 Intent cancel=new Intent(this,OfflineDownloadService.class).setAction(CANCEL).putExtra("job_id",activeJobId);
-                b.addAction(android.R.drawable.ic_delete,"취소",PendingIntent.getService(this,ID+2,cancel,flags));
+                b.addAction(android.R.drawable.ic_delete,"저장 없이 취소",PendingIntent.getService(this,ID+2,cancel,flags));
             }
         }else b.setAutoCancel(true);
         return b.build();

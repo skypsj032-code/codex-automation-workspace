@@ -343,7 +343,7 @@ services='''
                   android:taskAffinity="yonsei_church.yonsei.tv.mod.recordingConfirm"
                   android:excludeFromRecents="true"
                   android:theme="@android:style/Theme.Material.Light.Dialog.NoActionBar"
-                  android:label="녹화·녹음 취소" />
+                  android:label="저장 없이 취소" />
         <service android:name="com.church.recordmod.OfflineDownloadService"
                  android:exported="false" android:foregroundServiceType="dataSync" />
         <service android:name="com.church.recordmod.NotebookWorkService"

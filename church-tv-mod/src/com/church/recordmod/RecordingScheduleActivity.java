@@ -187,7 +187,7 @@ public final class RecordingScheduleActivity extends Activity {
                 chosen.set(Calendar.SECOND,0);
                 render();
             }catch(Exception e){
-                new AlertDialog.Builder(this).setTitle("예약할 수 없습니다")
+                new AlertDialog.Builder(this).setTitle("예약할 수 없어요")
                     .setMessage(e.getMessage()).setPositiveButton("확인",null).show();
             }
         });
@@ -255,7 +255,7 @@ public final class RecordingScheduleActivity extends Activity {
             }
         });
         root.addView(battery,block(2,7));
-        root.addView(label("Wi-Fi 전용 녹화가 켜져 있으면 모바일 데이터에서 자동 녹화가 시작되지 않습니다. 인터넷·배터리 상태와 방송 서버에 따라 지연될 수 있습니다.",
+        root.addView(label("Wi-Fi 전용 녹화가 켜져 있으면 모바일 데이터에서 자동 녹화가 시작되지 않아요. 인터넷·배터리 상태와 방송 서버에 따라 늦어질 수 있어요.",
             12,AppleStyle.SECONDARY),block(7,0));
     }
     private TextView formValue(LinearLayout form,String title,Runnable click){

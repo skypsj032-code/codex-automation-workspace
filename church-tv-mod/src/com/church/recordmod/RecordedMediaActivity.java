@@ -120,7 +120,7 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
         name=i.getStringExtra(EXTRA_FILENAME);
         if(name==null)name="녹화 파일";
         if(raw==null || raw.isEmpty()){
-            Toast.makeText(this,"저장된 파일 경로를 찾을 수 없습니다",Toast.LENGTH_LONG).show();
+            Toast.makeText(this,"저장된 파일 경로를 찾을 수 없어요",Toast.LENGTH_LONG).show();
             finish();return;
         }
         saved=Uri.parse(raw);
@@ -237,7 +237,7 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
             LogosIcons.start(toggle,LogosIcons.Icon.PLAY);
             toggle.setOnClickListener(v->{
                 if(audio==null || preparing){
-                    Toast.makeText(this,"음성 파일을 여는 중입니다",Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this,"음성 파일을 열고 있어요",Toast.LENGTH_SHORT).show();
                     return;
                 }
                 try{
@@ -310,14 +310,14 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
         actions.setOrientation(LinearLayout.HORIZONTAL);
         actions.setGravity(Gravity.CENTER_VERTICAL);
         if(!audioFile){
-            Button pip=button("작은창");
+            Button pip=button("작은 화면");
             LogosIcons.start(pip, LogosIcons.Icon.PIP);
             AppleStyle.quietAction(pip,false);
             pip.setOnClickListener(v->{
                 if(Build.VERSION.SDK_INT<26)return;
                 try{enterPictureInPictureMode(new PictureInPictureParams.Builder()
                     .setAspectRatio(new Rational(16,9)).build());}
-                catch(Exception e){Toast.makeText(this,"작은창 설정을 확인해 주세요",
+                catch(Exception e){Toast.makeText(this,"작은 화면 설정을 확인해 주세요",
                     Toast.LENGTH_SHORT).show();}
             });
             actions.addView(pip,new LinearLayout.LayoutParams(0,dp(47),1));
@@ -342,12 +342,12 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
                 public void togglePlayback(){toggleSavedVideo();}
                 public void openPip(){
                     if(Build.VERSION.SDK_INT<26){
-                        Toast.makeText(RecordedMediaActivity.this,"이 기기는 작은창을 지원하지 않아요",Toast.LENGTH_SHORT).show();
+                        Toast.makeText(RecordedMediaActivity.this,"이 기기는 작은 화면을 지원하지 않아요",Toast.LENGTH_SHORT).show();
                         return;
                     }
                     try{enterPictureInPictureMode(new PictureInPictureParams.Builder()
                         .setAspectRatio(new Rational(16,9)).build());}
-                    catch(Exception e){Toast.makeText(RecordedMediaActivity.this,"작은창 설정을 확인해 주세요",Toast.LENGTH_SHORT).show();}
+                    catch(Exception e){Toast.makeText(RecordedMediaActivity.this,"작은 화면 설정을 확인해 주세요",Toast.LENGTH_SHORT).show();}
                 }
                 public void toggleListening(){}
                 public void recordVideo(){}
@@ -420,7 +420,7 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
                     recoveredVideo=null;
                 }
             }catch(Exception error){
-                Toast.makeText(this,"작은창을 시작하지 못했어요",Toast.LENGTH_SHORT).show();
+                Toast.makeText(this,"작은 화면을 열지 못했어요",Toast.LENGTH_SHORT).show();
             }
         }
         stopAll();
@@ -675,7 +675,7 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
         final Uri original=saved;
         final String originalMime=mime,originalName=name;
         android.util.Log.w("LogosboxRecordPlayer","Retrying saved video what="+what+" extra="+extra);
-        if(status!=null)status.setText("영상을 다시 열고 있어요. 원본 파일은 그대로 유지됩니다.");
+        if(status!=null)status.setText("영상을 다시 열고 있어요. 원본 파일은 그대로 있어요.");
         Thread repair=new Thread(()->{
             SavedPlaybackRecovery.Result result=null;
             try{
@@ -723,7 +723,7 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
             Uri shareUri=RecordingShare.uriFor(this,saved,display,mime);
             startActivity(Intent.createChooser(
                 RecordingShare.sendIntent(this,shareUri,display,mime),"녹화 파일 공유"));
-        }catch(Exception e){Toast.makeText(this,"공유할 앱을 찾지 못했습니다",Toast.LENGTH_SHORT).show();}
+        }catch(Exception e){Toast.makeText(this,"공유할 앱을 찾지 못했어요",Toast.LENGTH_SHORT).show();}
     }
     private void openExternal(){
         try{
@@ -732,7 +732,7 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
             open.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             open.setClipData(ClipData.newUri(getContentResolver(),name,saved));
             startActivity(Intent.createChooser(open,"영상/음성 앱 선택"));
-        }catch(Exception e){Toast.makeText(this,"이 파일을 지원하는 앱이 없습니다",Toast.LENGTH_SHORT).show();}
+        }catch(Exception e){Toast.makeText(this,"이 파일을 지원하는 앱이 없어요",Toast.LENGTH_SHORT).show();}
     }
     private void stopAll(){
         userPaused=true;

@@ -98,10 +98,10 @@ public final class SetupGuideActivity extends Activity {
     private void refresh() {
         checklist.removeAllViews();
         addRow("배터리 최적화 끄기", RequiredSetup.batteryDone(this),
-            "절전 모드에서도 백그라운 재생·녹음이 유지되도록 배터리 최적화를 끕니다.");
+            "절전 모드에서도 백그라운드 재생·녹음을 이어 가려면 배터리 최적화를 꺼 주세요.");
         if (Build.VERSION.SDK_INT >= 33)
             addRow("알림 허용", RequiredSetup.notificationsDone(this),
-                "녹화·다운로드·재생 알림을 받을 수 있게 합니다.");
+                "녹화·다운로드·재생 알림을 받을 수 있어요.");
         boolean done = RequiredSetup.allComplete(this);
         primary.setText(done ? "로고스박스 시작" : "설정하러 가기");
         primary.setContentDescription(primary.getText());

@@ -61,7 +61,7 @@ public final class AppSettings {
         return Math.max(0,value);
     }
     public static void saveWidgetDuration(Context c,int minutes){
-        if(minutes<0)throw new IllegalArgumentException("녹음·녹화 길이는 0분 이상이어야 합니다.");
+        if(minutes<0)throw new IllegalArgumentException("녹음·녹화 길이는 0분 이상이어야 해요.");
         prefs(c).edit().putInt(WIDGET_DURATION_MINUTES,minutes).apply();
         ChurchQuickWidget.updateAll(c);
     }

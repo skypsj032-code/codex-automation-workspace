@@ -139,7 +139,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         }
     }
     private void togglePlayback(){
-        if(!prepared||video==null){toast("재생 연결 중입니다");return;}
+        if(!prepared||video==null){toast("재생을 연결하고 있어요");return;}
         userPaused=video.isPlaying();
         if(userPaused)video.pause();else video.start();
         status.setText(userPaused?"일시정지":audioOnly?"듣기 모드":live?"라이브 재생 중":"영상 재생 중");
@@ -319,7 +319,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         listenPosition.setTypeface(Typeface.MONOSPACE);
         listenDuration.setTypeface(Typeface.MONOSPACE);
         listenSeek=new SeekBar(this);
-        listenSeek.setContentDescription("듣기 재생 위치");
+        listenSeek.setContentDescription("듣기 모드 재생 위치");
         listenSeek.setProgressTintList(android.content.res.ColorStateList.valueOf(AppleStyle.ACCENT));
         listenSeek.setThumbTintList(android.content.res.ColorStateList.valueOf(AppleStyle.ACCENT));
         listenTimeline.addView(listenPosition);
@@ -371,12 +371,12 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         LinearLayout playbackControls=row();
         playbackActions=playbackControls;
         if(AppSettings.enabled(this,AppSettings.PIP_BUTTON)){
-            Button pip=textAction("작은창");
+            Button pip=textAction("작은 화면");
             LogosIcons.start(pip, LogosIcons.Icon.PIP);
             pip.setOnClickListener(v->enterPip());
             addSpacedButton(playbackControls,pip);
         }
-        Button listen=textAction("듣기");
+        Button listen=textAction("듣기 모드");
         listen.setContentDescription("듣기 모드로 전환");
         LogosIcons.start(listen, LogosIcons.Icon.HEADPHONES);
         audioOnlyButton=listen;
@@ -553,12 +553,12 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
     }
     private boolean canRecord(boolean voice){
         if(!AppSettings.enabled(this,voice?AppSettings.AUDIO_RECORD:AppSettings.VIDEO_RECORD)){
-            toast("설정에서 해당 녹화 기능이 꺼져 있습니다");return false;
+            toast("설정에서 해당 녹화 기능이 꺼져 있어요");return false;
         }
         if(!AppSettings.wifiAllowed(this)){
-            toast("Wi-Fi 전용 녹화가 켜져 있습니다");return false;
+            toast("Wi-Fi 전용 녹화가 켜져 있어요");return false;
         }
-        if(!uri.startsWith("http")){toast("영상 주소를 가져오지 못했습니다");return false;}
+        if(!uri.startsWith("http")){toast("영상 주소를 가져오지 못했어요");return false;}
         return true;
     }
     private void startRecord(boolean voice){
@@ -592,7 +592,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
     /** Listening mode preserves the same foreground MediaPlayer and playback position. */
     private void toggleAudio(){
         if(!audioOnly&&!AppSettings.enabled(this,AppSettings.BACKGROUND_AUDIO)){
-            toast("설정에서 화면 꺼짐 음성 재생이 꺼져 있습니다");return;
+            toast("설정에서 화면 꺼짐 음성 재생이 꺼져 있어요");return;
         }
         audioOnly=!audioOnly;
         applyListeningMode();
@@ -667,7 +667,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
             pipCommand(PlaybackSessionService.ACTION_STOP,9812));
         RemoteAction listen=new RemoteAction(
             Icon.createWithResource(this,android.R.drawable.ic_lock_silent_mode_off),
-            "듣기 모드","작은창을 닫고 듣기 모드로 전환",
+            "듣기 모드","작은 화면을 닫고 듣기 모드로 전환",
             pipCommand(PlaybackSessionService.ACTION_PIP_LISTEN,9814));
         b.setActions(Arrays.asList(playPause,listen,stop));
         if(video!=null&&!audioOnly&&video.getWidth()>0&&video.getHeight()>0){
@@ -689,7 +689,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
             PendingIntent intent=PendingIntent.getBroadcast(this,9813,closeIntent,flags);
             b.setCloseAction(new RemoteAction(
                 Icon.createWithResource(this,android.R.drawable.ic_menu_close_clear_cancel),
-                "작은창 닫기","작은창을 닫고 재생을 종료합니다",intent));
+                "작은 화면 닫기","작은 화면을 닫고 재생을 종료해요",intent));
         }
         return b.build();
     }
@@ -743,7 +743,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
                 else if(which==3)navigateTo(new Intent(this,SettingsActivity.class));
                 else if(which==4)new android.app.AlertDialog.Builder(this)
                     .setTitle("재생을 종료할까요?")
-                    .setMessage("재생 중인 영상이 완전히 종료됩니다. 녹화 중인 파일 저장에는 영향을 주지 않아요.")
+                    .setMessage("재생 중인 영상이 완전히 종료돼요. 녹화 중인 파일 저장에는 영향을 주지 않아요.")
                     .setNegativeButton("취소",null)
                     .setPositiveButton("재생 종료",(d,w)->{
                         userStopped=true;
@@ -796,9 +796,9 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
             }catch(Exception ignored){pipTransition=false;}
         }
         if(!entered && !AppSettings.enabled(this,AppSettings.PIP_HOME)){
-            toast("작은창이 꺼져 있어요. 영상 소리는 계속 재생됩니다");
+            toast("작은 화면이 꺼져 있어요. 영상 소리는 계속 재생돼요");
         }else if(!entered) {
-            toast("휴대폰 설정에서 작은창을 허용해 주세요. 소리는 계속 재생됩니다");
+            toast("휴대폰 설정에서 작은 화면을 허용해 주세요. 소리는 계속 재생돼요");
         }
         try{LogosMotion.start(this,target);}
         catch(Exception e){toast("화면을 열지 못했어요.");}
@@ -829,14 +829,14 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
     }
 
     private void enterPip(){
-        if(Build.VERSION.SDK_INT<26){toast("이 기기는 작은창을 지원하지 않아요");return;}
-        if(!AppSettings.enabled(this,AppSettings.PIP_BUTTON)){toast("설정에서 작은창 버튼을 켜 주세요");return;}
-        if(audioOnly){toast("듣기 모드에서는 작은창이 필요하지 않아요");return;}
+        if(Build.VERSION.SDK_INT<26){toast("이 기기는 작은 화면을 지원하지 않아요");return;}
+        if(!AppSettings.enabled(this,AppSettings.PIP_BUTTON)){toast("설정에서 작은 화면 버튼을 켜 주세요");return;}
+        if(audioOnly){toast("듣기 모드에서는 작은 화면이 필요하지 않아요");return;}
         if(inPip)return;
         try{
             boolean success=enterPictureInPictureMode(pipParams(false));
-            if(!success)toast("작은창을 열지 못했습니다");
-        }catch(Exception e){toast("작은창 권한을 확인해 주세요");}
+            if(!success)toast("작은 화면을 열지 못했어요");
+        }catch(Exception e){toast("작은 화면 권한을 확인해 주세요");}
     }
     @Override protected void onUserLeaveHint(){
         super.onUserLeaveHint();

@@ -200,7 +200,7 @@ final class FullscreenPlayer {
             Button listen=button("듣기", "듣기 모드로 전환");
             listen.setOnClickListener(v->{exit();host.toggleListening();});addButton(actions,listen,-1);
         }
-        Button small=button("작은창", "작은창으로 보기");
+        Button small=button("작은창", "작은 화면으로 보기");
         LogosIcons.start(small,LogosIcons.Icon.PIP);
         small.setOnClickListener(v->host.openPip());addButton(actions,small,-1);
         Button settings=button("설정", "전체화면 재생 설정");
@@ -340,7 +340,7 @@ final class FullscreenPlayer {
         boolean playing=false;try{playing=host.player()!=null&&host.player().isPlaying();}catch(Exception ignored){}
         LogosIcons.show(play,playing?LogosIcons.Icon.PAUSE:LogosIcons.Icon.PLAY);
         play.setContentDescription(playing?"일시정지":"재생");
-        if(host.isLive()){time.setText("실시간");label.setText("");}
+        if(host.isLive()){time.setText("라이브");label.setText("");}
         else if(!draggingSeek){
             int d=duration(),p=position();time.setText(format(p));label.setText(d>0?format(d):"--:--");
             seek.setProgress(d>0?(int)Math.min(1000,1000L*p/d):0);
@@ -361,7 +361,7 @@ final class FullscreenPlayer {
         }
     }
     private void skip(int amount){
-        if(!canSeek()){message(host.isLive()?"실시간 방송은 이동할 수 없어요":"이 영상은 이동을 지원하지 않아요");return;}
+        if(!canSeek()){message(host.isLive()?"라이브에서는 재생 위치를 바꿀 수 없어요":"이 영상은 이동을 지원하지 않아요");return;}
         int d=duration();long target=(long)position()+amount;
         host.player().seekTo((int)Math.max(0,Math.min((long)d,target)));
         message(amount<0?"10초 뒤로":"10초 앞으로");updateControls();scheduleHide();
@@ -435,7 +435,7 @@ final class FullscreenPlayer {
             if(!host.mediaPlayer().isPlaying()){
                 message("영상을 재생한 뒤 속도를 바꿔 주세요");scheduleHide();return;
             }
-        }catch(Exception ignored){message("재생 연결 중입니다");scheduleHide();return;}
+        }catch(Exception ignored){message("재생을 연결하고 있어요");scheduleHide();return;}
         String[] choices={"1배속","1.25배속","1.5배속","2배속"};
         float[] speeds={1f,1.25f,1.5f,2f};
         new AlertDialog.Builder(activity).setTitle("재생 속도").setItems(choices,(d,index)->{

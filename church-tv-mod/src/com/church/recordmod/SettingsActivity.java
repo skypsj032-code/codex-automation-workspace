@@ -86,13 +86,13 @@ public class SettingsActivity extends Activity {
         selection("기본 화면 방향","orientation",
             new String[]{"세로 화면","가로 화면","자동 회전 (기본)"},
             new String[]{"portrait","landscape","auto"},
-            "일반 화면에 적용됩니다. 전체화면에서는 가로로 볼 수 있어요.");
+            "일반 화면에 적용돼요. 전체화면에서는 가로로 볼 수 있어요.");
         toggle("화면을 꺼도 소리 재생","background_audio",true,
             "화면을 잠가도 듣던 방송이 이어져요.");
-        toggle("홈으로 나가면 작은창으로 보기","pip_home",true,
-            "앱을 나가면 영상을 작은창으로 계속 봐요.");
-        toggle("플레이어에 작은창 버튼 표시","pip_button",true,
-            "재생 화면에서 작은창을 직접 열 수 있어요.");
+        toggle("홈으로 나가면 작은 화면으로 보기","pip_home",true,
+            "앱을 나가면 영상을 작은 화면으로 계속 봐요.");
+        toggle("플레이어에 작은 화면 버튼 표시","pip_button",true,
+            "재생 화면에서 작은 화면을 직접 열 수 있어요.");
 
         section("녹화 · 보관함");
         audioLengthButton=RecordingDurationDialog.audioSetting(this);
@@ -116,13 +116,13 @@ public class SettingsActivity extends Activity {
 
         section("라이브 · 예약");
         toggle("방송 시작까지 자동 대기","live_wait",true,
-            "라이브 화면을 열어 두면 방송 시작 여부를 반복 확인합니다.");
+            "라이브 화면을 열어 두면 방송이 시작됐는지 계속 확인해요.");
         selection("방송 확인 간격","live_interval",
             new String[]{"10초","20초 (기본)","30초","60초","120초"},
             new String[]{"10","20","30","60","120"},
-            "기본값 20초를 권장합니다.");
+            "기본값인 20초를 권장해요.");
         toggle("자동 예약 녹화 사용","schedule_enabled",true,
-            "예약 시각에 녹화를 시도합니다. 꺼도 기존 예약은 유지됩니다.");
+            "예약 시각에 녹화를 시도해요. 이 설정을 꺼도 기존 예약은 유지돼요.");
         Button planner=AppleStyle.button(this,"녹화 예약 관리",false);
         planner.setOnClickListener(v->LogosMotion.start(this,
             new android.content.Intent(this,RecordingScheduleActivity.class)));
@@ -137,7 +137,7 @@ public class SettingsActivity extends Activity {
         selection("라이브 입장 시 자동 녹화","live_auto_record",
             new String[]{"자동 녹화 안 함 (기본)","라이브 영상 녹화","라이브 음성만 녹음"},
             new String[]{"off","video","audio"},
-            "라이브 영상이 열렸을 때만 녹화를 시도합니다.");
+            "라이브 영상이 열렸을 때만 녹화를 시도해요.");
 
         LinearLayout settingsList=root;
         LinearLayout advanced=new LinearLayout(this);
@@ -160,13 +160,13 @@ public class SettingsActivity extends Activity {
         selection("영상 재생 방식","playback_engine",
             new String[]{"휴대폰 전용 플레이어 (권장)","기존 TV용 플레이어"},
             new String[]{"mobile","tv"},
-            "TV용 플레이어는 모바일 화면과 일부 녹화 기능이 다를 수 있습니다.");
+            "TV용 플레이어는 모바일 화면과 일부 녹화 기능이 다를 수 있어요.");
         selection("영상 녹화 파일 형식","video_format",
             new String[]{"가능하면 MP4로 저장","방송과 같은 형식으로 저장"},
             new String[]{"mp4","ts"},
             "방송과 같은 형식으로 저장하면 일부 휴대폰에서 재생이 어려울 수 있어요.");
         toggle("추가 플레이어 조작 표시","show_controls",true,
-            "재생 화면에 작은창과 녹화 옵션을 표시해요.");
+            "재생 화면에 작은 화면과 녹화 옵션을 표시해요.");
         root=settingsList;
         if(android.os.Build.VERSION.SDK_INT>=33 &&
             checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=
@@ -193,7 +193,7 @@ public class SettingsActivity extends Activity {
         reset.setTextColor(AppleStyle.ACCENT);
         reset.setOnClickListener(v -> new AlertDialog.Builder(this)
             .setTitle("설정을 초기화할까요?")
-            .setMessage("기본 재생·녹화 설정으로 돌아갑니다. 녹화 파일은 삭제되지 않아요.")
+            .setMessage("기본 재생·녹화 설정으로 돌아가요. 녹화 파일은 삭제되지 않아요.")
             .setNegativeButton("취소",null)
             .setPositiveButton("초기화",(dialog,which)->{
                 AppSettings.prefs(this).edit().clear().apply();
@@ -207,7 +207,7 @@ public class SettingsActivity extends Activity {
         root.addView(reset,full());
         TextView foot=makeText(
             "방송과 휴대폰에 따라 일부 영상은 저장하거나 재생하기 어려울 수 있어요. "+
-            "저장한 파일은 보관함에서 확인할 수 있습니다.",
+            "저장한 파일은 보관함에서 확인할 수 있어요.",
             12,AppleStyle.SECONDARY);
         foot.setPadding(dp(3),dp(15),dp(3),dp(8));
         root.addView(foot,full());
@@ -234,7 +234,7 @@ public class SettingsActivity extends Activity {
             });
         }
         card.addView(choices,full());
-        TextView detail=makeText("자동을 선택하면 휴대폰 화면 설정을 따라 바뀝니다.",12,AppleStyle.SECONDARY);
+        TextView detail=makeText("자동을 선택하면 휴대폰 화면 설정을 따라 바뀌어요.",12,AppleStyle.SECONDARY);
         detail.setPadding(dp(3),dp(6),dp(3),0);
         card.addView(detail,full());
         LinearLayout.LayoutParams margin=full();margin.bottomMargin=dp(7);

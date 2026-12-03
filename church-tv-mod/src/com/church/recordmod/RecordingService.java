@@ -186,8 +186,8 @@ public class RecordingService extends Service {
         if(running||activeNow||task!=null){
             int skipped=intent.getIntExtra(EXTRA_SCHEDULE_ID,-1);
             if(skipped>=0)ScheduledRecordingManager.reportSkipped(this,skipped,
-                "다른 녹화가 진행 중이거나 저장 중이어서 예약을 시작하지 못했습니다");
-            abortStartWithoutCapture("다른 녹화가 진행 중입니다");
+                "다른 녹화가 진행 중이거나 저장 중이어서 예약을 시작하지 못했어요");
+            abortStartWithoutCapture("다른 녹화가 진행 중이에요");
             return START_NOT_STICKY;
         }
         final String url=intent.getStringExtra(EXTRA_URL);
@@ -205,26 +205,26 @@ public class RecordingService extends Service {
         // Widget duration is timed separately after the live stream opens.
         scheduledStopMillis=scheduleId>=0?liveWaitDeadlineMillis:0;
         if(scheduleId>=0 && !AppSettings.enabled(this,AppSettings.SCHEDULE_ENABLED)){
-            abortStartWithoutCapture("자동 예약 녹화가 설정에서 꺼져 있습니다");
+            abortStartWithoutCapture("자동 예약 녹화가 설정에서 꺼져 있어요");
             return START_NOT_STICKY;
         }
         if(!resolveLive &&
            (url==null||!(url.startsWith("https://")||url.startsWith("http://")))) {
-            abortStartWithoutCapture("녹화할 방송 주소가 없습니다");
+            abortStartWithoutCapture("녹화할 방송 주소가 없어요");
             return START_NOT_STICKY;
         }
         if(!AppSettings.wifiAllowed(this)){
-            abortStartWithoutCapture("Wi-Fi 전용 녹화 설정으로 시작되지 않았습니다");
+            abortStartWithoutCapture("Wi-Fi 전용 녹화 설정으로 시작하지 못했어요");
             return START_NOT_STICKY;
         }
         recordingAudioNow=MODE_AUDIO.equals(intent.getStringExtra(EXTRA_MODE));
         completedWasAudio=recordingAudioNow;
         if(recordingAudioNow && !AppSettings.enabled(this,AppSettings.AUDIO_RECORD)){
-            abortStartWithoutCapture("설정에서 라이브 음성 녹음이 꺼져 있습니다");
+            abortStartWithoutCapture("설정에서 라이브 음성 녹음이 꺼져 있어요");
             return START_NOT_STICKY;
         }
         if(!recordingAudioNow && !AppSettings.enabled(this,AppSettings.VIDEO_RECORD)){
-            abortStartWithoutCapture("설정에서 라이브 영상 녹화가 꺼져 있습니다");
+            abortStartWithoutCapture("설정에서 라이브 영상 녹화가 꺼져 있어요");
             return START_NOT_STICKY;
         }
         startWallClock=System.currentTimeMillis();

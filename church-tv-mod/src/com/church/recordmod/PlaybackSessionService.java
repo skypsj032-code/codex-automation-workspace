@@ -190,12 +190,12 @@ public final class PlaybackSessionService extends Service {
             return START_NOT_STICKY;
         }
         if(ACTION_PIP_LISTEN.equals(action)){
-            if(currentUrl==null){abortForegroundExit("재생 중인 영상이 없습니다");return START_NOT_STICKY;}
+            if(currentUrl==null){abortForegroundExit("재생 중인 영상이 없어요");return START_NOT_STICKY;}
             listenFromPip();return START_STICKY;
         }
         if(ACTION_RECORD_VIDEO.equals(action)||ACTION_RECORD_AUDIO.equals(action)){
             recordFromNotification(ACTION_RECORD_AUDIO.equals(action));
-            if(currentUrl==null){abortForegroundExit("재생 중인 영상이 없습니다");return START_NOT_STICKY;}
+            if(currentUrl==null){abortForegroundExit("재생 중인 영상이 없어요");return START_NOT_STICKY;}
             return START_STICKY;
         }
         if(ACTION_PAUSE.equals(action)){
@@ -211,7 +211,7 @@ public final class PlaybackSessionService extends Service {
         if(ACTION_PLAY.equals(action)){
             String url=intent.getStringExtra(EXTRA_URL);
             if(!PlaybackSource.supported(url)){
-                abortForegroundExit("재생할 수 없는 주소입니다");
+                abortForegroundExit("재생할 수 없는 주소예요");
                 return START_NOT_STICKY;
             }
             boolean handoff=intent.getBooleanExtra(EXTRA_SAVED,false);

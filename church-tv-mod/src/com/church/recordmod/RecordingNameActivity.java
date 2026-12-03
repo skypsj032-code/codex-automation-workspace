@@ -363,7 +363,7 @@ final class RecordingNames {
         if(base.length()==0)throw new IOException("이름을 입력해 주세요");
         String target=base+ext;
         String key=pending.optString("uri","");
-        if(key.length()==0)throw new IOException("저장된 파일 주소가 없습니다");
+        if(key.length()==0)throw new IOException("저장된 파일 주소가 없어요");
         Uri uri=Uri.parse(key);
         Long preserve=RecordingNamePolicy.recordedInstantFromAutoName(old);
         if(preserve==null)preserve=mediaStoreAddedMillis(c,uri);
@@ -377,7 +377,7 @@ final class RecordingNames {
                 try {
                     if(c.getContentResolver().update(uri,change,null,null)<1)
                         throw new IOException("파일명 변경 권한을 확인해 주세요");
-                }catch(SecurityException ex){throw new IOException("파일명 변경 권한이 없습니다",ex);}
+                }catch(SecurityException ex){throw new IOException("파일 이름을 바꿀 권한이 없어요",ex);}
             }else if("file".equals(uri.getScheme())){
                 File previous=new File(uri.getPath());
                 File destination=new File(previous.getParentFile(),target);

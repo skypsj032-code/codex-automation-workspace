@@ -94,19 +94,19 @@ public final class ScheduledRecordingManager {
             throw new IllegalArgumentException("현재 시각 이후로 예약해 주세요.");
         if(duration<1)throw new IllegalArgumentException("예약 길이는 1분 이상으로 입력해 주세요.");
         if(!ONCE.equals(repeat)&&!DAILY.equals(repeat)&&!WEEKLY.equals(repeat))
-            throw new IllegalArgumentException("반복 설정이 잘못됐습니다.");
+            throw new IllegalArgumentException("반복 설정이 잘못됐어요.");
         if(!ONCE.equals(repeat)&&at+duration*60000L>SchedulePolicy.nextOccurrence(at,repeat,at))
             throw new IllegalArgumentException("다음 반복 예약과 시간이 겹쳐요. 길이를 줄이거나 한 번만 예약해 주세요.");
         if(!"video".equals(mode)&&!RecordingService.MODE_AUDIO.equals(mode))
-            throw new IllegalArgumentException("녹화 종류가 잘못됐습니다.");
+            throw new IllegalArgumentException("녹화 종류가 잘못됐어요.");
         List<Job> jobs=list(c);
         if(jobs.size()>=MAX_JOBS)
-            throw new IllegalArgumentException("예약은 최대 "+MAX_JOBS+"개까지 가능합니다.");
+            throw new IllegalArgumentException("예약은 최대 "+MAX_JOBS+"개까지 할 수 있어요.");
         long now=System.currentTimeMillis();
         for(Job existing:jobs){
             if(SchedulePolicy.overlaps(at,duration,repeat,existing.atMillis,
                     existing.durationMinutes,existing.repeat,now))
-                throw new IllegalArgumentException("기존 예약과 녹화 시간이 겹칩니다. 기존 예약을 확인해 주세요.\n"+
+                throw new IllegalArgumentException("기존 예약과 녹화 시간이 겹쳐요. 기존 예약을 확인해 주세요.\n"+
                     existing.description());
         }
         int id=prefs(c).getInt(NEXT_ID,0)+1;
@@ -191,12 +191,12 @@ public final class ScheduledRecordingManager {
         if(latestDue<=0||now+1500L<latestDue ||
             now>latestDue+j.durationMinutes*60000L){
             if(latestDue>0&&now>latestDue+j.durationMinutes*60000L)
-                reportSkipped(context,id,"예약 시간이 지나 녹화하지 못했습니다");
+                reportSkipped(context,id,"예약 시간이 지나 녹화하지 못했어요");
             armNext(context,j,now);
             return;
         }
         if(RecordingService.activeNow){
-            reportSkipped(context,id,"다른 녹화가 진행 중이어서 예약을 시작하지 못했습니다");
+            reportSkipped(context,id,"다른 녹화가 진행 중이어서 예약을 시작하지 못했어요");
             armNext(context,j,now+1000);
             notifyNext(context);
             return;
@@ -214,7 +214,7 @@ public final class ScheduledRecordingManager {
         i.putExtra(RecordingService.EXTRA_SCHEDULE_ID,j.id);
         if(!ForegroundServiceStarts.launch(context,i)){
             android.util.Log.e("ChurchSchedule","Scheduled foreground recording start denied");
-            reportSkipped(context,id,"휴대폰에서 예약 녹화를 시작하지 못했습니다");
+            reportSkipped(context,id,"휴대폰에서 예약 녹화를 시작하지 못했어요");
             ChurchQuickWidget.updateAll(context);
         }
     }

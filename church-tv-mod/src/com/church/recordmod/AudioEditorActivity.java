@@ -387,7 +387,7 @@ public final class AudioEditorActivity extends Activity {
         showEditor(false);
         filename.setText("파일을 여는 중… · "+sourceName);
         waveformStatus.setText("파일 정보를 확인하고 있어요...");
-        status.setText("파일을 여는 중입니다...");
+        status.setText("파일을 열고 있어요…");
         busy=true;exportButton.setEnabled(false);shareButton.setEnabled(false);
         analysis=waveformJobs.submit(()->{
             try{
@@ -655,20 +655,20 @@ public final class AudioEditorActivity extends Activity {
             if(waveform.startMs()>0||waveform.endMs()<durationMs){
                 new AlertDialog.Builder(this).setTitle("선택 구간을 먼저 저장해 주세요")
                     .setMessage("현재 선택한 구간을 저장한 뒤 NotebookLM으로 보낼 수 있어요.")
-                    .setNegativeButton("취소",null)
+                    .setNegativeButton("저장 없이 취소",null)
                     .setPositiveButton("선택 구간 저장",(d,w)->saveTrim()).show();
                 return;
             }
             final Uri original=source;
             final String originalName=sourceName;
             new AlertDialog.Builder(this).setTitle("원본 전체를 보낼까요?")
-                .setMessage(originalName+"\n\nNotebookLM 앱에서 노트북 선택과 업로드를 진행합니다.")
+                .setMessage(originalName+"\n\nNotebookLM 앱에서 노트북을 선택하고 업로드해 주세요.")
                 .setNegativeButton("취소",null)
                 .setPositiveButton("원본 보내기",(d,w)->{
                     try{
                         String mime=getContentResolver().getType(original);
                         LogosMotion.start(this,NotebookShare.mediaIntent(this,original,mime,originalName));
-                    }catch(Exception error){toast("원본 파일을 열 수 없습니다");}
+                    }catch(Exception error){toast("원본 파일을 열 수 없어요");}
                 }).show();
             return;
         }

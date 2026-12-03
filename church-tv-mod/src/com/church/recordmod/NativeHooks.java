@@ -93,7 +93,7 @@ public final class NativeHooks {
             @Override public void onClick(View v){
                 if(RecordingService.activeNow) {
                     if(RecordingService.recordingAudioNow) {
-                        toast(activity,"음성 녹음 중입니다. 알림창에서 먼저 중지해 주세요");
+                        toast(activity,"음성 녹음 중이에요. 알림창에서 먼저 중지해 주세요");
                         return;
                     }
                     stopRecording(activity);rec.setText("영상 녹화");
@@ -101,7 +101,7 @@ public final class NativeHooks {
                     return;
                 }
                 String url=resolveCurrentUrl(activity);
-                if(url==null){toast(activity,"영상 주소를 찾지 못했습니다");return;}
+                if(url==null){toast(activity,"영상 주소를 찾지 못했어요");return;}
                 if(startRecording(activity,url,false)){
                     rec.setText("영상 녹화 중지");
                     LogosIcons.start(rec,LogosIcons.Icon.STOP);
@@ -122,7 +122,7 @@ public final class NativeHooks {
             @Override public void onClick(View v){
                 if(RecordingService.activeNow){
                     if(!RecordingService.recordingAudioNow) {
-                        toast(activity,"영상 녹화 중입니다. 알림창에서 먼저 중지해 주세요");
+                        toast(activity,"영상 녹화 중이에요. 알림창에서 먼저 중지해 주세요");
                         return;
                     }
                     stopRecording(activity);voice.setText("음성 녹음");
@@ -187,7 +187,7 @@ public final class NativeHooks {
 
     private static boolean startRecording(Activity a,String url,boolean audioOnly){
         if(!AppSettings.wifiAllowed(a)){
-            toast(a,"설정에서 Wi-Fi 전용 녹화가 켜져 있습니다");return false;
+            toast(a,"설정에서 Wi-Fi 전용 녹화가 켜져 있어요");return false;
         }
         if(audioOnly && !AppSettings.enabled(a,AppSettings.AUDIO_RECORD))return false;
         if(!audioOnly && !AppSettings.enabled(a,AppSettings.VIDEO_RECORD))return false;
@@ -246,8 +246,8 @@ public final class NativeHooks {
                     android.content.res.Configuration.ORIENTATION_PORTRAIT?
                     new Rational(16,9):new Rational(16,9)).build());
             pipRequested=ok;
-            if (!ok) toast(a,"작은창 전환이 거부됐습니다");
-        } catch(Exception e){pipRequested=false;toast(a,"작은창 오류: "+e.getClass().getSimpleName());}
+            if (!ok) toast(a,"작은 화면으로 전환하지 못했어요");
+        } catch(Exception e){pipRequested=false;toast(a,"작은 화면을 열지 못했어요. "+e.getClass().getSimpleName());}
     }
 
     public static void onAppPause(Activity a) {

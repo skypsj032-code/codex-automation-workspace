@@ -21,7 +21,7 @@ public final class NotebookShare {
     public static boolean shareAudio(Activity activity, Uri uri,
                                      String mime, String displayName) {
         if (uri == null) {
-            Toast.makeText(activity, "선택된 음성 파일이 없습니다", Toast.LENGTH_SHORT).show();
+            Toast.makeText(activity, "선택한 음성 파일이 없어요", Toast.LENGTH_SHORT).show();
             return false;
         }
         boolean sent=tryShareAudio(activity,uri,mime,displayName);

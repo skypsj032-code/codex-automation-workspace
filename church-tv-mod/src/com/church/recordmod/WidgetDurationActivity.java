@@ -133,9 +133,9 @@ public final class WidgetDurationActivity extends Activity {
         waitInput=integerInput(AppSettings.widgetWaitMinutes(this),"0 = 즉시 확인만");
         root.addView(waitInput,margins(0,8));
         TextView waitDesc=label(
-            "방송을 아직 열지 않았다면 이 시간 동안 서버 상태를 확인합니다. "+
-            "0분은 즉시 한 번만 확인하며, 이 시간은 녹화 길이에 포함되지 않습니다.\n"+
-            "최대 120분까지 설정할 수 있습니다.",
+            "방송이 아직 시작되지 않았다면 이 시간 동안 서버 상태를 확인해요. "+
+            "0분으로 설정하면 즉시 한 번만 확인해요. 대기 시간은 녹화 길이에 포함되지 않아요.\n"+
+            "최대 120분까지 설정할 수 있어요.",
             12,AppleStyle.SECONDARY);
         root.addView(waitDesc,margins(0,16));
 
@@ -146,7 +146,7 @@ public final class WidgetDurationActivity extends Activity {
         root.addView(currently,margins(0,12));
         if(RecordingService.activeNow){
             root.addView(label(
-                "현재 녹화는 진행 중입니다. 이 화면에서 변경한 길이는 다음 녹화부터 적용돼요.",
+                "현재 녹화가 진행 중이에요. 이 화면에서 변경한 길이는 다음 녹화부터 적용돼요.",
                 12,AppleStyle.ACCENT),margins(0,12));
         }
 
