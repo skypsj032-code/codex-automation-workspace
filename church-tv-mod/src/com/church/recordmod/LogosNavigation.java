@@ -17,6 +17,7 @@ import android.widget.TextView;
  * Secondary destinations like trim/settings use an explicit back arrow.
  */
 public final class LogosNavigation {
+    static final String EXTRA_BOTTOM_TAB="bottom_tab";
     public interface Handler {void open(String tab);}
     private static final String[] IDS={"home","live","library","more"};
     private static final String[] TITLES={"홈","라이브","보관함","영상 검색"};
@@ -47,21 +48,10 @@ public final class LogosNavigation {
                 selected?AppleStyle.ACCENT:AppleStyle.SECONDARY,selected);
             title.setGravity(Gravity.CENTER);
             item.addView(title,new LinearLayout.LayoutParams(-1,-2));
-            if(selected){
-                // The selected tab glides into emphasis without rebuilding the
-                // whole Activity or jumping the content's scroll position.
-                icon.setScaleX(.87f);
-                icon.setScaleY(.87f);
-                icon.setAlpha(.65f);
-                icon.animate().scaleX(1f).scaleY(1f).alpha(1f)
-                    .setDuration(205)
-                    .setInterpolator(new android.view.animation.DecelerateInterpolator())
-                    .start();
-            }
             LinearLayout.LayoutParams slot=new LinearLayout.LayoutParams(0,-2,1);
             item.setOnClickListener(v->{
                 if(handler!=null)handler.open(route);
-                else go(activity,route);
+                else go(activity,route,true);
             });
             bar.addView(item,slot);
         }
@@ -83,6 +73,9 @@ public final class LogosNavigation {
      *  inside the isolated player task.
      */
     public static void go(Activity activity,String tab){
+        go(activity,tab,false);
+    }
+    private static void go(Activity activity,String tab,boolean bottomTab){
         if(activity==null)return;
         boolean library="library".equals(tab);
         if(library && activity instanceof RecordingLibraryActivity)return;
@@ -94,11 +87,18 @@ public final class LogosNavigation {
         // Single Logosbox task: CLEAR_TOP returns to the existing tab rather
         // than recreating the launcher/splash or opening a detached screen.
         i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        if(bottomTab){
+            i.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION);
+            i.putExtra(EXTRA_BOTTOM_TAB,true);
+        }
         android.util.Log.i("LogosboxMotion","ACTIVITY_ROUTE "+tab+" from="+
             activity.getClass().getSimpleName());
-        LogosMotion.start(activity,i);
+        LogosMotion.start(activity,i,!bottomTab);
         if(activity instanceof RecordingLibraryActivity ||
-           activity instanceof RecordedMediaActivity)activity.finish();
+           activity instanceof RecordedMediaActivity){
+            activity.finish();
+            if(bottomTab)activity.overridePendingTransition(0,0);
+        }
     }
     /** Close a detail screen without ever abandoning the app on a root
      *  Activity launched from a widget, notification or Android task restore.

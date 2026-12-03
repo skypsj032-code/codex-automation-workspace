@@ -468,7 +468,7 @@ public final class MobileHomeActivity extends Activity {
         if(intent!=null){
             String tab=intent.getStringExtra("open_tab");
             if("home".equals(tab)||"live".equals(tab)||"more".equals(tab))
-                choose(tab);
+                choose(tab,false,intent.getBooleanExtra(LogosNavigation.EXTRA_BOTTOM_TAB,false));
         }
     }
     @Override public void onResume(){
@@ -891,8 +891,7 @@ public final class MobileHomeActivity extends Activity {
         addTab("kids","어린이");
         addTab("search","검색");
 
-        LogosNavigation.fill(this,bottomTabs,bottomNavTab(),
-            tab->{if(!tab.equals(current))choose(tab);});
+        LogosNavigation.fill(this,bottomTabs,bottomNavTab(),tab->choose(tab,false,true));
     }
     private boolean categorySelected(String code){
         return ("worship".equals(code)&&"sermons".equals(current))||code.equals(current)||(("category".equals(current)||
@@ -965,9 +964,9 @@ public final class MobileHomeActivity extends Activity {
         return null;
     }
     private void transitionContent(boolean forward){
-        transitionContent(forward,null);
+        transitionContent(forward,null,false);
     }
-    private void transitionContent(boolean forward,ScrollView reuse){
+    private void transitionContent(boolean forward,ScrollView reuse,boolean bottomTab){
         if(contentStage==null)return;
         downloadButtons.clear();
         transitionTicket++;
@@ -990,7 +989,6 @@ public final class MobileHomeActivity extends Activity {
             if(outgoing.getParent()==contentStage)contentStage.removeView(outgoing);
             outgoing=findBackdropScroll();
         }
-        android.util.Log.i("LogosboxMotion","TAB_CROSS_SLIDE 220ms forward="+forward);
         for(int i=contentStage.getChildCount()-1;i>=0;i--){
             View child=contentStage.getChildAt(i);
             if(child==outgoing)continue;
@@ -1013,6 +1011,13 @@ public final class MobileHomeActivity extends Activity {
             scroll.addView(page,new ScrollView.LayoutParams(-1,-2));
         }
         contentStage.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
+        if(bottomTab){
+            // ponytail: Swap in the same draw as the header and tab selection.
+            if(outgoing!=null)contentStage.removeView(outgoing);
+            android.util.Log.i("LogosboxMotion","BOTTOM_TAB_SWAP");
+            return;
+        }
+        android.util.Log.i("LogosboxMotion","TAB_CROSS_SLIDE 220ms forward="+forward);
         final float direction=forward?1f:-1f;
         final float offset=dp(26)*direction;
         scroll.setAlpha(1f);
@@ -1062,6 +1067,10 @@ public final class MobileHomeActivity extends Activity {
     }
     /** @param backward true when returning toward a parent tab (system Back). */
     private void choose(String mode,boolean backward){
+        choose(mode,backward,false);
+    }
+    private void choose(String mode,boolean backward,boolean bottomTab){
+        if(bottomTab&&mode.equals(current))return;
         if(homeDrag!=null)homeDrag.cancel();
         if("home".equals(current)&&!"home".equals(mode))pauseHomeLive();
         homeEditing=false;
@@ -1084,8 +1093,12 @@ public final class MobileHomeActivity extends Activity {
         liveFetching=false;
         lastLiveState="";
         handler.removeCallbacks(liveTimer);
-        transitionContent(forward,restoreHome?cachedHomeScroll:null);
+        transitionContent(forward,restoreHome?cachedHomeScroll:null,bottomTab);
         loadCurrentMode(restoreHome);
+        if(bottomTab){
+            rebuildTabs();
+            return;
+        }
         final int job=generation;
         handler.post(()->{
             if(job!=generation||isFinishing())return;
@@ -3749,7 +3762,6 @@ public final class MobileHomeActivity extends Activity {
                         page.removeAllViews();
                         pageHeading("라이브 연결 상태","방송 상태를 확인할 수 없어요");
                         error("인터넷 연결을 확인한 뒤 다시 시도해 주세요.",()->renderLiveWelcome());
-                        LogosMotion.reveal(page);
                     }
                 }else{
                     try{handleLive(new JSONObject(raw));}
@@ -3815,7 +3827,6 @@ public final class MobileHomeActivity extends Activity {
                 again.setOnClickListener(v->fetchLive());
             }
         }
-        LogosMotion.reveal(page);
     }
 
     private String playbackActivityName(){

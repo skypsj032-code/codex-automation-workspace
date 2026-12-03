@@ -17,8 +17,9 @@ final class RecordingLimitPolicy {
         return startedElapsed+(long)limitMinutes*60_000L;
     }
 
-  static boolean reached(long deadlineElapsed,long nowElapsed,long deadlineWall,long nowWall){
-        if(deadlineElapsed>0&&nowElapsed>=deadlineElapsed)return true;
-        return deadlineWall>0&&nowWall>=deadlineWall;
+    static long remainingMillis(long deadlineElapsed,long nowElapsed,long deadlineWall,long nowWall){
+        if(deadlineElapsed>0)return Math.max(0L,deadlineElapsed-nowElapsed);
+        if(deadlineWall>0)return Math.max(0L,deadlineWall-nowWall);
+        return Long.MAX_VALUE;
     }
 }

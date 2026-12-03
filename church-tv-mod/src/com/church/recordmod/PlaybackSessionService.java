@@ -90,7 +90,9 @@ public final class PlaybackSessionService extends Service {
         currentView=new WeakReference<PersistentVideoSurface>(view);
         PlaybackSessionService srv=active;
         if(srv!=null){
-            srv.attach(view.hasSurface()?view.getHolder():null);
+            // Keep the current display until the incoming surface is ready.
+            // Its own destruction callback handles any necessary detach.
+            if(view.hasSurface())srv.attach(view.getHolder());
             srv.dispatchState();
         }
     }
@@ -228,8 +230,8 @@ public final class PlaybackSessionService extends Service {
                 if(handoff){resumePosition=Math.max(0,intent.getIntExtra(EXTRA_POSITION,0));
                     seek(resumePosition);userResume();}
                 // Returning from PiP, settings or home must not restart the stream.
-                attach(currentView.get()==null?surface:
-                    (currentView.get().hasSurface()?currentView.get().getHolder():null));
+                PersistentVideoSurface view=currentView.get();
+                if(view!=null&&view.hasSurface())attach(view.getHolder());
                 dispatchState();
                 ForegroundServiceNotifications.promote(this, NOTIFY_ID, notification(),
                     ForegroundServiceNotifications.TYPE_MEDIA_PLAYBACK);
