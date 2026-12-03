@@ -34,7 +34,7 @@ final class MiniPlaybackBar extends LinearLayout {
     private Bitmap pausedFrame;
     private String pausedUrl;
     private int pausedPosition;
-    private boolean pipLayout,opening;
+    private boolean pipLayout,opening,imeHidden;
     private int openRequest;
     private final Runnable captureThumbnail=this::captureThumbnailNow;
     MiniPlaybackBar(Activity activity){
@@ -191,12 +191,16 @@ final class MiniPlaybackBar extends LinearLayout {
         pausedFrame=null;
         pausedUrl=null;
     }
+    void setImeHidden(boolean hidden){
+        imeHidden=hidden;
+        refresh();
+    }
     void refresh(){
         PlaybackSessionService session=PlaybackSessionService.get();
         boolean active=session!=null&&PlaybackSessionService.hasSession()&&!MobilePlayerActivity.hasActivePip();
         if(!active){clearPausedFrame();resetAfterOpen();releaseSurface();
             MiniPlaybackThumbnail.clear();setVisibility(GONE);return;}
-        setVisibility(VISIBLE);
+        setVisibility(imeHidden&&!pipLayout?GONE:VISIBLE);
         String sessionUrl=PlaybackSessionService.sessionUrl();
         videoHost.setContentDescription(session.isListeningMode()?"듣기 모드 재생 화면 열기":"영상 재생 화면 열기");
         title.setText(session.getTitle());

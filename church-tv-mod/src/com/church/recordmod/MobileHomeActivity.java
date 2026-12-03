@@ -348,7 +348,13 @@ public final class MobileHomeActivity extends Activity {
         }else if("library".equals(initial)){
             libraryState=state;
             choose("library");
-            if(state!=null)libraryBack=state.getString("library_back","home");
+            if(state!=null){
+                libraryBack=state.getString("library_back","home");
+                currentKey=state.getString("theme_home_key","");
+                ybsSection=state.getString("ybs_section","");
+                ybsSearchQuery=state.getString("ybs_search_query","");
+                browseBack=state.getString("theme_home_parent","more");
+            }
         }else if("live".equals(initial)||"more".equals(initial)||"video_menu".equals(initial)||
                  "audio_tools".equals(initial)||isBrowseMode(initial))choose(initial);
         else choose("home");
@@ -478,11 +484,14 @@ public final class MobileHomeActivity extends Activity {
         refreshHomeOnReconnect();
         if("live".equals(current) && !liveOpened && !liveFetching)fetchLive();
         if(homeLiveCheck!=null)handler.post(homeLiveCheck);
-        handler.removeCallbacks(recordingStatusPoll);
-        handler.post(recordingStatusPoll);
+        scheduleRecordingStatus();
         handler.removeCallbacks(miniPlayerPoll);handler.post(miniPlayerPoll);
         handler.removeCallbacks(sermonCatalogPoll);handler.post(sermonCatalogPoll);
         handler.removeCallbacks(searchTrendsPoll);handler.post(searchTrendsPoll);
+    }
+    private void scheduleRecordingStatus(){
+        handler.removeCallbacks(recordingStatusPoll);
+        if(foreground&&"home".equals(current))handler.post(recordingStatusPoll);
     }
     @Override public void onPause(){
         if(homeDrag!=null)homeDrag.cancel();
@@ -786,10 +795,13 @@ public final class MobileHomeActivity extends Activity {
                 if(wideRoot!=null)wideRoot.setBackgroundColor(AppleStyle.CANVAS);
             });
         }
-        ImeChrome.install(this,bottomTabs,navDivider,miniPlayer,
-            ()->inMiniPip,()->{if(miniPlayer!=null)miniPlayer.refresh();},
+        ImeChrome.install(this,bottomTabs,navDivider,()->inMiniPip,
             visible->{
-                imeKeyboardVisible=visible;
+                if(imeKeyboardVisible!=visible){
+                    imeKeyboardVisible=visible;
+                    miniPlayer.setImeHidden(visible);
+                    refreshMiniPipParams();
+                }
                 if(!visible){
                     if(searchRecentField!=null&&searchRecentField.isFocused())
                         searchRecentField.clearFocus();
@@ -1050,7 +1062,7 @@ public final class MobileHomeActivity extends Activity {
         if("library".equals(mode)&&!"library".equals(current))libraryBack=current;
         if(libraryScreen!=null){libraryScreen.pause();libraryScreen=null;}
         // Keep the browse entry point across category changes and YBSTV screens.
-        if(isBrowseMode(mode) && !isBrowseMode(current))
+        if(isBrowseMode(mode)&&!isBrowseMode(current)&&!backward)
             browseBack="home".equals(current)||"live".equals(current)||"video_menu".equals(current)?current:"more";
         lastHomeBackAt=0L;
         boolean forward=!backward && tabOrder(mode)>tabOrder(current);
@@ -1059,10 +1071,6 @@ public final class MobileHomeActivity extends Activity {
         generation++;
         if(globalFeed!=null){globalFeed.close();globalFeed=null;}
         current=mode;
-        quickRecordStatus=null;
-        quickRecordStop=null;
-        quickRecordDiscard=null;
-        quickRecordFinish=null;
         currentPage=1;
         liveOpened=false;
         liveFetching=false;
@@ -1082,15 +1090,15 @@ public final class MobileHomeActivity extends Activity {
                 scroll=cachedHomeScroll;
                 page=cachedHomePage;
                 scroll.scrollTo(0,cachedHomeScrollY);
-                syncSearchHistoryPanels();
-                return;
+            }else{
+                loadHome();
+                homeContentReady=true;
+                cachedHomeScroll=scroll;
+                cachedHomePage=page;
+                cachedHomeScrollY=scroll.getScrollY();
             }
-            loadHome();
-            homeContentReady=true;
-            cachedHomeScroll=scroll;
-            cachedHomePage=page;
-            cachedHomeScrollY=scroll.getScrollY();
             syncSearchHistoryPanels();
+            scheduleRecordingStatus();
             return;
         }
         else if("praise".equals(current))loadCategory("찬양","B140",false);
@@ -1113,6 +1121,8 @@ public final class MobileHomeActivity extends Activity {
         }
         else if("sermons".equals(current))renderSermons();
         else if("ybstv".equals(current))renderYbsIndex();
+        else if("ybs_group".equals(current)||"ybs_list".equals(current)||"ybs_search".equals(current))
+            renderYbsDetail();
         else if("video_menu".equals(current))renderVideoMenu();
         else if("audio_tools".equals(current))renderAudioTools();
         else if("more".equals(current))renderMore();
@@ -1562,16 +1572,9 @@ public final class MobileHomeActivity extends Activity {
         schedule.setOnClickListener(v->openWebsite("https://www.ybstv.com/page/live_web.html"));
     }
     private void showYbsSearch(String query){
-        generation++;current="ybs_search";currentKey="";ybsSection="";
+        currentKey="";ybsSection="";
         ybsSearchQuery=query==null?"":query.trim();
-        transitionContent(true);
-        final int job=generation;
-        handler.post(()->{
-            if(job!=generation||isFinishing())return;
-            rebuildTabs();
-            if(ybsSearchQuery.isEmpty())renderYbsSearchForm("");
-            else fetchYbsSearch(ybsSearchQuery,1,null);
-        });
+        showYbsDetail("ybs_search");
     }
     private void renderYbsSearchForm(String query){
         page.removeAllViews();
@@ -1637,40 +1640,46 @@ public final class MobileHomeActivity extends Activity {
         });
     }
     private void showYbsGroup(String key){
-        YbsCatalog.Group group=YbsCatalog.group(key);
-        if(group==null){choose("ybstv");return;}
-        generation++;current="ybs_group";currentKey=group.key;ybsSection="";
-        transitionContent(true);
-        final int job=generation;
-        final YbsCatalog.Group selected=group;
-        handler.post(()->{
-            if(job!=generation||isFinishing())return;
-            rebuildTabs();
-            pageHeading(selected.title+" 분류","YBSTV에서 보고 싶은 세부 항목을 선택하세요");
-            for(YbsCatalog.Section section:selected.sections){
-                Button item=button(section.title);
-                LogosIcons.end(item,LogosIcons.Icon.CHEVRON);
-                item.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
-                item.setContentDescription(section.title+" 영상 목록");
-                page.addView(item,verticalSpace(1,7));
-                item.setOnClickListener(v->showYbsSection(selected.key,section.code));
-            }
-        });
+        currentKey=key;ybsSection="";
+        showYbsDetail("ybs_group");
     }
     private void showYbsSection(String groupKey,String code){
-        YbsCatalog.Group group=YbsCatalog.group(groupKey);
-        YbsCatalog.Section section=YbsCatalog.section(code);
-        if(group==null||section==null||!group.sections.contains(section)){choose("ybstv");return;}
-        generation++;current="ybs_list";currentKey=group.key;ybsSection=section.code;
+        currentKey=groupKey;ybsSection=code;
+        showYbsDetail("ybs_list");
+    }
+    private void showYbsDetail(String mode){
+        generation++;current=mode;
         transitionContent(true);
         final int job=generation;
-        final YbsCatalog.Group chosen=group;
-        final YbsCatalog.Section picked=section;
         handler.post(()->{
             if(job!=generation||isFinishing())return;
             rebuildTabs();
-            fetchYbsPage(chosen,picked,1,null);
+            renderYbsDetail();
         });
+    }
+    private void renderYbsDetail(){
+        if("ybs_search".equals(current)){
+            if(ybsSearchQuery.isEmpty())renderYbsSearchForm("");
+            else fetchYbsSearch(ybsSearchQuery,1,null);
+            return;
+        }
+        YbsCatalog.Group group=YbsCatalog.group(currentKey);
+        if(group==null){choose("ybstv",true);return;}
+        if("ybs_list".equals(current)){
+            YbsCatalog.Section section=YbsCatalog.section(ybsSection);
+            if(section==null||!group.sections.contains(section)){choose("ybstv",true);return;}
+            fetchYbsPage(group,section,1,null);
+            return;
+        }
+        pageHeading(group.title+" 분류","YBSTV에서 보고 싶은 세부 항목을 선택하세요");
+        for(YbsCatalog.Section section:group.sections){
+            Button item=button(section.title);
+            LogosIcons.end(item,LogosIcons.Icon.CHEVRON);
+            item.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
+            item.setContentDescription(section.title+" 영상 목록");
+            page.addView(item,verticalSpace(1,7));
+            item.setOnClickListener(v->showYbsSection(group.key,section.code));
+        }
     }
     private void fetchYbsPage(YbsCatalog.Group group,YbsCatalog.Section section,int number,Button more){
         final int job=generation;
@@ -2812,6 +2821,10 @@ public final class MobileHomeActivity extends Activity {
      * the network feed loads. Only the feed itself fades in after data arrives.
      */
     private void loadHome(){
+        quickRecordStatus=null;
+        quickRecordStop=null;
+        quickRecordDiscard=null;
+        quickRecordFinish=null;
         homeTiles.clear();
         homeNeedsReconnect=!hasNetwork();
         page.setFocusableInTouchMode(true);

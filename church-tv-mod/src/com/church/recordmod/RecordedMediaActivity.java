@@ -38,6 +38,7 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
     public static final String EXTRA_MEDIA_URI="recorded_media_uri";
     public static final String EXTRA_MIME="recorded_media_mime";
     public static final String EXTRA_FILENAME="recorded_media_name";
+    static final String EXTRA_FROM_HOME_LIBRARY="recorded_media_from_home_library";
 
     private final Handler ui=new Handler(Looper.getMainLooper());
     private VideoView video;
@@ -423,6 +424,11 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
             }
         }
         stopAll();
+        if(getIntent().getBooleanExtra(EXTRA_FROM_HOME_LIBRARY,false)&&!isTaskRoot()){
+            finish();
+            LogosMotion.back(this);
+            return;
+        }
         // The saved-player Activity has a separate PiP task affinity.
         // NEW_TASK here selects the existing Logosbox main task instead of
         // creating a stranded library as a child of the saved player.

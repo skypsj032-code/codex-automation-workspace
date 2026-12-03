@@ -473,8 +473,8 @@ final class RecordingLibraryScreen extends ContextWrapper {
             catch(Exception error){android.util.Log.w("LogosboxRecovery","Could not save the recording again",error);}
             final RecordingRecovery.Result saved=value;
             activity.runOnUiThread(()->{
-                if(activity.isFinishing()||activity.isDestroyed()||!list.isAttachedToWindow())return;
                 if(waiting.isShowing())waiting.dismiss();
+                if(activity.isFinishing()||activity.isDestroyed()||!list.isAttachedToWindow())return;
                 show();
                 if(saved==null){
                     new AlertDialog.Builder(this).setTitle("다시 저장하지 못했어요")
@@ -614,6 +614,8 @@ final class RecordingLibraryScreen extends ContextWrapper {
         i.putExtra(RecordedMediaActivity.EXTRA_MEDIA_URI,e.uri.toString());
         i.putExtra(RecordedMediaActivity.EXTRA_MIME,e.mime);
         i.putExtra(RecordedMediaActivity.EXTRA_FILENAME,e.name);
+        if(activity instanceof MobileHomeActivity)
+            i.putExtra(RecordedMediaActivity.EXTRA_FROM_HOME_LIBRARY,true);
         i.setData(e.uri);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         LogosMotion.start(activity,i);
     }

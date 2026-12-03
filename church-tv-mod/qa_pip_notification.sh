@@ -31,12 +31,12 @@ adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
 if [ -d "${ANDROID_HOME:-}/platforms" ] && command -v javac >/dev/null 2>&1; then
   android_jar=$(find "$ANDROID_HOME/platforms" -name android.jar | sort -V | tail -n 1)
   d8=$(find "$ANDROID_HOME/build-tools" -name d8 | sort -V | tail -n 1)
-  if [ -f "$android_jar" ] && [ -x "$d8" ];then
-    javac -source 8 -target 8 -encoding UTF-8 -cp "$android_jar" -d qa-pip-notification \
-      "$root/tests/QaNotificationAction.java"
-    "$d8" --min-api 21 --output qa-pip-notification/actions.zip qa-pip-notification/QaNotificationAction.class
+  if [ -f "$android_jar" ] && [ -x "$d8" ] &&
+      javac -source 8 -target 8 -encoding UTF-8 -cp "$android_jar" -d qa-pip-notification \
+        "$root/tests/QaNotificationAction.java" &&
+      "$d8" --min-api 21 --output qa-pip-notification/actions.zip qa-pip-notification/QaNotificationAction.class; then
     ACTION_DEX="/data/local/tmp/logosbox-qa-actions-$$.zip"
-    adb push qa-pip-notification/actions.zip "$ACTION_DEX" >/dev/null
+    adb push qa-pip-notification/actions.zip "$ACTION_DEX" >/dev/null || ACTION_DEX=''
   fi
 fi
 python3 church-tv-mod/qa6_continuous_stream.py --sample hls/sample.ts --port 8765 > qa-pip-notification/server.log 2>&1 &
@@ -59,7 +59,8 @@ wait_log(){
   echo "LOG_MESSAGE_MISSING: $term";exit 31
 }
 capture_ui(){
-  adb shell uiautomator dump /sdcard/qa-pip-notification.xml >/dev/null
+  adb shell rm -f /sdcard/qa-pip-notification.xml || return
+  adb shell uiautomator dump /sdcard/qa-pip-notification.xml >/dev/null || return
   adb exec-out cat /sdcard/qa-pip-notification.xml > qa-pip-notification/ui.xml
 }
 find_xy(){
@@ -80,12 +81,14 @@ tap_notification(){
   sleep 2
   for n in $(seq 1 15);do
     if [ -n "$ACTION_DEX" ]; then
-      coords=$(adb shell "CLASSPATH=$ACTION_DEX:/system/framework/uiautomator.jar app_process /system/bin QaNotificationAction '$label'" | tr -d '\r')
-    else
-      capture_ui
-      coords=$(find_xy "$label")
+      coords=$(adb shell "CLASSPATH=$ACTION_DEX:/system/framework/uiautomator.jar app_process /system/bin QaNotificationAction '$label'" | tr -d '\r') || coords=''
     fi
-    [ -n "$coords" ] && break
+    [[ "$coords" =~ ^[0-9]+[[:blank:]][0-9]+$ ]] && break
+    coords=''
+    if capture_ui; then
+      coords=$(find_xy "$label")
+      [ -n "$coords" ] && break
+    fi
     sleep 1
   done
   if [ -z "$coords" ];then echo "NOTIFICATION_ACTION_MISSING: $label";exit 32;fi
