@@ -106,6 +106,7 @@ public final class MobileHomeActivity extends Activity {
     private Bundle libraryState;
     private String libraryBack="home";
     private String currentKey="";
+    private String selectedCategoryTitle;
     private String ybsSection="";
     private String ybsSearchQuery="";
     private boolean ybsOpening;
@@ -342,7 +343,7 @@ public final class MobileHomeActivity extends Activity {
             showYbsSection(state.getString("theme_home_key",""),state.getString("ybs_section",""));
         }else if(state!=null&&"category".equals(initial)){
             String key=state.getString("theme_home_key","");
-            String name=categoryTitle(key);
+            String name=state.getString("theme_home_category_title",categoryTitle(key));
             if(name!=null)loadCategory(name,key,false);
             else choose("home");
         }else if("library".equals(initial)){
@@ -351,6 +352,7 @@ public final class MobileHomeActivity extends Activity {
             if(state!=null){
                 libraryBack=state.getString("library_back","home");
                 currentKey=state.getString("theme_home_key","");
+                selectedCategoryTitle=state.getString("theme_home_category_title",categoryTitle(currentKey));
                 ybsSection=state.getString("ybs_section","");
                 ybsSearchQuery=state.getString("ybs_search_query","");
                 browseBack=state.getString("theme_home_parent","more");
@@ -382,6 +384,7 @@ public final class MobileHomeActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle out){
         out.putString("theme_home_tab",current);
         out.putString("theme_home_key",currentKey);
+        out.putString("theme_home_category_title",selectedCategoryTitle);
         out.putString("theme_home_parent",browseBack);
         out.putString("ybs_section",ybsSection);
         out.putString("ybs_search_query",ybsSearchQuery);
@@ -483,7 +486,7 @@ public final class MobileHomeActivity extends Activity {
         homeNetworkRegistered=true;
         refreshHomeOnReconnect();
         if("live".equals(current) && !liveOpened && !liveFetching)fetchLive();
-        if(homeLiveCheck!=null)handler.post(homeLiveCheck);
+        resumeHomeLive();
         scheduleRecordingStatus();
         handler.removeCallbacks(miniPlayerPoll);handler.post(miniPlayerPoll);
         handler.removeCallbacks(sermonCatalogPoll);handler.post(sermonCatalogPoll);
@@ -575,6 +578,10 @@ public final class MobileHomeActivity extends Activity {
         internalNavigation=true;
         if(Build.VERSION.SDK_INT>=31)try{setPictureInPictureParams(miniPipParams(false));}
         catch(Exception ignored){}
+    }
+    void cancelInternalNavigation(){
+        internalNavigation=false;
+        refreshMiniPipParams();
     }
     private PendingIntent miniCommand(String action,int request){
         Intent intent=new Intent(this,PlaybackSessionService.class);intent.setAction(action);
@@ -1059,6 +1066,7 @@ public final class MobileHomeActivity extends Activity {
         if("home".equals(current)&&!"home".equals(mode))pauseHomeLive();
         homeEditing=false;
         if("worship".equals(mode))mode="sermons";
+        mode=validatedYbsMode(mode);
         if("library".equals(mode)&&!"library".equals(current))libraryBack=current;
         if(libraryScreen!=null){libraryScreen.pause();libraryScreen=null;}
         // Keep the browse entry point across category changes and YBSTV screens.
@@ -1090,6 +1098,8 @@ public final class MobileHomeActivity extends Activity {
                 scroll=cachedHomeScroll;
                 page=cachedHomePage;
                 scroll.scrollTo(0,cachedHomeScrollY);
+                scroll.post(this::syncHomeLivePreview);
+                resumeHomeLive();
             }else{
                 loadHome();
                 homeContentReady=true;
@@ -1108,6 +1118,10 @@ public final class MobileHomeActivity extends Activity {
         else if("special".equals(current))loadCategory("기획·특집","B143",false);
         else if("kids".equals(current))loadCategory("어린이","B144",false);
         else if("prayer".equals(current))loadCategory("기도음악","P000",false);
+        else if("category".equals(current)){
+            if(selectedCategoryTitle==null)choose("home",true);
+            else fetchCategory(selectedCategoryTitle,currentKey,1,false);
+        }
         else if("live".equals(current))renderLiveWelcome();
         else if("library".equals(current)){
             // Keep the existing shell and video surface attached across all four tabs.
@@ -1648,6 +1662,8 @@ public final class MobileHomeActivity extends Activity {
         showYbsDetail("ybs_list");
     }
     private void showYbsDetail(String mode){
+        String validMode=validatedYbsMode(mode);
+        if(!mode.equals(validMode)){choose(validMode,true);return;}
         generation++;current=mode;
         transitionContent(true);
         final int job=generation;
@@ -1657,6 +1673,13 @@ public final class MobileHomeActivity extends Activity {
             renderYbsDetail();
         });
     }
+    private String validatedYbsMode(String mode){
+        boolean list="ybs_list".equals(mode);
+        if(!list&&!"ybs_group".equals(mode))return mode;
+        YbsCatalog.Group group=YbsCatalog.group(currentKey);
+        if(group==null||(list&&!group.sections.contains(YbsCatalog.section(ybsSection))))return "ybstv";
+        return mode;
+    }
     private void renderYbsDetail(){
         if("ybs_search".equals(current)){
             if(ybsSearchQuery.isEmpty())renderYbsSearchForm("");
@@ -1664,10 +1687,8 @@ public final class MobileHomeActivity extends Activity {
             return;
         }
         YbsCatalog.Group group=YbsCatalog.group(currentKey);
-        if(group==null){choose("ybstv",true);return;}
         if("ybs_list".equals(current)){
             YbsCatalog.Section section=YbsCatalog.section(ybsSection);
-            if(section==null||!group.sections.contains(section)){choose("ybstv",true);return;}
             fetchYbsPage(group,section,1,null);
             return;
         }
@@ -2194,7 +2215,7 @@ public final class MobileHomeActivity extends Activity {
         card.addView(finish,verticalSpace(5,5));
         parent.addView(card,verticalSpace(0,10));
         homeLiveCheck=()->{
-            if(!foreground||preview!=homeLivePreview||homeLiveChecking||isFinishing())return;
+            if(!foreground||!"home".equals(current)||preview!=homeLivePreview||homeLiveChecking||isFinishing())return;
             homeLiveChecking=true;
             workers.execute(()->{
                 LiveBroadcastApi.LiveInfo result=null;
@@ -2203,7 +2224,7 @@ public final class MobileHomeActivity extends Activity {
                 handler.post(()->{
                     if(preview!=homeLivePreview)return;
                     homeLiveChecking=false;
-                    if(!foreground||isFinishing())return;
+                    if(!foreground||!"home".equals(current)||isFinishing())return;
                     homeLiveInfo=live;
                     boolean open=live!=null&&live.open;
                     signal.setText(open?"방송 중":live==null?"상태 미확인":"방송 대기");
@@ -2226,13 +2247,18 @@ public final class MobileHomeActivity extends Activity {
                 });
             });
         };
+        resumeHomeLive();
+    }
+    private void resumeHomeLive(){
+        if(!foreground||!"home".equals(current)||homeLiveCheck==null)return;
+        handler.removeCallbacks(homeLiveCheck);
         handler.post(homeLiveCheck);
     }
     private void syncHomeLivePreview(){
         HomeLivePreview preview=homeLivePreview;
         if(preview==null)return;
         String stream=homeLiveInfo!=null&&homeLiveInfo.open?homeLiveInfo.url:null;
-        boolean visible=stream!=null&&foreground&&!homeEditing&&!inMiniPip&&preview.isShown()&&
+        boolean visible=stream!=null&&foreground&&"home".equals(current)&&!homeEditing&&!inMiniPip&&preview.isShown()&&
             preview.getGlobalVisibleRect(homeLiveVisibleArea)&&
             homeLiveVisibleArea.height()>=preview.getHeight()/2;
         preview.setStream(stream,visible);
@@ -3230,6 +3256,7 @@ public final class MobileHomeActivity extends Activity {
                 intent.putExtra(RecordedMediaActivity.EXTRA_MEDIA_URI,saved.uri().toString());
                 intent.putExtra(RecordedMediaActivity.EXTRA_MIME,saved.mime);
                 intent.putExtra(RecordedMediaActivity.EXTRA_FILENAME,saved.title);
+                intent.putExtra(RecordedMediaActivity.EXTRA_FROM_HOME_LIBRARY,true);
                 intent.setData(saved.uri());intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 prepareInternalNavigation();startActivity(intent);
             });
@@ -3298,6 +3325,7 @@ public final class MobileHomeActivity extends Activity {
         generation++;
         current="category";
         currentKey=key;
+        selectedCategoryTitle=title;
         currentPage=1;
         if(!pageAlreadyPrepared)transitionContent(true);
         rebuildTabs();

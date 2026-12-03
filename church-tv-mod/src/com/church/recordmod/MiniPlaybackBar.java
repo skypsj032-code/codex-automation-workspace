@@ -285,5 +285,6 @@ final class MiniPlaybackBar extends LinearLayout {
         setPadding(enabled?0:dp(12),enabled?0:dp(11),enabled?0:dp(8),enabled?0:dp(6));
         setBackgroundColor(enabled?Color.BLACK:AppleStyle.SURFACE);
         videoHost.setLayoutParams(thumbnailSize());
+        if(enabled)refresh();
     }
 }

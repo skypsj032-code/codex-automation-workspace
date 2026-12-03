@@ -10,6 +10,7 @@ import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.IntentSender;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
@@ -129,6 +130,7 @@ final class RecordingLibraryScreen extends ContextWrapper {
     private TextView offlineProgress;
     private boolean wasDownloading;
     private BroadcastReceiver recordingReadyReceiver;
+    private AlertDialog recoveryWaiting;
     private final Runnable offlinePoll=new Runnable(){
         @Override public void run(){
             refreshPlayback.run();
@@ -182,6 +184,7 @@ final class RecordingLibraryScreen extends ContextWrapper {
         out.putBoolean("library_download_jobs",downloadJobsExpanded);
     }
     void pause(){
+        dismissRecoveryWaiting();
         offlineUi.removeCallbacks(offlinePoll);
         if(recordingReadyReceiver!=null){
             unregisterReceiver(recordingReadyReceiver);
@@ -344,8 +347,13 @@ final class RecordingLibraryScreen extends ContextWrapper {
         if(!notebookSelection&&RecordingNames.hasPending(this)){
             Button rename=libraryAction("저장한 파일 확인");
             LogosIcons.end(rename,LogosIcons.Icon.CHEVRON);
-            rename.setOnClickListener(v->
-                startActivity(new Intent(this,RecordingNameActivity.class)));
+            rename.setOnClickListener(v->{
+                try{
+                    launchWithoutAutoPip(()->activity.startActivity(new Intent(this,RecordingNameActivity.class)));
+                }catch(Exception error){
+                    Toast.makeText(this,"저장한 파일을 열지 못했어요.",Toast.LENGTH_SHORT).show();
+                }
+            });
             list.addView(rename,block(0,6));
         }
         LinearLayout entries=col();
@@ -461,8 +469,15 @@ final class RecordingLibraryScreen extends ContextWrapper {
                 }).show())
             .setPositiveButton("다시 저장",(d,w)->restoreCapture(file)).show();
     }
+    private void dismissRecoveryWaiting(){
+        if(recoveryWaiting==null||activity.isDestroyed())return;
+        try{
+            if(recoveryWaiting.isShowing())recoveryWaiting.dismiss();
+        }catch(IllegalArgumentException ignored){}
+    }
     private void restoreCapture(File file){
-        final AlertDialog waiting=new AlertDialog.Builder(this)
+        if(recoveryWaiting!=null)return;
+        recoveryWaiting=new AlertDialog.Builder(this)
             .setTitle("녹화 원본 저장 중")
             .setMessage("파일을 확인하고 있어요. 잠시만 기다려 주세요.")
             .setCancelable(false).show();
@@ -473,8 +488,9 @@ final class RecordingLibraryScreen extends ContextWrapper {
             catch(Exception error){android.util.Log.w("LogosboxRecovery","Could not save the recording again",error);}
             final RecordingRecovery.Result saved=value;
             activity.runOnUiThread(()->{
-                if(waiting.isShowing())waiting.dismiss();
-                if(activity.isFinishing()||activity.isDestroyed()||!list.isAttachedToWindow())return;
+                dismissRecoveryWaiting();
+                recoveryWaiting=null;
+                if(activity.isFinishing()||activity.isDestroyed()||!list.isAttachedToWindow()||recordingReadyReceiver==null)return;
                 show();
                 if(saved==null){
                     new AlertDialog.Builder(this).setTitle("다시 저장하지 못했어요")
@@ -619,12 +635,26 @@ final class RecordingLibraryScreen extends ContextWrapper {
         i.setData(e.uri);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         LogosMotion.start(activity,i);
     }
+    private interface WindowLaunch {
+        void start() throws IntentSender.SendIntentException;
+    }
+    private void launchWithoutAutoPip(WindowLaunch launch) throws IntentSender.SendIntentException {
+        MobileHomeActivity home=activity instanceof MobileHomeActivity?(MobileHomeActivity)activity:null;
+        if(home!=null)home.prepareInternalNavigation();
+        try{
+            launch.start();
+        }catch(IntentSender.SendIntentException|RuntimeException error){
+            if(home!=null)home.cancelInternalNavigation();
+            throw error;
+        }
+    }
     private void share(Entry e){
         try{
             String display=RecordingShare.displayFilename(this,e.uri,e.name,e.mime);
             Uri shareUri=RecordingShare.uriFor(this,e.uri,display,e.mime);
-            startActivity(Intent.createChooser(
-                RecordingShare.sendIntent(this,shareUri,display,e.mime),"녹화 파일 공유"));
+            Intent chooser=Intent.createChooser(
+                RecordingShare.sendIntent(this,shareUri,display,e.mime),"녹화 파일 공유");
+            launchWithoutAutoPip(()->activity.startActivity(chooser));
         }catch(Exception ex){
             Toast.makeText(this,"공유할 앱이 없어요",Toast.LENGTH_SHORT).show();
         }
@@ -641,8 +671,8 @@ final class RecordingLibraryScreen extends ContextWrapper {
                     }else if(Build.VERSION.SDK_INT>=30){
                         PendingIntent request=MediaStore.createDeleteRequest(
                             getContentResolver(),Collections.singletonList(e.uri));
-                        activity.startIntentSenderForResult(request.getIntentSender(),DELETE_REQUEST,
-                            null,0,0,0);
+                        launchWithoutAutoPip(()->activity.startIntentSenderForResult(
+                            request.getIntentSender(),DELETE_REQUEST,null,0,0,0));
                     }else{
                         if(getContentResolver().delete(e.uri,null,null)>0)show();
                         else Toast.makeText(this,"삭제되지 않았어요",Toast.LENGTH_SHORT).show();

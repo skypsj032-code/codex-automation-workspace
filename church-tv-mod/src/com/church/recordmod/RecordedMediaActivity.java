@@ -99,6 +99,8 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);
         if(intent==null)return;
+        if(!intent.hasExtra(EXTRA_FROM_HOME_LIBRARY)&&getIntent().getBooleanExtra(EXTRA_FROM_HOME_LIBRARY,false))
+            intent.putExtra(EXTRA_FROM_HOME_LIBRARY,true);
         setIntent(intent);
         if(fullscreen!=null){fullscreen.exit();fullscreen.destroy();fullscreen=null;}
         // singleTask playback windows are reused by Android when opening a
