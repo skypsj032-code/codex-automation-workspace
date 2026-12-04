@@ -13,6 +13,8 @@ if command -v javac >/dev/null; then compiler=(javac); else compiler=(java com.s
     "$root/src/com/church/recordmod/SchedulePolicy.java" \
     "$root/src/com/church/recordmod/RecordingNamePolicy.java" \
     "$root/src/com/church/recordmod/SermonResumePolicy.java" \
+    "$root/src/com/church/recordmod/PlaybackSource.java" \
+    "$root/src/com/church/recordmod/ReplayAutoplay.java" \
     "$root/src/com/church/recordmod/ChurchHttp.java" \
     "$root/src/com/church/recordmod/SearchTrendsPolicy.java" \
     "$root/src/com/church/recordmod/UsageStatsPolicy.java" \
@@ -25,6 +27,7 @@ if command -v javac >/dev/null; then compiler=(javac); else compiler=(java com.s
     "$root/tests/SchedulePolicyTest.java" \
     "$root/tests/RecordingNamePolicyTest.java" \
     "$root/tests/SermonPlaybackResumeTest.java" \
+    "$root/tests/ReplayAutoplayTest.java" \
     "$root/tests/ChurchHttpTest.java" \
     "$root/tests/SearchTrendsTest.java" \
     "$root/tests/UsageStatsTest.java" \
@@ -37,6 +40,7 @@ if command -v javac >/dev/null; then compiler=(javac); else compiler=(java com.s
 java -cp "$tmp" com.church.recordmod.SchedulePolicyTest
 java -cp "$tmp" com.church.recordmod.RecordingNamePolicyTest
 java -cp "$tmp" com.church.recordmod.SermonPlaybackResumeTest
+java -cp "$tmp" com.church.recordmod.ReplayAutoplayTest
 java -cp "$tmp" com.church.recordmod.ChurchHttpTest
 java -cp "$tmp" com.church.recordmod.SearchTrendsTest
 java -cp "$tmp" com.church.recordmod.UsageStatsTest

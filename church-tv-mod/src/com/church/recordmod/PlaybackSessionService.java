@@ -66,6 +66,7 @@ public final class PlaybackSessionService extends Service {
     private boolean pipListeningExitInProgress;
     private boolean manuallyPaused;
     private boolean ready;
+    private boolean videoRendered;
     private boolean destroyed;
     private int retries;
     private int prepareFailureRetries;
@@ -293,6 +294,7 @@ public final class PlaybackSessionService extends Service {
         if(destroyed || currentUrl==null)return;
         releaseMedia();
         ready=false;
+        videoRendered=false;
         Log.i(TAG,"SESSION_PREPARE continuous stream");
         try{
             final MediaPlayer player=new MediaPlayer();
@@ -344,6 +346,7 @@ public final class PlaybackSessionService extends Service {
             player.setOnInfoListener((p,what,extra)->{
                 if(media!=p)return false;
                 if(what==MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START){
+                    videoRendered=true;
                     videoRecoveryAttempts=0;
                     videoRecoveryPending=false;
                 }else if(what==MediaPlayer.MEDIA_INFO_VIDEO_NOT_PLAYING &&
@@ -450,6 +453,8 @@ public final class PlaybackSessionService extends Service {
         try{return ready&&media!=null&&media.isPlaying();}catch(Exception ignored){return false;}
     }
     public boolean isPrepared(){return ready;}
+    boolean isCurrentSource(String url){return url.equals(currentUrl);}
+    boolean hasRenderedVideo(){return videoRendered;}
     String sessionTitle(){return currentTitle;}
     public boolean isPausedByUser(){return manuallyPaused;}
     public int getPosition(){

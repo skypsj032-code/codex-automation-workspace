@@ -102,6 +102,9 @@ public final class PersistentVideoSurface extends SurfaceView
     }
     public void onSessionReady(MediaPlayer p){
         if(disposed || p==null || lastPreparedDispatched)return;
+        PlaybackSessionService service=PlaybackSessionService.get();
+        if(service==null||!service.isPrepared()||service.getMedia()!=p||
+                (source!=null&&!service.isCurrentSource(source.toString())))return;
         // The listener can be set after a running session has already prepared.
         if(onPrepared==null)return;
         lastPreparedDispatched=true;

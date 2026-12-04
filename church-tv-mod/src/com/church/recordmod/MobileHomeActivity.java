@@ -2717,13 +2717,16 @@ public final class MobileHomeActivity extends Activity {
         }
     }
     private void error(String msg,Runnable retry){
+        error(page,msg,retry);
+    }
+    private void error(LinearLayout parent,String msg,Runnable retry){
         TextView details=text(msg,14,AppleStyle.SECONDARY,false);
         details.setGravity(Gravity.CENTER);
         details.setPadding(dp(12),dp(30),dp(12),dp(16));
-        page.addView(details,verticalSpace(8,6));
+        parent.addView(details,verticalSpace(8,6));
         if(retry!=null){
             Button b=button("다시 시도");
-            page.addView(b,verticalSpace(2,8));
+            parent.addView(b,verticalSpace(2,8));
             b.setOnClickListener(v->retry.run());
         }
     }
@@ -3010,7 +3013,7 @@ public final class MobileHomeActivity extends Activity {
                             for(int n=0;n<Math.min(5,videos.length());n++){
                                 JSONObject item=videos.optJSONObject(n);
                                 if(item!=null)addVideo(item,
-                                    key.isEmpty()?keyForTitle(title):key);
+                                    key.isEmpty()?keyForTitle(title):key,videos,n);
                             }
                         }
                         if(!foundWorship)addOfflineWorshipEntry();
@@ -3105,7 +3108,9 @@ public final class MobileHomeActivity extends Activity {
         }
         resultsParent().addView(bar,verticalSpace(13,7));
     }
-    private void addVideo(final JSONObject item,String key){addVideo(item,key,null,null);}
+    private void addVideo(JSONObject item,String key,JSONArray group,int index){
+        addVideo(item,key,()->openVideo(item,key,group,index));
+    }
     private void addVideo(final JSONObject item,String key,Runnable customAction){
         addVideo(item,key,customAction,null);
     }
@@ -3176,7 +3181,7 @@ public final class MobileHomeActivity extends Activity {
         resultsParent().addView(card,verticalSpace(2,8));
         playTarget.setOnClickListener(v->playSavedOr(content,name,alternate,offlineDate,url,false,()->
             confirmSermonResume(content,name,alternate,offlineDate,url,()->{
-                if(customAction!=null)customAction.run();else openVideo(item,key);
+                if(customAction!=null)customAction.run();
             })));
         if(SermonPlaybackResume.read(this,SermonPlaybackResume.key(content,alternate,url,offlineDate))>0)
             attachResumeChip(info,new ResumeChipData(content,alternate,url,offlineDate,name),
@@ -3356,7 +3361,7 @@ public final class MobileHomeActivity extends Activity {
                     if(!append){page.removeAllViews();pageHeading(title,"설교·찬양 영상 목록");addYbsSubcategoryButton(key);}
                     if(items.length()==0 && number==1){error("이 분류에는 영상이 없어요.",()->loadCategory(title,key,false));return;}
                     for(int i=0;i<items.length();i++){
-                        JSONObject v=items.optJSONObject(i);if(v!=null)addVideo(v,key);
+                        JSONObject v=items.optJSONObject(i);if(v!=null)addVideo(v,key,items,i);
                     }
                     if(!append)LogosMotion.reveal(page);
                     if(items.length()>0){
@@ -3398,7 +3403,7 @@ public final class MobileHomeActivity extends Activity {
                       new JSONArray():group.optJSONArray("items"));
                   for(int j=0;j<videos.length();j++){
                       JSONObject item=videos.optJSONObject(j);
-                      if(item!=null){addVideo(item,"R000");count++;}
+                      if(item!=null){addVideo(item,"R000",videos,j);count++;}
                   }
               }
               if(count==0)error("다시보기 영상이 없어요.",this::loadReplay);
@@ -3729,18 +3734,29 @@ public final class MobileHomeActivity extends Activity {
         });
     }
 
+    static final String CTS_LIVE_URL="https://video.cdn.cts.tv/index.m3u8";
+    static final String CTS_LIVE_TITLE="CTS 기독교TV";
+    private LinearLayout churchLive;
+
     private void renderLiveWelcome(){
         lastLiveState="";
         page.removeAllViews();
-        pageHeading(page,"라이브 생방송","방송 일정에 따라 서버가 영상을 열면 재생할 수 있어요",true);
+        churchLive=column();
+        page.addView(churchLive,new LinearLayout.LayoutParams(-1,-2));
+        pageHeading(churchLive,"라이브 생방송","방송 일정에 따라 서버가 영상을 열면 재생할 수 있어요",true);
         TextView tip=text("라이브 방송 상태를 확인하고 있어요.\n"+
             "자동 대기가 켜져 있으면 방송이 시작될 때 이 화면에서 바로 입장해요.",15,AppleStyle.INK,false);
         tip.setPadding(dp(16),dp(16),dp(16),dp(16));
         tip.setBackground(bg(AppleStyle.SURFACE,16));
-        page.addView(tip,verticalSpace(3,12));
+        churchLive.addView(tip,verticalSpace(3,12));
         Button refresh=button("지금 방송 확인");
-        page.addView(refresh,verticalSpace(0,8));
+        churchLive.addView(refresh,verticalSpace(0,8));
         refresh.setOnClickListener(v->fetchLive());
+        LinearLayout cts=menuGroup(page);
+        addMenuAction(cts,CTS_LIVE_TITLE,LogosIcons.Icon.PLAY,()->openLive(CTS_LIVE_URL,""));
+        TextView schedule=text("힐웨이즈 워십 · 화 21:00 본방 · 토 22:40 재방",13,AppleStyle.SECONDARY,false);
+        schedule.setPadding(dp(14),0,dp(14),dp(12));
+        cts.addView(schedule,new LinearLayout.LayoutParams(-1,-2));
         fetchLive();
     }
     private void fetchLive(){
@@ -3759,13 +3775,17 @@ public final class MobileHomeActivity extends Activity {
                     String failure="ERROR:"+why;
                     if(!failure.equals(lastLiveState)){
                         lastLiveState=failure;
-                        page.removeAllViews();
-                        pageHeading("라이브 연결 상태","방송 상태를 확인할 수 없어요");
-                        error("인터넷 연결을 확인한 뒤 다시 시도해 주세요.",()->renderLiveWelcome());
+                        churchLive.removeAllViews();
+                        pageHeading(churchLive,"라이브 연결 상태","방송 상태를 확인할 수 없어요");
+                        error(churchLive,"인터넷 연결을 확인한 뒤 다시 시도해 주세요.",()->renderLiveWelcome());
                     }
                 }else{
                     try{handleLive(new JSONObject(raw));}
-                    catch(Exception error){error("방송 정보를 읽지 못했어요. 다시 시도해 주세요.",this::fetchLive);}
+                    catch(Exception error){
+                        lastLiveState="";
+                        churchLive.removeAllViews();
+                        error(churchLive,"방송 정보를 읽지 못했어요. 다시 시도해 주세요.",this::fetchLive);
+                    }
                 }
                 handler.removeCallbacks(liveTimer);
                 if(foreground && !"off".equals(AppSettings.get(this,AppSettings.LIVE_AUTO_RECORD,"off"))
@@ -3790,12 +3810,12 @@ public final class MobileHomeActivity extends Activity {
         // screen and restart its appearance animation on every poll.
         if(signature.equals(lastLiveState))return;
         lastLiveState=signature;
-        page.removeAllViews();
+        churchLive.removeAllViews();
         if(open){
-            pageHeading("방송 중",null);
+            pageHeading(churchLive,"방송 중",null);
             Button ready=AppleStyle.button(this,"라이브 시청",true);
             LogosIcons.start(ready,LogosIcons.Icon.PLAY);
-            page.addView(ready,verticalSpace(8,10));
+            churchLive.addView(ready,verticalSpace(8,10));
             ready.setOnClickListener(v->openLive(stream,live.optString("finishTime","")));
             if(AppSettings.enabled(this,AppSettings.LIVE_WAIT)&&foreground&&!liveOpened&&
                     !PlaybackSessionService.hasSession()){
@@ -3803,11 +3823,11 @@ public final class MobileHomeActivity extends Activity {
                 openLive(stream,live.optString("finishTime",""));
             }
         }else{
-            pageHeading("지금은 방송 중이 아니에요",null);
+            pageHeading(churchLive,"지금은 방송 중이 아니에요",null);
             Button recent=AppleStyle.button(this,"지난 예배 보기",true);
             recent.setOnClickListener(v->choose("sermons"));
-            page.addView(recent,verticalSpace(3,8));
-            LinearLayout schedule=menuGroup(page);
+            churchLive.addView(recent,verticalSpace(3,8));
+            LinearLayout schedule=menuGroup(churchLive);
             addMenuAction(schedule,"생방송 일정",LogosIcons.Icon.PLAY,()->{
                 prepareInternalNavigation();
                 ChurchGuideActivity.openOfficial(this,"https://www.yonsei.or.kr/mc/include/live_schedule.html");
@@ -3820,10 +3840,10 @@ public final class MobileHomeActivity extends Activity {
             }
             if(AppSettings.enabled(this,AppSettings.LIVE_WAIT)){
                 TextView poll=text("이 화면을 열어 두면 방송이 시작될 때 자동으로 입장해요",12,AppleStyle.GUIDE_ON_CANVAS,false);
-                page.addView(poll,verticalSpace(2,6));
+                churchLive.addView(poll,verticalSpace(2,6));
             }else{
                 Button again=button("방송 다시 확인");
-                page.addView(again,verticalSpace(3,8));
+                churchLive.addView(again,verticalSpace(3,8));
                 again.setOnClickListener(v->fetchLive());
             }
         }
@@ -3882,26 +3902,39 @@ public final class MobileHomeActivity extends Activity {
                 PlaybackSessionService.command(this,PlaybackSessionService.ACTION_STOP);
         }catch(Exception e){Toast.makeText(this,"영상 재생 오류",Toast.LENGTH_LONG).show();}
     }
-    private void openVideo(JSONObject data,String key){
+    static Intent videoIntent(Context context,Class<?> player,JSONObject data,String key,String group,int index)
+            throws ReflectiveOperationException{
+        Class<?> cl=Class.forName("yonsei_church.yonsei.tv.api.vo.VideoItem");
+        Object obj=cl.newInstance();
+        String[] names={"date","nextseq","nexttitle","nexturl","seq","thumbnail","title","url"};
+        for(String name:names){
+            try{
+                Field f=cl.getDeclaredField(name);
+                f.setAccessible(true);
+                if(f.getType()==String.class)f.set(obj,data.optString(name,""));
+            }catch(NoSuchFieldException ignored){}
+        }
+        Intent intent=new Intent(context,player);
+        intent.putExtra("Video",(Serializable)obj);
+        intent.putExtra("offline_id",data.optString("offline_id",""));
+        intent.putExtra("offline_title",data.optString("title",""));
+        intent.putExtra("offline_alt",data.optString("offline_alt",""));
+        intent.putExtra("offline_thumbnail",data.optString("thumbnail",""));
+        intent.putExtra("session_date",data.optString("offline_date",data.optString("date","")));
+        intent.putExtra("play_key",key);
+        if(player==MobilePlayerActivity.class){
+            // ponytail: keep one response group in the Intent within Android's transaction limit.
+            if(group!=null&&group.length()<=64*1024)intent.putExtra("replay_group",group).putExtra("replay_index",index);
+            intent.putExtra("replay_next_url",data.optString("nexturl",""));
+            intent.putExtra("replay_next_title",data.optString("nexttitle",""));
+            intent.putExtra("replay_next_seq",data.optString("nextseq",""));
+        }
+        return intent;
+    }
+    private void openVideo(JSONObject data,String key,JSONArray group,int index){
         try{
-            Class<?> cl=Class.forName("yonsei_church.yonsei.tv.api.vo.VideoItem");
-            Object obj=cl.newInstance();
-            String[] names={"date","nextseq","nexttitle","nexturl","seq","thumbnail","title","url"};
-            for(String name:names){
-                try{
-                    Field f=cl.getDeclaredField(name);
-                    f.setAccessible(true);
-                    if(f.getType()==String.class)f.set(obj,data.optString(name,""));
-                }catch(NoSuchFieldException ignored){}
-            }
-            Intent intent=new Intent(this,Class.forName(playbackActivityName()));
-            intent.putExtra("Video",(Serializable)obj);
-            intent.putExtra("offline_id",data.optString("offline_id",""));
-            intent.putExtra("offline_title",data.optString("title",""));
-            intent.putExtra("offline_alt",data.optString("offline_alt",""));
-            intent.putExtra("offline_thumbnail",data.optString("thumbnail",""));
-            intent.putExtra("session_date",data.optString("offline_date",data.optString("date","")));
-            intent.putExtra("play_key",key);
+            Class<?> player=Class.forName(playbackActivityName());
+            Intent intent=videoIntent(this,player,data,key,player==MobilePlayerActivity.class?group.toString():null,index);
             // Mobile player now lives in the same Android task as Home:
             // no NEW_TASK jump, and system Back can reveal the catalog.
             LogosMotion.start(this,intent);

@@ -16,6 +16,9 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
+import android.os.SystemClock;
+import android.text.TextUtils;
 import android.util.Rational;
 import android.view.Gravity;
 import android.view.View;
@@ -32,6 +35,9 @@ import android.widget.Toast;
 import java.lang.reflect.Method;
 import java.lang.ref.WeakReference;
 import java.util.Arrays;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 /** Touch-friendly video screen for phone, with original TV player as fallback. */
 public final class MobilePlayerActivity extends Activity implements FullscreenPlayer.OrientationOwner {
@@ -86,10 +92,17 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
     private boolean keepAudioFromPip=false;
     private int pausedPosition=0;
     private boolean resumeFromAudio=false;
+    private final ReplayAutoplay autoplay=new ReplayAutoplay();
+    private final Runnable autoplayTick=this::tickAutoplay;
+    private Intent pendingReplay,previousReplay;
+    private MediaPlayer completedMedia;
+    private Button cancelReplay,previousReplayButton;
+    private boolean nextReplayStarted;
     private final Runnable recorderUi=new Runnable(){
         @Override public void run(){
             refreshRecordButtons();
             refreshPlaybackButton();
+            refreshPreviousReplay();
             handler.postDelayed(this,1000);
         }
     };
@@ -140,6 +153,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
     }
     private void togglePlayback(){
         if(!prepared||video==null){toast("재생을 연결하고 있어요");return;}
+        cancelAutoplay();
         userPaused=video.isPlaying();
         if(userPaused)video.pause();else video.start();
         status.setText(userPaused?"일시정지":audioOnly?"듣기 모드":live?"라이브 재생 중":"영상 재생 중");
@@ -169,6 +183,10 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
 
     private void identifyVideo(){
         Intent i=getIntent();
+        uri="";
+        title="연세중앙교회 영상";
+        live=false;
+        sermonResumeKey="";
         String passedDate=i.getStringExtra("session_date");
         sourceDate=passedDate==null?"":passedDate;
         downloadId=i.getStringExtra("offline_id");
@@ -183,7 +201,9 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
             return;
         }
         String url=i.getStringExtra("liveUrl");
-        if(url!=null&&!url.isEmpty()){uri=url;live=true;title="라이브 생방송";return;}
+        if(url!=null&&!url.isEmpty()){
+            uri=url;live=true;title=isCtsLive()?MobileHomeActivity.CTS_LIVE_TITLE:"라이브 생방송";return;
+        }
         url=i.getStringExtra("bannerUrl");
         if(url!=null&&!url.isEmpty()){
             uri=url;live=false;
@@ -210,6 +230,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         if(live)sermonResumeKey="";
         else sermonResumeKey=resumeKeyFor(i);
     }
+    private boolean isCtsLive(){return live&&MobileHomeActivity.CTS_LIVE_URL.equals(uri);}
     private String resumeKeyFor(Intent i){
         String key=SermonPlaybackResume.key(downloadId,downloadAlt,uri,sourceDate);
         if(key.isEmpty()){
@@ -453,9 +474,10 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         PlaybackSizeGesture listenGesture=new PlaybackSizeGesture(sizeMotion,null,this::returnToCatalog);
         playbackTitle.setOnTouchListener((v,event)->audioOnly&&listenGesture.onTouch(v,event));
 
-        if("off".equals(AppSettings.autoRecord(this))==false && live && uri.startsWith("http")){
+        if("off".equals(AppSettings.autoRecord(this))==false && live && !isCtsLive() && uri.startsWith("http")){
+            String recordingSource=uri;
             handler.postDelayed(()->{
-                if(isFinishing()||RecordingService.activeNow)return;
+                if(isFinishing()||RecordingService.activeNow||!live||!recordingSource.equals(uri))return;
                 String mode=AppSettings.autoRecord(this);
                 if("audio".equals(mode))startRecord(true);
                 else if("video".equals(mode))startRecord(false);
@@ -500,11 +522,14 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
     }
 
     private void startVideo(){
+        prepared=false;
+        refreshPlaybackButton();
         if(!PlaybackSource.supported(uri)){
             status.setText("이 화면에서 영상을 열 수 없어요. 재생 옵션에서 기존 TV 화면으로 열어 보세요.");
             return;
         }
         try{
+            status.setText("영상 연결 중…");
             video.setSessionDetails(title,live);
             video.setOnPreparedListener(mp->{
                 prepared=true;
@@ -520,17 +545,121 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
             video.setOnErrorListener((mp,what,extra)->{
                 prepared=false;
                 refreshPlaybackButton();
-                status.setText("방송에 다시 연결하고 있어요…");
+                status.setText(isCtsLive()?"CTS 방송을 열지 못했어요. 잠시 후 다시 시도해 주세요.":
+                    "방송에 다시 연결하고 있어요…");
                 return true;
             });
             video.setOnCompletionListener(mp->{
                 status.setText(live?"라이브 연결 재시도 중…":"영상 재생이 끝났어요");
+                if(!live)beginAutoplay(mp);
             });
             video.setVideoURI(Uri.parse(uri),live?null:sermonResumeKey);
         }catch(Exception e){
             android.util.Log.e("LogosboxPlayer","Video failed to open",e);
             status.setText("영상을 열지 못했어요. 인터넷 연결을 확인해 주세요.");
         }
+    }
+
+    private boolean replayControlsAllowed(){
+        if(appPaused||inPip||pipTransition||audioOnly||isFinishing()||userStopped||!hasWindowFocus()||
+                (Build.VERSION.SDK_INT>=26&&isInPictureInPictureMode()))return false;
+        PowerManager power=(PowerManager)getSystemService(POWER_SERVICE);
+        PlaybackSessionService session=PlaybackSessionService.get();
+        return power!=null&&power.isInteractive()&&session!=null&&!session.isListeningMode();
+    }
+
+    private Intent nextReplay(){
+        Intent current=getIntent();
+        String group=current.getStringExtra("replay_group");
+        String preferred=current.getStringExtra("replay_next_url");
+        try{
+            JSONArray videos=group==null?new JSONArray():new JSONArray(group);
+            int index=ReplayAutoplay.nextIndex(uri,preferred,current.getIntExtra("replay_index",-1),videos.length(),i->{
+                JSONObject item=videos.optJSONObject(i);
+                return item==null?null:item.optString("url","");
+            });
+            if(index==ReplayAutoplay.NONE)return null;
+            JSONObject item=index==ReplayAutoplay.PREFERRED?new JSONObject()
+                .put("url",preferred).put("title",current.getStringExtra("replay_next_title"))
+                .put("seq",current.getStringExtra("replay_next_seq")):videos.getJSONObject(index);
+            if(item.optString("title","").trim().isEmpty())item.put("title","다음 영상");
+            return MobileHomeActivity.videoIntent(this,MobilePlayerActivity.class,item,
+                current.getStringExtra("play_key"),group,index);
+        }catch(Exception error){
+            android.util.Log.w("LogosboxPlayer","Cannot open next replay",error);
+            return null;
+        }
+    }
+
+    private void beginAutoplay(MediaPlayer media){
+        cancelAutoplay();
+        if(!replayControlsAllowed())return;
+        PlaybackSessionService session=PlaybackSessionService.get();
+        if(!session.isCurrentSource(uri)||session.getMedia()!=media)return;
+        pendingReplay=nextReplay();
+        if(pendingReplay==null)return;
+        completedMedia=media;
+        autoplay.schedule(SystemClock.elapsedRealtime());
+        tickAutoplay();
+    }
+
+    private void tickAutoplay(){
+        PlaybackSessionService session=PlaybackSessionService.get();
+        boolean eligible=pendingReplay!=null&&replayControlsAllowed()&&session.isCurrentSource(uri)&&
+            session.getMedia()==completedMedia&&!session.isPlaying();
+        int seconds=autoplay.remainingSeconds(SystemClock.elapsedRealtime(),eligible);
+        if(seconds==ReplayAutoplay.NONE){cancelAutoplay();return;}
+        if(seconds==0){switchVideo(pendingReplay,getIntent());return;}
+        if(cancelReplay==null){
+            cancelReplay=AppleStyle.button(this,"취소",true);
+            cancelReplay.setGravity(Gravity.CENTER);
+            cancelReplay.setSingleLine(false);
+            cancelReplay.setMaxWidth(dp(340));
+            cancelReplay.setPadding(dp(16),dp(10),dp(16),dp(10));
+            cancelReplay.setOnClickListener(v->cancelAutoplay());
+            FrameLayout.LayoutParams centered=new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER);
+            centered.setMargins(dp(16),0,dp(16),0);
+            displayRoot.addView(cancelReplay,centered);
+        }
+        String nextTitle=pendingReplay.getStringExtra("offline_title");
+        int width=Math.min(cancelReplay.getMaxWidth(),displayRoot.getWidth()-dp(32))-dp(32);
+        CharSequence fitted=TextUtils.ellipsize(nextTitle.replace('\n',' ').replace('\r',' '),
+            cancelReplay.getPaint(),Math.max(0,width),TextUtils.TruncateAt.END);
+        String message=seconds+"초 뒤 다음 영상이 재생돼요";
+        cancelReplay.setText(message+"\n"+fitted+"\n취소");
+        cancelReplay.setContentDescription(message+". "+nextTitle+". 자동 재생 취소");
+        cancelReplay.setVisibility(View.VISIBLE);
+        handler.postDelayed(autoplayTick,1000);
+    }
+
+    private void cancelAutoplay(){
+        handler.removeCallbacks(autoplayTick);
+        autoplay.cancel();
+        pendingReplay=null;
+        completedMedia=null;
+        if(cancelReplay!=null)cancelReplay.setVisibility(View.GONE);
+    }
+
+    private void refreshPreviousReplay(){
+        boolean show=false;
+        if(previousReplay!=null&&replayControlsAllowed()){
+            PlaybackSessionService session=PlaybackSessionService.get();
+            if(session.isCurrentSource(uri)){
+                nextReplayStarted|=session.hasRenderedVideo();
+                show=nextReplayStarted;
+            }
+        }
+        if(show&&previousReplayButton==null){
+            previousReplayButton=AppleStyle.button(this,"이전 영상",true);
+            previousReplayButton.setOnClickListener(v->{
+                if(previousReplay!=null&&replayControlsAllowed())switchVideo(previousReplay,null);
+            });
+            FrameLayout.LayoutParams corner=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.END);
+            corner.topMargin=dp(64);
+            corner.setMarginEnd(dp(16));
+            displayRoot.addView(previousReplayButton,corner);
+        }
+        if(previousReplayButton!=null)previousReplayButton.setVisibility(show?View.VISIBLE:View.GONE);
     }
     private void requestNotificationPermission(){
         if(Build.VERSION.SDK_INT>=33 &&
@@ -598,6 +727,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         applyListeningMode();
     }
     private void applyListeningMode(){
+        if(audioOnly)cancelAutoplay();
         if(!inPip&&(fullscreen==null||!fullscreen.isActive()))AppleStyle.applySystemBars(this);
         if(audioOnly)clearMiniHandoff();
         if(audioOnly&&nativeController!=null)nativeController.hide();
@@ -622,6 +752,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
             (live?"라이브 재생 중":"영상 재생 중"));
         refreshPlaybackButton();
         refreshPipParams();
+        refreshPreviousReplay();
     }
     public static void closeFromPip(){
         MobilePlayerActivity player=currentPlayer.get();
@@ -812,10 +943,17 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);
         if(intent==null)return;
+        switchVideo(intent,null);
+    }
+
+    private void switchVideo(Intent intent,Intent previous){
+        cancelAutoplay();
         String was=uri;
         setIntent(intent);
         identifyVideo();
         if(!uri.equals(was)){
+            previousReplay=previous;
+            nextReplayStarted=false;
             userStopped=false;
             userPaused=false;
             audioOnly=false;
@@ -828,11 +966,18 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         }
     }
 
+    @Override public void onWindowFocusChanged(boolean hasFocus){
+        super.onWindowFocusChanged(hasFocus);
+        if(!hasFocus)cancelAutoplay();
+        refreshPreviousReplay();
+    }
+
     private void enterPip(){
         if(Build.VERSION.SDK_INT<26){toast("이 기기는 작은 화면을 지원하지 않아요");return;}
         if(!AppSettings.enabled(this,AppSettings.PIP_BUTTON)){toast("설정에서 작은 화면 버튼을 켜 주세요");return;}
         if(audioOnly){toast("듣기 모드에서는 작은 화면이 필요하지 않아요");return;}
         if(inPip)return;
+        cancelAutoplay();
         try{
             boolean success=enterPictureInPictureMode(pipParams(false));
             if(!success)toast("작은 화면을 열지 못했어요");
@@ -856,7 +1001,9 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         if(pip)clearMiniHandoff();
         if(inPip && !pip && !keepAudioFromPip)pipExitPending=true;
         inPip=pip;
+        if(pip)cancelAutoplay();
         pipTransition=false;
+        refreshPreviousReplay();
         if(nativeController!=null)nativeController.hide();
         boolean expanded=fullscreen!=null&&fullscreen.isActive();
         if(scroller!=null)scroller.setVisibility(pip||expanded?View.GONE:View.VISIBLE);
@@ -910,6 +1057,8 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         clearMiniHandoff();
         if(!RecordingService.activeNow)handler.removeCallbacks(recorderUi);
         appPaused=true;
+        cancelAutoplay();
+        refreshPreviousReplay();
         // Never pause() in a lifecycle method: a single foreground MediaPlayer
         // continues through launcher, other apps, settings and screen lock.
         // A user pause or "video end" command is the only explicit pause/stop.
