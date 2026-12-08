@@ -387,6 +387,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         LogosIcons.start(toggle,LogosIcons.Icon.PLAY);
         toggle.setEnabled(false);
         toggle.setOnClickListener(v->togglePlayback());
+        if(!live)toggle.setVisibility(View.GONE);
         addSpacedButton(primaryActions,toggle);
         addSpacedButton(primaryActions,fullscreenButton);
         mediaActions.addView(primaryActions,new LinearLayout.LayoutParams(-1,-2));
@@ -835,6 +836,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         if(!inPip&&(fullscreen==null||!fullscreen.isActive()))AppleStyle.applySystemBars(this);
         if(audioOnly)clearMiniHandoff();
         if(audioOnly)showVideoChrome(false);
+        if(playbackToggle!=null)playbackToggle.setVisibility(audioOnly||live?View.VISIBLE:View.GONE);
         playerHeading.setText(audioOnly?"듣기 모드":live?"라이브 방송":"영상 재생");
         displayModeButton.setText(audioOnly?"영상으로 돌아가기":"전체화면");
         displayModeButton.setContentDescription(audioOnly?"영상으로 돌아가기":"전체화면으로 보기");

@@ -44,7 +44,6 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
     private VideoView video;
     private MediaPlayer savedVideoPlayer;
     private FullscreenPlayer fullscreen;
-    private MediaController nativeController;
     public boolean isFullscreenPlayerActive(){return fullscreen!=null&&fullscreen.isActive();}
     private FrameLayout rootFrame;
     private LinearLayout phoneShell;
@@ -68,6 +67,7 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
     private boolean pip=false;
     private boolean preparing=false;
     private boolean retryingSavedVideo=false;
+    private boolean draggingSavedSeek=false;
     private boolean navigatingInsideApp=false;
     private int mediaGeneration=0;
     private final MiniPlaybackShell miniPlayback=new MiniPlaybackShell(this);
@@ -82,6 +82,15 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
                         progress.setProgress(audio.getCurrentPosition());
                         if(position!=null)position.setText(formatTime(audio.getCurrentPosition())+
                             " / "+formatTime(duration));
+                    }
+                }catch(Exception ignored){}
+                ui.postDelayed(this,650);
+            }else if(video!=null&&progress!=null&&!draggingSavedSeek){
+                try{
+                    int duration=video.getDuration();
+                    if(duration>0){
+                        progress.setMax(duration);
+                        progress.setProgress(Math.min(duration,video.getCurrentPosition()));
                     }
                 }catch(Exception ignored){}
                 ui.postDelayed(this,650);
@@ -278,7 +287,6 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
             AppleStyle.quietAction(fullscreenButton,true);
             fullscreenButton.setContentDescription("저장한 영상을 전체화면으로 보기");
             fullscreenButton.setOnClickListener(v->{
-                if(nativeController!=null)nativeController.hide();
                 if(fullscreen!=null)fullscreen.enter();
             });
             LinearLayout primary=new LinearLayout(this);
@@ -298,15 +306,23 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
             status.setTextColor(AppleStyle.SECONDARY);
             status.setPadding(dp(4),dp(6),dp(4),0);
             playerPanel.addView(status,new LinearLayout.LayoutParams(-1,-2));
+            progress=new SeekBar(this);
+            progress.setContentDescription("저장 영상 재생 위치");
+            android.content.res.ColorStateList tint=
+                android.content.res.ColorStateList.valueOf(AppleStyle.ACCENT);
+            progress.setProgressTintList(tint);
+            progress.setThumbTintList(tint);
+            progress.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+                public void onProgressChanged(SeekBar b,int value,boolean user){
+                    if(user&&video!=null)video.seekTo(value);
+                }
+                public void onStartTrackingTouch(SeekBar b){draggingSavedSeek=true;}
+                public void onStopTrackingTouch(SeekBar b){draggingSavedSeek=false;}
+            });
+            playerPanel.addView(progress,new LinearLayout.LayoutParams(-1,dp(44)));
             LinearLayout.LayoutParams panelParams=new LinearLayout.LayoutParams(-1,-2);
             panelParams.topMargin=dp(8);
             content.addView(playerPanel,panelParams);
-            MediaController mc=new MediaController(this){
-                @Override public void hide(){super.hide();updateVideoButton();}
-            };
-            nativeController=mc;
-            mc.setAnchorView(video);
-            video.setMediaController(mc);
         }
         LinearLayout actions=new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
@@ -592,6 +608,7 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
                     if(currentVideo!=video || isFinishing())return;
                     savedVideoPlayer=p;
                     status.setText("영상 재생을 준비하고 있어요.");
+                    ui.post(ticker);
                     if(!userPaused){
                         try{currentVideo.start();updateVideoButton();refreshAutomaticPip();}
                         catch(Exception startError){

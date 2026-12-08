@@ -5,7 +5,7 @@
 ## 지금 상태
 
 - 브랜치: `logosbox/android`
-- 최신 수정: `logosbox/android` 5.26.85. 호출되지 않는 진단 코드는 넣지 않는다.
+- 최신 수정: `logosbox/android` 5.26.86. 호출되지 않는 진단 코드는 넣지 않는다.
 - 버전 파일: `church-tv-mod/logosbox_version.properties`
 - `versionCode`와 `versionName`은 같이 올린다. 자바에 버전을 하드코딩하지 않는다. `patch.py`가 이 파일을 읽어 매니페스트와 `apktool.yml`에 넣는다.
 
@@ -15,7 +15,7 @@
 
 | 브랜치 | 언제 | 취급 |
 |---|---|---|
-| `logosbox/android` | 현재 폰 APK. 5.26.85 | 여기만 수정 |
+| `logosbox/android` | 현재 폰 APK. 5.26.86 | 여기만 수정 |
 | `main` | 2026-11-11 | GitHub 기본 화면. 옛 스냅샷 |
 | `cursor/design-audit-5-26-64-8fe0` | 2026-12-02, 5.26.77 | android보다 뒤처진 UI 실험 |
 | `cursor/ios-logosbox-polish-96eb` | 2026-12-02 | iOS 로딩 표시만 |
@@ -37,7 +37,7 @@
 | `FullscreenPlayer.java` | 전체화면만의 시크와 제스처 |
 | `PlaybackSizeGesture.java` | 짧은 탭은 `performClick`. 밀면 전체화면 |
 | `RecordingService.java` `RecordingLibraryActivity.java` | 녹화·보관함 |
-| `RecordedMediaActivity.java` | 저장 영상. 아직 별도 MediaController |
+| `RecordedMediaActivity.java` | 저장 영상. 패널 안 시크 하나 |
 | `patch.py` | 디코드된 원본 APK의 smali·매니페스트·버전 |
 | `build_linux.sh` | apktool → patch → javac → d8 |
 
@@ -47,12 +47,12 @@
 
 2026-12-08에 고친 버그: 시스템 `MediaController`가 영상 밖 두 번째 창이라 시크가 `00:04` / `00:03`으로 갈라졌다.
 
-- `MobilePlayerActivity`에 `MediaController`를 다시 달지 않는다.
+- `MobilePlayerActivity`와 `RecordedMediaActivity`에 `MediaController`를 다시 달지 않는다.
 - 영상 위 컨트롤은 `videoChrome` 하나. 10초, 재생, 시크. 시간은 `video.getCurrentPosition()` 하나.
 - `listenTimeline`은 듣기 모드에서만 보인다.
 - 전체화면·작은 화면·라이브에서는 `videoChrome`을 숨긴다. 전체화면 시크는 `FullscreenPlayer`만.
 - 영상 아래 **재생** 버튼은 시크가 아니다. 그대로 둔다.
-- `RecordedMediaActivity`의 MediaController는 다른 화면이다. 폰 재생 화면 버그를 거기서 고치지 않는다.
+- 영상 아래 재생 버튼은 듣기·라이브에서만 보인다. 일반 영상은 `videoChrome`이 재생을 맡는다.
 
 ## 빌드
 

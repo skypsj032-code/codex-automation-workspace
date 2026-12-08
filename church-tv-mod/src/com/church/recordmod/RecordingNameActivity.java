@@ -38,10 +38,6 @@ public final class RecordingNameActivity extends Activity {
     private boolean fromQueue,editingName;
     private EditText input;
     private String mime;
-    static void maybeLaunch(Activity activity){
-        // Historical entry point: only explicit user actions open the editor.
-        // Playback and background recording must never be interrupted.
-    }
     @Override public void onBackPressed(){
         if(showsResult()&&editingName){
             editingName=false;
