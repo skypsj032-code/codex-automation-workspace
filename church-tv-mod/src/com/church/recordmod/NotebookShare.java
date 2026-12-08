@@ -5,7 +5,6 @@ import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.Intent;
 import android.net.Uri;
-import android.widget.Toast;
 
 /**
  * Shares an audio content URI with the officially installed NotebookLM app.
@@ -18,18 +17,6 @@ public final class NotebookShare {
 
     private NotebookShare() {}
 
-    public static boolean shareAudio(Activity activity, Uri uri,
-                                     String mime, String displayName) {
-        if (uri == null) {
-            Toast.makeText(activity, "선택한 음성 파일이 없어요", Toast.LENGTH_SHORT).show();
-            return false;
-        }
-        boolean sent=tryShareAudio(activity,uri,mime,displayName);
-        Toast.makeText(activity,sent?"NotebookLM에서 노트북을 선택하고 업로드를 완료하세요":
-            "NotebookLM 앱에서 직접 받지 못했어요. 앱을 설치하거나 오디오 파일을 직접 선택해 주세요.",
-            Toast.LENGTH_LONG).show();
-        return sent;
-    }
     static boolean tryShareAudio(Activity activity,Uri uri,String mime,String displayName){
         if(uri==null)return false;
         String type=mime!=null&&mime.startsWith("audio/")?mime:"audio/*";

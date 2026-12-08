@@ -28,7 +28,7 @@ import androidx.core.view.ViewCompat;
 public final class AppleStyle {
     public static final String THEME_MODE="appearance_theme";
     public static int CANVAS,SURFACE,INK,SECONDARY,TERTIARY,SEPARATOR,ACCENT,SOFT_RED,GREEN,GUIDE_ON_CANVAS;
-    public static int CONTROL,CONTROL_BORDER,VIDEO_BACKGROUND,VIDEO_TEXT,AUDIO_BACKGROUND,AUDIO_TEXT;
+    public static int CONTROL,CONTROL_BORDER;
     private static boolean darkMode;
     static { usePalette(false); }
     private AppleStyle(){}
@@ -38,8 +38,7 @@ public final class AppleStyle {
         TERTIARY=p.tertiary;SEPARATOR=p.separator;ACCENT=p.accent;
         SOFT_RED=p.softRed;GREEN=p.green;GUIDE_ON_CANVAS=p.guideOnCanvas;
         CONTROL=p.control;CONTROL_BORDER=p.controlBorder;
-        VIDEO_BACKGROUND=p.videoBackground;VIDEO_TEXT=p.videoText;
-        AUDIO_BACKGROUND=p.audioBackground;AUDIO_TEXT=p.audioText;darkMode=dark;
+        darkMode=dark;
     }
     public static boolean usesDarkMode(Context c){
         boolean systemNight=(c.getResources().getConfiguration().uiMode &
@@ -295,20 +294,6 @@ public final class AppleStyle {
             darkMode?0x2effffff:0x1a142d4b),selected?shape:null,shape));
         bar.addView(choice,new LinearLayout.LayoutParams(0,-2,1));
         return choice;
-    }
-    /** Colored controls make sound and video recording easy to tell apart. */
-    public static void recordingAction(Button button,boolean audio){
-        Context c=button.getContext();
-        int background=audio?AUDIO_BACKGROUND:VIDEO_BACKGROUND;
-        int text=audio?AUDIO_TEXT:VIDEO_TEXT;
-        GradientDrawable shape=rounded(c,background,12);
-        button.setBackground(new RippleDrawable(ColorStateList.valueOf(
-            darkMode?Color.argb(45,255,255,255):Color.argb(28,20,45,75)),shape,null));
-        button.setTextColor(new ColorStateList(
-            new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},
-            new int[]{TERTIARY,text}));
-        button.setStateListAnimator(null);
-        button.setElevation(0);
     }
     public static ColorStateList switchThumb(){
         return new ColorStateList(

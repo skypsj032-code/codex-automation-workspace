@@ -820,17 +820,14 @@ public final class MobileHomeActivity extends Activity {
     }
     private void syncSearchHistoryPanels(){
         if("home".equals(current))
-            applySearchHistoryPanel(homeSearchHistory,homeSearchField,"home");
+            applySearchHistoryPanel(homeSearchHistory,homeSearchField);
         if("search".equals(current))
-            applySearchHistoryPanel(searchRecentPanel,searchRecentField,"search");
+            applySearchHistoryPanel(searchRecentPanel,searchRecentField);
     }
-    private void applySearchHistoryPanel(LinearLayout panel,EditText field,String which){
+    private void applySearchHistoryPanel(LinearLayout panel,EditText field){
         if(panel==null||field==null||!panel.isAttachedToWindow())return;
         if(!SearchRecentHistory.shouldShow(imeKeyboardVisible,field.hasFocus())){
-            if(panel.getVisibility()==View.VISIBLE){
-                hideSearchHistoryPanel(panel);
-                SearchRecentDebug.logPanel(which,panel,field,imeKeyboardVisible,false,recentSearches().size());
-            }
+            if(panel.getVisibility()==View.VISIBLE)hideSearchHistoryPanel(panel);
             return;
         }
         if(panel.getVisibility()==View.VISIBLE&&panel.getChildCount()>0)return;
@@ -843,18 +840,10 @@ public final class MobileHomeActivity extends Activity {
             panel.requestRectangleOnScreen(new Rect(0,-field.getHeight(),panel.getWidth(),
                 Math.min(panel.getHeight(),dp(100))),true);
         });
-        Runnable reportVisible=()->{
-            if(!panel.isShown())return;
-            android.util.Log.i("LogosboxRecent",which+" fadeEnd alpha="+panel.getAlpha());
-            SearchRecentDebug.logPanel(which,panel,field,imeKeyboardVisible,true,recentSearches().size());
-        };
         if(motionEnabled()){
             panel.setAlpha(0f);
-            panel.animate().alpha(1f).setDuration(150).withEndAction(reportVisible).start();
-        }else{
-            panel.setAlpha(1f);
-            panel.post(reportVisible);
-        }
+            panel.animate().alpha(1f).setDuration(150).start();
+        }else panel.setAlpha(1f);
     }
     private void hideSearchHistoryPanel(LinearLayout panel){
         panel.animate().cancel();
@@ -978,7 +967,6 @@ public final class MobileHomeActivity extends Activity {
             child.setTranslationX(0f);
         }
         if(firstScene){
-            android.util.Log.i("LogosboxMotion","TAB_FIRST_SCENE");
             firstScene=false;
             page.removeAllViews();
             scroll.scrollTo(0,0);
@@ -1014,10 +1002,8 @@ public final class MobileHomeActivity extends Activity {
         if(bottomTab){
             // ponytail: Swap in the same draw as the header and tab selection.
             if(outgoing!=null)contentStage.removeView(outgoing);
-            android.util.Log.i("LogosboxMotion","BOTTOM_TAB_SWAP");
             return;
         }
-        android.util.Log.i("LogosboxMotion","TAB_CROSS_SLIDE 220ms forward="+forward);
         final float direction=forward?1f:-1f;
         final float offset=dp(26)*direction;
         scroll.setAlpha(1f);
@@ -1319,13 +1305,6 @@ public final class MobileHomeActivity extends Activity {
             "\n말씀사 분류를 확인하지 못해 제목 관련 결과를 보여드려요.":"\n연결하지 못해 확인된 분류를 사용하고 있어요.";
         publisherHint.setText(prefix);
         if(publisherRetry!=null)publisherRetry.setVisibility("failed".equals(publisherState)?View.VISIBLE:View.GONE);
-    }
-    private void addSermonYearChip(LinearLayout row,int year,String label){
-        Button chip=AppleStyle.button(this,label,year==sermonYear);
-        chip.setTextSize(13);chip.setContentDescription("예배 연도 "+label+(year==sermonYear?" 선택됨":""));
-        chip.setOnClickListener(v->{if(year!=sermonYear){sermonYear=year;generation++;renderSermons();}});
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,dp(48));
-        p.rightMargin=dp(5);row.addView(chip,p);
     }
     private void pickSermonTopic(){
         java.util.List<String> topics=SermonTopics.labels();
@@ -2287,44 +2266,6 @@ public final class MobileHomeActivity extends Activity {
         homeLiveInfo=null;
         homeLiveCheck=null;
         homeLiveChecking=false;
-    }
-    private void renderNowPlaying(){
-        PlaybackSessionService playback=PlaybackSessionService.get();
-        if(playback==null || !PlaybackSessionService.hasSession())return;
-        LinearLayout playing=row();
-        playing.setPadding(dp(13),dp(9),dp(11),dp(9));
-        playing.setBackground(bg(AppleStyle.SOFT_RED,12));
-        LinearLayout info=column();
-        TextView label=text("현재 재생 중",12,AppleStyle.ACCENT,true);
-        info.addView(label);
-        TextView title=text(playback.getTitle(),14,AppleStyle.INK,true);
-        title.setMaxLines(1);title.setEllipsize(TextUtils.TruncateAt.END);
-        info.addView(title);
-        playing.addView(info,new LinearLayout.LayoutParams(0,-2,1));
-        Button reopen=button("열기");
-        reopen.setTextSize(13);
-        reopen.setOnClickListener(v->{
-            PlaybackSessionService liveSession=PlaybackSessionService.get();
-            String url=PlaybackSessionService.sessionUrl();
-            if(url==null)return;
-            if(liveSession!=null&&liveSession.isLive())openLive(url,"");
-            else openStream(url);
-        });
-        playing.addView(reopen,new LinearLayout.LayoutParams(dp(62),dp(42)));
-        android.widget.ImageButton playPause=LogosIcons.button(this,
-            playback.isPlaying()?LogosIcons.Icon.PAUSE:LogosIcons.Icon.PLAY,
-            playback.isPlaying()?"일시정지":"계속 재생");
-        playPause.setOnClickListener(v->{
-            PlaybackSessionService s=PlaybackSessionService.get();
-            if(s!=null){if(s.isPlaying())s.userPause();else s.userResume();}
-            if(s!=null){
-                LogosIcons.show(playPause,s.isPlaying()?LogosIcons.Icon.PAUSE:LogosIcons.Icon.PLAY);
-                playPause.setContentDescription(s.isPlaying()?"일시정지":"계속 재생");
-            }
-        });
-        LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(dp(48),dp(48));
-        pp.leftMargin=dp(6);playing.addView(playPause,pp);
-        page.addView(playing,verticalSpace(0,11));
     }
     private LinearLayout createHomeSearchBar(){
         LinearLayout block=column();

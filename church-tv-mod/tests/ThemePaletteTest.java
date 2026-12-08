@@ -28,16 +28,12 @@ public final class ThemePaletteTest {
             readable(p.accent,p.softRed,"accent on highlight");
             readable(0xffffffff,ThemePalette.BRAND,"primary action");
             readable(p.ink,p.control,"secondary control text");
-            readable(p.videoText,p.videoBackground,"video record control text");
-            readable(p.audioText,p.audioBackground,"audio record control text");
             distinct(p.surface,p.canvas,"card and page");
             distinct(p.control,p.surface,"control and card");
             distinct(p.control,p.canvas,"control and page");
             double borderRatio=(Math.max(luminance(p.controlBorder),luminance(p.canvas))+.05)/
                 (Math.min(luminance(p.controlBorder),luminance(p.canvas))+.05);
             if(borderRatio<3.0)throw new AssertionError("control border contrast "+borderRatio);
-            if(p.audioText==p.videoText || p.audioBackground==p.videoBackground)
-                throw new AssertionError("Audio and video controls should be visually distinguishable");
         }
         System.out.println("THEME_PALETTE_CONTRAST_PASS");
     }

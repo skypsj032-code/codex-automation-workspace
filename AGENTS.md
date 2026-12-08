@@ -5,7 +5,7 @@
 ## 지금 상태
 
 - 브랜치: `logosbox/android`
-- 최신 수정: `6eacef3` 영상 컨트롤을 하나로 (5.26.84)
+- 최신 수정: `logosbox/android` 5.26.85. 호출되지 않는 진단 코드는 넣지 않는다.
 - 버전 파일: `church-tv-mod/logosbox_version.properties`
 - `versionCode`와 `versionName`은 같이 올린다. 자바에 버전을 하드코딩하지 않는다. `patch.py`가 이 파일을 읽어 매니페스트와 `apktool.yml`에 넣는다.
 
@@ -15,7 +15,7 @@
 
 | 브랜치 | 언제 | 취급 |
 |---|---|---|
-| `logosbox/android` | 2026-12-08, 5.26.84 | 폰 APK의 현재 줄 |
+| `logosbox/android` | 현재 폰 APK. 5.26.85 | 여기만 수정 |
 | `main` | 2026-11-11 | GitHub 기본 화면. 옛 스냅샷 |
 | `cursor/design-audit-5-26-64-8fe0` | 2026-12-02, 5.26.77 | android보다 뒤처진 UI 실험 |
 | `cursor/ios-logosbox-polish-96eb` | 2026-12-02 | iOS 로딩 표시만 |

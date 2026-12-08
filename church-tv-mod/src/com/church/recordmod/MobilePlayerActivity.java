@@ -98,7 +98,6 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
     private boolean pipExitPending=false;
     private boolean keepAudioFromPip=false;
     private int pausedPosition=0;
-    private boolean resumeFromAudio=false;
     private final ReplayAutoplay autoplay=new ReplayAutoplay();
     private final Runnable autoplayTick=this::tickAutoplay;
     private Intent pendingReplay,previousReplay;
@@ -1013,32 +1012,6 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         showVideoChrome(false);
     }
     private void toast(String msg){Toast.makeText(this,msg,Toast.LENGTH_SHORT).show();}
-    /** Move the same, still-playing activity to PiP before opening a screen. */
-    private void minimizeTo(Intent target){
-        // IMPORTANT: the player owns a distinct task. Start home/settings in
-        // the app's normal task, never inside the pinned player task.
-        target.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        openingSettings=target.getComponent()!=null &&
-            target.getComponent().getClassName().equals(SettingsActivity.class.getName());
-        boolean entered=false;
-        if(Build.VERSION.SDK_INT>=26 && !audioOnly &&
-                AppSettings.enabled(this,AppSettings.PIP_HOME)){
-            try{
-                pipTransition=true;
-                // A user navigating within the app should get the same mini
-                // video overlay as when leaving for any other app.
-                entered=enterPictureInPictureMode(pipParams(false));
-                pipTransition=entered;
-            }catch(Exception ignored){pipTransition=false;}
-        }
-        if(!entered && !AppSettings.enabled(this,AppSettings.PIP_HOME)){
-            toast("작은 화면이 꺼져 있어요. 영상 소리는 계속 재생돼요");
-        }else if(!entered) {
-            toast("휴대폰 설정에서 작은 화면을 허용해 주세요. 소리는 계속 재생돼요");
-        }
-        try{LogosMotion.start(this,target);}
-        catch(Exception e){toast("화면을 열지 못했어요.");}
-    }
 
     @Override public void onBackPressed(){
         if(fullscreen!=null&&fullscreen.isActive()){fullscreen.exit();return;}
