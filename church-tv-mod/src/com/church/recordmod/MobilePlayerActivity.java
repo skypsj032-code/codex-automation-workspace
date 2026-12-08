@@ -25,6 +25,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.MediaController;
 import android.widget.ScrollView;
@@ -50,7 +51,13 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
     private MiniVideoHandoff miniHandoff;
     private FrameLayout displayRoot;
     private FrameLayout phoneColumn;
-    private MediaController nativeController;
+    private FrameLayout videoChrome;
+    private ImageButton chromePlay,chromeRewind,chromeForward;
+    private TextView chromePosition,chromeDuration;
+    private LinearLayout chromeTimeline;
+    private SeekBar chromeSeek;
+    private boolean draggingChromeSeek;
+    private final Runnable hideVideoChrome=()->showVideoChrome(false);
     private FullscreenPlayer fullscreen;
     public boolean isFullscreenPlayerActive(){return fullscreen!=null&&fullscreen.isActive();}
     private View topBar;
@@ -150,6 +157,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
                 listenPosition.setText(FullscreenPlayer.format(position));
             }
         }
+        refreshVideoChrome();
     }
     private void togglePlayback(){
         if(!prepared||video==null){toast("재생을 연결하고 있어요");return;}
@@ -322,6 +330,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         // Render media in a stable top-level layer. The scrollable phone UI is
         // hidden in PiP, while video retains its SurfaceView and fills PiP.
         phoneColumn.addView(video,new FrameLayout.LayoutParams(-1,dp(220)));
+        buildVideoChrome();
         area.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,oright,obottom)->positionVideo());
         if(Build.VERSION.SDK_INT>=23)sc.setOnScrollChangeListener((v,x,y,oldX,oldY)->positionVideo());
         root.addView(area,videoLayout());
@@ -361,13 +370,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
             }
         });
         if(!live){
-            MediaController mediaController=new MediaController(this){
-                @Override public void hide(){super.hide();refreshPlaybackButton();}
-            };
-            nativeController=mediaController;
-            mediaController.setAnchorView(video);
-            video.setMediaController(mediaController);
-            video.setOnClickListener(v->mediaController.show(4000));
+            video.setOnClickListener(v->showVideoChrome(videoChrome==null||videoChrome.getVisibility()!=View.VISIBLE));
         }
         area.post(this::positionVideo);
 
@@ -506,6 +509,101 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         if(!landscape)params.setMargins(-root.getPaddingLeft(),0,-root.getPaddingRight(),0);
         return params;
     }
+    /** One transport on the video. The stock MediaController is a second window and drifts off the picture. */
+    private void buildVideoChrome(){
+        videoChrome=new FrameLayout(this);
+        videoChrome.setVisibility(View.GONE);
+        videoChrome.setOnClickListener(v->showVideoChrome(false));
+        phoneColumn.addView(videoChrome,new FrameLayout.LayoutParams(-1,dp(220)));
+        LinearLayout center=new LinearLayout(this);
+        center.setGravity(Gravity.CENTER);
+        center.setClickable(true);
+        chromeRewind=chromeIcon(LogosIcons.Icon.UNDO,"10초 뒤로");
+        chromeRewind.setOnClickListener(v->skipBy(-10000));
+        chromePlay=chromeIcon(LogosIcons.Icon.PLAY,"재생");
+        chromePlay.setOnClickListener(v->{togglePlayback();showVideoChrome(true);});
+        chromeForward=chromeIcon(LogosIcons.Icon.REDO,"10초 앞으로");
+        chromeForward.setOnClickListener(v->skipBy(10000));
+        center.addView(chromeRewind);
+        center.addView(chromePlay);
+        center.addView(chromeForward);
+        videoChrome.addView(center,new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));
+        chromeTimeline=new LinearLayout(this);
+        chromeTimeline.setGravity(Gravity.CENTER_VERTICAL);
+        chromeTimeline.setClickable(true);
+        chromeTimeline.setPadding(dp(8),0,dp(4),dp(2));
+        chromeTimeline.setBackgroundColor(0x66000000);
+        chromePosition=chromeTime("00:00");
+        chromeDuration=chromeTime("00:00");
+        chromeSeek=new SeekBar(this);
+        chromeSeek.setContentDescription("영상 재생 위치");
+        chromeSeek.setProgressTintList(android.content.res.ColorStateList.valueOf(AppleStyle.ACCENT));
+        chromeSeek.setThumbTintList(android.content.res.ColorStateList.valueOf(AppleStyle.ACCENT));
+        chromeSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onStartTrackingTouch(SeekBar bar){
+                draggingChromeSeek=true;
+                handler.removeCallbacks(hideVideoChrome);
+            }
+            public void onProgressChanged(SeekBar bar,int position,boolean user){
+                if(user)chromePosition.setText(FullscreenPlayer.format(position));
+            }
+            public void onStopTrackingTouch(SeekBar bar){
+                draggingChromeSeek=false;
+                if(prepared&&video!=null)video.seekTo(bar.getProgress());
+                showVideoChrome(true);
+            }
+        });
+        chromeTimeline.addView(chromePosition);
+        chromeTimeline.addView(chromeSeek,new LinearLayout.LayoutParams(0,dp(40),1));
+        chromeTimeline.addView(chromeDuration);
+        videoChrome.addView(chromeTimeline,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
+    }
+    private ImageButton chromeIcon(LogosIcons.Icon icon,String description){
+        ImageButton button=LogosIcons.button(this,icon,description);
+        button.setBackgroundColor(Color.TRANSPARENT);
+        button.setImageTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
+        return button;
+    }
+    private TextView chromeTime(String value){
+        TextView time=text(value,12,Color.WHITE,false);
+        time.setTypeface(Typeface.MONOSPACE);
+        return time;
+    }
+    private void showVideoChrome(boolean show){
+        if(videoChrome==null)return;
+        handler.removeCallbacks(hideVideoChrome);
+        boolean allow=show&&!live&&!audioOnly&&!inPip&&(fullscreen==null||!fullscreen.isActive());
+        videoChrome.setVisibility(allow?View.VISIBLE:View.GONE);
+        if(!allow)return;
+        videoChrome.bringToFront();
+        refreshVideoChrome();
+        handler.postDelayed(hideVideoChrome,4000);
+    }
+    private void refreshVideoChrome(){
+        if(chromeSeek==null||video==null||videoChrome==null||videoChrome.getVisibility()!=View.VISIBLE)return;
+        boolean playing=prepared&&video.isPlaying();
+        LogosIcons.show(chromePlay,playing?LogosIcons.Icon.PAUSE:LogosIcons.Icon.PLAY);
+        chromePlay.setContentDescription(playing?"일시정지":"재생");
+        int duration=prepared?Math.max(0,video.getDuration()):0;
+        boolean canSeek=duration>0;
+        chromeSeek.setEnabled(canSeek);
+        chromeDuration.setText(canSeek?FullscreenPlayer.format(duration):"00:00");
+        if(!draggingChromeSeek){
+            int position=canSeek?Math.min(duration,Math.max(0,video.getCurrentPosition())):0;
+            chromeSeek.setMax(Math.max(1,duration));
+            chromeSeek.setProgress(position);
+            chromePosition.setText(FullscreenPlayer.format(position));
+        }
+    }
+    private void skipBy(int delta){
+        if(!prepared||video==null)return;
+        int duration=Math.max(0,video.getDuration());
+        int next=Math.max(0,video.getCurrentPosition()+delta);
+        if(duration>0)next=Math.min(duration,next);
+        video.seekTo(next);
+        refreshPlaybackButton();
+        showVideoChrome(true);
+    }
     /** Position the continuously mounted video surface over its phone layout slot. */
     private void positionVideo(){
         if(inPip || (fullscreen!=null&&fullscreen.isActive()) ||
@@ -519,6 +617,12 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         lp.leftMargin=areaPos[0]-framePos[0];
         lp.topMargin=areaPos[1]-framePos[1];
         video.setLayoutParams(lp);
+        if(videoChrome!=null){
+            FrameLayout.LayoutParams chrome=new FrameLayout.LayoutParams(lp.width,lp.height);
+            chrome.leftMargin=lp.leftMargin;
+            chrome.topMargin=lp.topMargin;
+            videoChrome.setLayoutParams(chrome);
+        }
     }
 
     private void startVideo(){
@@ -537,6 +641,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
                 userPaused=service!=null&&service.isPausedByUser();
                 status.setText(userPaused?"일시정지":(live?"라이브 재생 중":"영상 재생 중"));
                 refreshPlaybackButton();
+                if(!live&&!audioOnly)showVideoChrome(true);
                 if(audioOnly)applyListeningMode();
                 else refreshPipParams();
                 // PlaybackSessionService started the stream. Do not call
@@ -730,7 +835,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         if(audioOnly)cancelAutoplay();
         if(!inPip&&(fullscreen==null||!fullscreen.isActive()))AppleStyle.applySystemBars(this);
         if(audioOnly)clearMiniHandoff();
-        if(audioOnly&&nativeController!=null)nativeController.hide();
+        if(audioOnly)showVideoChrome(false);
         playerHeading.setText(audioOnly?"듣기 모드":live?"라이브 방송":"영상 재생");
         displayModeButton.setText(audioOnly?"영상으로 돌아가기":"전체화면");
         displayModeButton.setContentDescription(audioOnly?"영상으로 돌아가기":"전체화면으로 보기");
@@ -904,8 +1009,8 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
     private void enterFullscreen(){
         if(audioOnly){toast("영상으로 돌아간 뒤 전체화면을 열어 주세요");return;}
         clearMiniHandoff();
-        if(nativeController!=null)nativeController.hide();
         if(fullscreen!=null)fullscreen.enter();
+        showVideoChrome(false);
     }
     private void toast(String msg){Toast.makeText(this,msg,Toast.LENGTH_SHORT).show();}
     /** Move the same, still-playing activity to PiP before opening a screen. */
@@ -1004,7 +1109,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         if(pip)cancelAutoplay();
         pipTransition=false;
         refreshPreviousReplay();
-        if(nativeController!=null)nativeController.hide();
+        if(pip)showVideoChrome(false);
         boolean expanded=fullscreen!=null&&fullscreen.isActive();
         if(scroller!=null)scroller.setVisibility(pip||expanded?View.GONE:View.VISIBLE);
         syncOptionalControls();
