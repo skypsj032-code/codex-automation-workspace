@@ -225,7 +225,6 @@ public final class RecordingScheduleActivity extends Activity {
             item.addView(delete,new LinearLayout.LayoutParams(dp(67),dp(43)));
             root.addView(item,block(0,8));
         }
-        root.addView(quick,block(9,15));
         Button widget=button("홈 화면 위젯 추가");
         widget.setOnClickListener(v->requestWidget());
         root.addView(widget,block(14,7));
