@@ -69,9 +69,10 @@ final class HomeVideoCards {
         photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
         photo.setBackgroundColor(AppleStyle.CANVAS);
         photo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LinearLayout.LayoutParams imageSize=new LinearLayout.LayoutParams(-1,dp(largerText?210:176));
+        int poster=dp(largerText?210:176);
+        LinearLayout.LayoutParams imageSize=new LinearLayout.LayoutParams(-1,poster);
         playTarget.addView(photo,imageSize);
-        home.loadImage(photo,item.optString("thumbnail",""),imageSize.width);
+        home.loadImage(photo,item.optString("thumbnail",""),Math.max(poster,home.getResources().getDisplayMetrics().widthPixels));
         LinearLayout info=column();
         info.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         playTarget.addView(info,new LinearLayout.LayoutParams(-1,-2));
