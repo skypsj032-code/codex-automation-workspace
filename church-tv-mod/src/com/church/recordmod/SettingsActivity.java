@@ -305,13 +305,14 @@ public class SettingsActivity extends Activity {
     private void section(String label){
         TextView title=makeText(label,13,AppleStyle.ACCENT);
         title.setTypeface(null,1);
-        title.setPadding(dp(2),dp(23),0,dp(10));
+        title.setPadding(dp(2),dp(22),0,dp(8));
+        if(android.os.Build.VERSION.SDK_INT>=21)title.setLetterSpacing(0.04f);
         root.addView(title,full());
     }
     private void toggle(String label,String key,boolean def,String description){
         LinearLayout card=new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(12),dp(9),dp(12),dp(10));
+        card.setPadding(dp(14),dp(12),dp(12),dp(12));
         LinearLayout head=new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setOrientation(LinearLayout.HORIZONTAL);
@@ -342,7 +343,7 @@ public class SettingsActivity extends Activity {
         View divider=new View(this);
         divider.setBackgroundColor(AppleStyle.SEPARATOR);
         LinearLayout.LayoutParams spacing=new LinearLayout.LayoutParams(-1,dp(1));
-        spacing.leftMargin=dp(12);spacing.rightMargin=dp(12);
+        spacing.leftMargin=dp(16);spacing.rightMargin=dp(16);
         root.addView(divider,spacing);
     }
 
@@ -350,7 +351,7 @@ public class SettingsActivity extends Activity {
                            String[] values,String detail){
         LinearLayout card=new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(12),dp(12),dp(12),dp(12));
+        card.setPadding(dp(14),dp(12),dp(14),dp(12));
         TextView title=makeText(label,14,AppleStyle.INK);
         title.setTypeface(null,1);
         card.addView(title,full());

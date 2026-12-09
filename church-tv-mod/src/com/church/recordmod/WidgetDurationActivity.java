@@ -106,11 +106,11 @@ public final class WidgetDurationActivity extends Activity {
         root.addView(durationInput,margins(0,7));
         TextView hint=label(
             "0분이면 직접 멈출 때까지 녹음하거나 녹화해요. 예를 들어 75를 입력하면 방송이 열린 뒤 75분 후에 저장해요.",
-            12,AppleStyle.SECONDARY);
+            13,AppleStyle.SECONDARY);
         root.addView(hint,margins(2,8));
 
         Button presets=action("녹화 시간 빠른 선택");
-        presets.setTextSize(12);
+        presets.setTextSize(13);
         presets.setOnClickListener(v->{
             int[] minutes={0,30,60,120,180,360,720,1440};
             String[] names={"0분 · 계속 녹화","30분","1시간","2시간","3시간","6시간","12시간","24시간"};

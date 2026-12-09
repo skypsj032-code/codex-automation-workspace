@@ -609,7 +609,7 @@ public final class ChurchGuideActivity extends Activity {
 
     private LinearLayout surface() {
         LinearLayout card = column();
-        card.setBackground(AppleStyle.rounded(this, AppleStyle.SURFACE, 15));
+        card.setBackground(AppleStyle.rounded(this, AppleStyle.SURFACE, 16));
         card.setClipToOutline(true);
         return card;
     }

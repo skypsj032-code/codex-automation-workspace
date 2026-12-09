@@ -707,7 +707,7 @@ public final class MobileHomeActivity extends Activity {
         all.setBackgroundColor(AppleStyle.CANVAS);
         LinearLayout head=row();
         appHeader=head;
-        head.setPadding(dp(19),dp(6),dp(12),dp(3));
+        head.setPadding(dp(19),dp(8),dp(12),dp(8));
         android.widget.ImageView logo=new android.widget.ImageView(this);
         appLogo=logo;
         logo.setContentDescription("연세중앙교회");
@@ -765,9 +765,9 @@ public final class MobileHomeActivity extends Activity {
         hscroll.setHorizontalScrollBarEnabled(false);
         hscroll.setFillViewport(false);
         tabs=row();
-        tabs.setPadding(dp(12),0,dp(12),dp(8));
-        hscroll.addView(tabs,new HorizontalScrollView.LayoutParams(-2,dp(54)));
-        all.addView(hscroll,new LinearLayout.LayoutParams(-1,dp(54)));
+        tabs.setPadding(dp(12),dp(4),dp(12),dp(8));
+        hscroll.addView(tabs,new HorizontalScrollView.LayoutParams(-2,dp(62)));
+        all.addView(hscroll,new LinearLayout.LayoutParams(-1,dp(62)));
 
         scroll=new ScrollView(this);
         scroll.setFillViewport(true);
@@ -899,7 +899,7 @@ public final class MobileHomeActivity extends Activity {
         Button b=AppleStyle.button(this,title,selected);
         b.setTextSize(13);
         b.setContentDescription(title+(selected?" 선택됨":"")+" 상단 메뉴");
-        if(!selected)b.setBackground(bg(AppleStyle.SURFACE,19));
+        if(!selected)b.setBackground(bg(AppleStyle.SURFACE,16));
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,dp(46));
         p.leftMargin=dp(4);p.rightMargin=dp(4);
         tabs.addView(b,p);
@@ -2665,7 +2665,7 @@ public final class MobileHomeActivity extends Activity {
     private void error(LinearLayout parent,String msg,Runnable retry){
         TextView details=text(msg,14,AppleStyle.SECONDARY,false);
         details.setGravity(Gravity.CENTER);
-        details.setPadding(dp(12),dp(30),dp(12),dp(16));
+        details.setPadding(dp(12),dp(12),dp(12),dp(12));
         parent.addView(details,verticalSpace(8,6));
         if(retry!=null){
             Button b=button("다시 시도");
@@ -2684,8 +2684,8 @@ public final class MobileHomeActivity extends Activity {
         parent.setMinimumHeight(dp(rows*52+18));
         for(int i=0;i<rows;i++){
             View line=new View(this);
-            line.setBackground(bg(AppleStyle.SEPARATOR,7));
-            LinearLayout.LayoutParams slot=new LinearLayout.LayoutParams(-1,dp(13));
+            line.setBackground(bg(AppleStyle.SURFACE,8));
+            LinearLayout.LayoutParams slot=new LinearLayout.LayoutParams(-1,dp(14));
             slot.topMargin=dp(i==0?0:10);
             parent.addView(line,slot);
         }
@@ -3024,11 +3024,12 @@ public final class MobileHomeActivity extends Activity {
         String url=banner.optString("url","");
         if(image.isEmpty()||url.isEmpty())return;
         LinearLayout panel=column();
-        panel.setBackground(bg(AppleStyle.SURFACE,19));
-        panel.setPadding(dp(10),dp(10),dp(10),dp(11));
+        panel.setBackground(bg(AppleStyle.SURFACE,16));
+        panel.setPadding(dp(10),dp(10),dp(10),dp(12));
         ImageView cover=new ImageView(this);
         cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        cover.setBackground(bg(AppleStyle.CANVAS,13));
+        cover.setBackground(bg(AppleStyle.CANVAS,14));
+        cover.setClipToOutline(true);
         panel.addView(cover,new LinearLayout.LayoutParams(-1,dp(170)));
         loadImage(cover,image,650);
         TextView desc=text("추천 영상 바로보기",14,AppleStyle.INK,true);
@@ -3094,7 +3095,7 @@ public final class MobileHomeActivity extends Activity {
         title.setMaxLines(3);
         title.setEllipsize(TextUtils.TruncateAt.END);
         info.addView(title,new LinearLayout.LayoutParams(-1,-2));
-        TextView date=text(item.optString("date",""),13,AppleStyle.SECONDARY,false);
+        TextView date=text(item.optString("date",""),12,AppleStyle.SECONDARY,false);
         date.setPadding(0,dp(3),0,0);
         info.addView(date,new LinearLayout.LayoutParams(-1,-2));
         String topicLabel=item.optString("topic_label","");
@@ -3124,7 +3125,7 @@ public final class MobileHomeActivity extends Activity {
                 audio.setOnClickListener(v->playSavedOr(content,name,alternate,offlineDate,url,true,customAudio));
             }
         }
-        resultsParent().addView(card,verticalSpace(2,8));
+        resultsParent().addView(card,verticalSpace(6,6));
         playTarget.setOnClickListener(v->playSavedOr(content,name,alternate,offlineDate,url,false,()->
             confirmSermonResume(content,name,alternate,offlineDate,url,()->{
                 if(customAction!=null)customAction.run();

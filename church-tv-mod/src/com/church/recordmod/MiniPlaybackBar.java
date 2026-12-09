@@ -46,7 +46,8 @@ final class MiniPlaybackBar extends LinearLayout {
         videoHost.setBackground(AppleStyle.rounded(activity,Color.BLACK,10));
         videoHost.setClipToOutline(true);
         audioSymbol=LogosIcons.image(activity, LogosIcons.Icon.HEADPHONES, AppleStyle.INK);
-        audioSymbol.setBackgroundColor(AppleStyle.CANVAS);
+        audioSymbol.setBackgroundColor(Color.TRANSPARENT);
+        audioSymbol.setPadding(dp(12),dp(8),dp(12),dp(8));
         videoHost.setContentDescription("영상 재생 화면 열기");
         resize=new PlaybackSizeGesture(new PlaybackDragMotion(this,true),this::openPlayer,null);
         audioSymbol.setVisibility(GONE);

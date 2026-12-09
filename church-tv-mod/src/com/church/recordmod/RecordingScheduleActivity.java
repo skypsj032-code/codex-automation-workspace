@@ -203,7 +203,7 @@ public final class RecordingScheduleActivity extends Activity {
             item.setOrientation(LinearLayout.HORIZONTAL);
             item.setGravity(Gravity.CENTER_VERTICAL);
             item.setPadding(dp(10),dp(10),dp(7),dp(10));
-            item.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,15));
+            item.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,16));
             long next=ScheduledRecordingManager.nextStart(job,System.currentTimeMillis());
             String when=next>0?stamp(next):"지난 예약";
             TextView entry=label((RecordingService.MODE_AUDIO.equals(job.mode)?"음성":"영상")+
@@ -213,7 +213,7 @@ public final class RecordingScheduleActivity extends Activity {
                 (job.waitForLive?" · 방송 시작 대기":""),13,AppleStyle.INK);
             item.addView(entry,new LinearLayout.LayoutParams(0,-2,1));
             Button delete=button("삭제");
-            delete.setTextSize(12);
+            delete.setTextSize(13);
             delete.setOnClickListener(v->new AlertDialog.Builder(this)
                 .setTitle("예약 삭제")
                 .setMessage(job.description()+"\n이 예약을 삭제할까요?")

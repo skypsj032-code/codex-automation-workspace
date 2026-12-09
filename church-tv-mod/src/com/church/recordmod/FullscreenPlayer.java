@@ -109,7 +109,7 @@ final class FullscreenPlayer {
         GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;
     }
     private Button button(String text,String description){
-        Button b=new Button(activity);b.setText(text);b.setAllCaps(false);b.setTextSize(13);
+        Button b=new Button(activity);b.setText(text);b.setAllCaps(false);b.setTextSize(14);
         b.setTextColor(Color.WHITE);b.setMinWidth(0);b.setMinimumWidth(0);
         b.setMinHeight(dp(48));b.setMinimumHeight(dp(48));
         b.setPadding(dp(7),0,dp(7),0);
@@ -223,7 +223,7 @@ final class FullscreenPlayer {
         layer.addView(bottom,bottomSize);
         feedback=text("",17);feedback.setGravity(Gravity.CENTER);feedback.setTypeface(null,Typeface.BOLD);
         feedback.setPadding(dp(18),dp(8),dp(18),dp(8));
-        feedback.setBackground(background(0xcc16181d,12));feedback.setVisibility(View.GONE);
+        feedback.setBackground(background(0xcc16181d,16));feedback.setVisibility(View.GONE);
         layer.addView(feedback,new FrameLayout.LayoutParams(-2,dp(52),Gravity.CENTER));
         unlock=button("잠금 해제","화면 잠금 해제");
         LogosIcons.start(unlock,LogosIcons.Icon.UNLOCK);

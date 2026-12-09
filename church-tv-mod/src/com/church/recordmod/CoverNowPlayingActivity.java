@@ -98,6 +98,8 @@ public final class CoverNowPlayingActivity extends Activity {
         playing.addView(liveBadge, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout transport = new LinearLayout(this);
         transport.setGravity(Gravity.CENTER);
+        transport.setPadding(dp(8),dp(4),dp(8),dp(4));
+        transport.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,28));
         ImageButton back = coverIconButton(LogosIcons.Icon.UNDO, "10초 뒤로");
         ImageButton toggle = coverIconButton(LogosIcons.Icon.PAUSE, "재생·일시정지");
         ImageButton forward = coverIconButton(LogosIcons.Icon.REDO, "10초 앞으로");

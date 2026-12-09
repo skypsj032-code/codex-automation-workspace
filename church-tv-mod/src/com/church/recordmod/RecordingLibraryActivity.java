@@ -516,7 +516,7 @@ final class RecordingLibraryScreen extends ContextWrapper {
     }
     private void item(LinearLayout entries,Entry entry){
         LinearLayout line=row();
-        line.setPadding(dp(12),dp(8),dp(5),dp(8));
+        line.setPadding(dp(12),dp(12),dp(8),dp(12));
         AppleStyle.quietAction(line,false);
         line.setClickable(true);
         line.setFocusable(true);
@@ -539,11 +539,11 @@ final class RecordingLibraryScreen extends ContextWrapper {
             ImageView image=new ImageView(this);image.setImageBitmap(thumbnail);image.setScaleType(ImageView.ScaleType.CENTER_CROP);
             image.setBackground(AppleStyle.rounded(this,AppleStyle.CANVAS,12));
             image.setClipToOutline(true);
-            line.addView(image,new LinearLayout.LayoutParams(dp(56),dp(40)));
+            line.addView(image,new LinearLayout.LayoutParams(dp(72),dp(46)));
         }else{
             ImageView symbol=LogosIcons.image(this, entry.isAudio()?LogosIcons.Icon.HEADPHONES:LogosIcons.Icon.PLAY, AppleStyle.SECONDARY);
             symbol.setBackground(AppleStyle.rounded(this,AppleStyle.CANVAS,12));
-            line.addView(symbol,new LinearLayout.LayoutParams(dp(56),dp(40)));
+            line.addView(symbol,new LinearLayout.LayoutParams(dp(72),dp(46)));
         }
 
         LinearLayout info=col();info.setPadding(dp(7),0,dp(4),0);
