@@ -478,7 +478,9 @@ public class RecordingService extends Service {
                 (originalPreserved?"음성만 저장하지 못해 방송 원본을 보관했어요: ":
                  "음성 저장 완료: ")+name:
                 "영상 저장 완료: "+name;
-            if(captureError!=null)
+            if(captureError!=null && captureError.contains("복구 실패"))
+                outcome="녹화가 중단되어 일부만 저장됨: "+name;
+            else if(captureError!=null)
                 outcome="연결이 끊겨 일부만 저장됐어요. 파일을 확인해 주세요: "+name;
             else if(hadNetworkInterruption)
                 outcome="연결이 끊겼다가 다시 이어졌어요. 일부 구간이 비었을 수 있어요: "+name;
