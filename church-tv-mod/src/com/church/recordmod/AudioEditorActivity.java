@@ -241,7 +241,7 @@ public final class AudioEditorActivity extends Activity {
         transport.addView(redoButton,new LinearLayout.LayoutParams(dp(58),dp(48)));
         footer.addView(transport,space(0,7));
         LinearLayout actions=horizontal();
-        exportButton=button("편집본 저장",true);
+        exportButton=button("선택 구간 저장",true);
         exportButton.setContentDescription("선택 구간 저장");
         exportButton.setOnClickListener(v->saveTrim());
         exportButton.setTextSize(13);
@@ -297,9 +297,9 @@ public final class AudioEditorActivity extends Activity {
             lastSaved=null;
             if(status!=null&&!busy)status.setText("선택 구간이 바뀌었어요. 전송하려면 다시 저장해 주세요.");
         }
-        startButton.setText("시작\n"+shortTime(waveform.startMs()));
+        startButton.setText("시작 "+time(waveform.startMs()));
         startButton.setContentDescription("시작 "+time(waveform.startMs()));
-        endButton.setText("끝\n"+shortTime(waveform.endMs()));
+        endButton.setText("끝 "+time(waveform.endMs()));
         endButton.setContentDescription("끝 "+time(waveform.endMs()));
         selection.setText("선택 길이\n"+shortTime(waveform.endMs()-waveform.startMs()));
         resultButton.setVisibility(lastSaved!=null?View.VISIBLE:View.GONE);

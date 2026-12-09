@@ -481,7 +481,7 @@ public class RecordingService extends Service {
             if(captureError!=null)
                 outcome="연결이 끊겨 일부만 저장됐어요. 파일을 확인해 주세요: "+name;
             else if(hadNetworkInterruption)
-                outcome="연결이 끊겼다가 다시 이어졌어요. 파일을 확인해 주세요: "+name;
+                outcome="연결이 끊겼다가 다시 이어졌어요. 일부 구간이 비었을 수 있어요: "+name;
         }catch(Exception ex){
             if(ending.finish()){
                 outcome="파일을 저장하지 않고 취소했어요.";

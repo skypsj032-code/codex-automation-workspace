@@ -537,6 +537,11 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
             }
         }
     }
+    private void markAudioState(String state){
+        if(audioToggle!=null)audioToggle.setContentDescription(state);
+        View root=findViewById(android.R.id.content);
+        if(root!=null)root.setContentDescription(state);
+    }
     private void updateAudioButton(){
         if(audioToggle==null)return;
         boolean playing=false;
@@ -581,9 +586,11 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
                         if(length>0 && progress!=null)progress.setMax(length);
                         if(!userPaused){
                             p.start();
+                            markAudioState("녹음 재생 중");
                             status.setText("");
                         status.setVisibility(View.GONE);
                         }else{
+                            markAudioState("녹음 재생 완료");
                             status.setText("");
                             status.setVisibility(View.GONE);
                         }
@@ -597,6 +604,7 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
                 });
                 audio.setOnCompletionListener(p->{
                     userPaused=true;
+                    markAudioState("녹음 재생 완료");
                     if(status!=null)showStatus("재생이 끝났어요");
                     updateAudioButton();
                 });
@@ -626,7 +634,7 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
                     ui.post(ticker);
                     if(!userPaused){
                         try{currentVideo.start();updateVideoButton();refreshAutomaticPip();
-                            currentVideo.setContentDescription("영상 정상 재생 중");}
+                            currentVideo.setContentDescription("영상 정상 재생 중. 저장 영상 재생 중");}
                         catch(Exception startError){
                             android.util.Log.e("LogosboxRecordPlayer",
                                 "Saved video start failure",startError);
