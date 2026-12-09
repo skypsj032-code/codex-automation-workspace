@@ -281,7 +281,8 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
     }
     private TextView sectionLabel(String title){
         TextView label=text(title,12,AppleStyle.SECONDARY,true);
-        label.setPadding(dp(2),dp(16),dp(2),dp(6));
+        label.setPadding(dp(2),dp(18),dp(2),dp(6));
+        if(Build.VERSION.SDK_INT>=21)label.setLetterSpacing(0.06f);
         return label;
     }
     private void addRow(LinearLayout container,LinearLayout child,int top){
@@ -329,8 +330,8 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         area.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,oright,obottom)->positionVideo());
         if(Build.VERSION.SDK_INT>=23)sc.setOnScrollChangeListener((v,x,y,oldX,oldY)->positionVideo());
         root.addView(area,videoLayout());
-        playbackTitle=text(title,22,AppleStyle.INK,true);
-        playbackTitle.setPadding(0,dp(10),0,0);
+        playbackTitle=text(title,20,AppleStyle.INK,true);
+        playbackTitle.setPadding(0,dp(14),0,0);
         playbackTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
         playbackTitle.setMaxLines(2);
         if(Build.VERSION.SDK_INT>=28)playbackTitle.setAccessibilityHeading(true);
@@ -520,6 +521,8 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         LinearLayout center=new LinearLayout(this);
         center.setGravity(Gravity.CENTER);
         center.setClickable(true);
+        center.setPadding(dp(6),dp(2),dp(6),dp(2));
+        center.setBackground(AppleStyle.rounded(this,0xb3101218,28));
         chromeRewind=chromeIcon(LogosIcons.Icon.UNDO,"10초 뒤로");
         chromeRewind.setOnClickListener(v->skipBy(-10000));
         chromePlay=chromeIcon(LogosIcons.Icon.PLAY,"재생");
@@ -533,8 +536,8 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         chromeTimeline=new LinearLayout(this);
         chromeTimeline.setGravity(Gravity.CENTER_VERTICAL);
         chromeTimeline.setClickable(true);
-        chromeTimeline.setPadding(dp(8),0,dp(4),dp(2));
-        chromeTimeline.setBackgroundColor(0x66000000);
+        chromeTimeline.setPadding(dp(10),dp(2),dp(6),dp(2));
+        chromeTimeline.setBackground(AppleStyle.rounded(this,0xcc101218,18));
         chromePosition=chromeTime("00:00");
         chromeDuration=chromeTime("00:00");
         chromeSeek=new SeekBar(this);
@@ -566,7 +569,11 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
             pip.setOnClickListener(v->enterPip());
             chromeTimeline.addView(pip);
         }
-        videoChrome.addView(chromeTimeline,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
+        FrameLayout.LayoutParams timeline=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);
+        timeline.leftMargin=dp(10);
+        timeline.rightMargin=dp(10);
+        timeline.bottomMargin=dp(10);
+        videoChrome.addView(chromeTimeline,timeline);
     }
     private ImageButton chromeIcon(LogosIcons.Icon icon,String description){
         ImageButton button=LogosIcons.button(this,icon,description);

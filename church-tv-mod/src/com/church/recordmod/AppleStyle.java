@@ -164,7 +164,7 @@ public final class AppleStyle {
     static int primaryFill(){return darkMode?ThemePalette.BRAND:ThemePalette.LIGHT_ACCENT;}
     static int accentSurface(){return darkMode?CONTROL:0xffe7ecfb;}
     static android.graphics.drawable.Drawable buttonBackground(Context c,boolean primary){
-        GradientDrawable shape=rounded(c,primary?primaryFill():CONTROL,12);
+        GradientDrawable shape=rounded(c,primary?primaryFill():CONTROL,16);
         if(!primary)shape.setStroke(dp(c,1),CONTROL_BORDER);
         return new RippleDrawable(ColorStateList.valueOf(
             primary||darkMode?Color.argb(46,255,255,255):Color.argb(24,20,45,75)),
@@ -199,10 +199,10 @@ public final class AppleStyle {
     }
     static void quietAction(View action,boolean filled){
         Context context=action.getContext();
-        GradientDrawable mask=rounded(context,Color.WHITE,12);
+        GradientDrawable mask=rounded(context,Color.WHITE,16);
         action.setBackground(new RippleDrawable(
             ColorStateList.valueOf(darkMode?0x2effffff:0x1a142d4b),
-            filled?rounded(context,CANVAS,12):null,mask));
+            filled?rounded(context,CANVAS,16):null,mask));
     }
     static View screenHeader(Activity activity,String title){
         return screenHeader(activity,title,null,null);

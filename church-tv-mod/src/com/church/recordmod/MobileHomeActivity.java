@@ -792,6 +792,7 @@ public final class MobileHomeActivity extends Activity {
         all.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
         bottomTabs=row();
         bottomTabs.setBackgroundColor(AppleStyle.SURFACE);
+        bottomTabs.setPadding(dp(8),dp(6),dp(8),dp(8));
         all.addView(bottomTabs,new LinearLayout.LayoutParams(-1,-2));
         rebuildTabs();
         wideRoot=FoldableLayout.attach(this,all);
@@ -917,14 +918,15 @@ public final class MobileHomeActivity extends Activity {
         item.setContentDescription(label+(selected?" 선택됨":"")+" 하단 탭");
         item.setClickable(true);
         item.setFocusable(true);
-        item.setBackground(bg(selected?AppleStyle.SOFT_RED:AppleStyle.SURFACE,14));
+        item.setPadding(0,dp(6),0,dp(4));
+        item.setBackground(bg(AppleStyle.SURFACE,16));
         TextView icon=text(symbol,20,selected?AppleStyle.ACCENT:AppleStyle.TERTIARY,true);
         icon.setGravity(Gravity.CENTER);
         item.addView(icon);
         TextView caption=text(label,11,selected?AppleStyle.ACCENT:AppleStyle.SECONDARY,selected);
         caption.setGravity(Gravity.CENTER);
         item.addView(caption);
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(50),1);
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(58),1);
         p.leftMargin=dp(3);p.rightMargin=dp(3);
         bottomTabs.addView(item,p);
         item.setOnClickListener(v->{
