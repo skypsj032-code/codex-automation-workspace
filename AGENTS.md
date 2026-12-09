@@ -5,7 +5,7 @@
 ## 지금 상태
 
 - 브랜치: `logosbox/android`
-- 최신 수정: `logosbox/android` 5.26.97. 색은 `ThemePalette`만 바꾼다.
+- 최신 수정: `logosbox/android` 5.26.100. 색은 `ThemePalette`만 바꾼다.
 - 버전 파일: `church-tv-mod/logosbox_version.properties`
 - `versionCode`와 `versionName`은 같이 올린다. 자바에 버전을 하드코딩하지 않는다. `patch.py`가 이 파일을 읽어 매니페스트와 `apktool.yml`에 넣는다.
 
@@ -21,9 +21,14 @@
 
 | 파일 | 역할 |
 |---|---|
-| `MobileHomeActivity.java` | 홈 틀, 탭, 화면 전환 |
+| `MobileHomeActivity.java` | 홈 틀, 탭, 화면 전환, 홈 카드 편집 |
 | `HomeVideoCards.java` | 영상 카드. 포스터, 다운로드, 이어듣기 |
+| `PosterImages.java` | 설교·검색 포스터. 크기와 주소는 여기서만 |
 | `SermonBrowser.java` | 예배 목록. 검색, 연도, 필터 |
+| `HomeVideoSearch.java` | 영상 검색, 최근 검색, 실시간 순위 |
+| `YbsBrowser.java` | YBSTV 분류와 검색 |
+| `CategoryBrowser.java` | 찬양·뉴스 등 분류 목록, 다시보기 |
+| `LiveScreen.java` | 라이브 대기와 입장 |
 | `MobilePlayerActivity.java` | 폰 영상 화면. 인라인 컨트롤 `videoChrome` |
 | `PersistentVideoSurface.java` | SurfaceView. 재생은 여기서 끝내지 않음 |
 | `PlaybackSessionService.java` | MediaPlayer 소유. 위치·길이의 기준 |

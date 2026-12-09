@@ -131,6 +131,8 @@ public final class MobileHomeActivity extends Activity {
     private final SermonBrowser sermons=new SermonBrowser(this);
     private final YbsBrowser ybs=new YbsBrowser(this);
     private final HomeVideoSearch videoSearch=new HomeVideoSearch(this);
+    private final CategoryBrowser categories=new CategoryBrowser(this);
+    private final LiveScreen live=new LiveScreen(this);
     private final Runnable sermonCatalogPoll=new Runnable(){
         @Override public void run(){
             if(!foreground)return;
@@ -150,9 +152,6 @@ public final class MobileHomeActivity extends Activity {
             handler.postDelayed(this,UiPolling.MINI_PLAYER_MS);
         }
     };
-    private boolean liveOpened=false;
-    private boolean liveFetching=false;
-    private String lastLiveState="";
     private TextView quickRecordStatus;
     private LinearLayout quickRecordFinish;
     private Button quickRecordStop,quickRecordDiscard;
@@ -198,13 +197,6 @@ public final class MobileHomeActivity extends Activity {
     private boolean homeNeedsReconnect,homeNetworkRegistered;
     private final BroadcastReceiver homeNetworkChange=new BroadcastReceiver(){
         @Override public void onReceive(Context context,Intent intent){ refreshHomeOnReconnect(); }
-    };
-    private final Runnable liveTimer=new Runnable(){
-        @Override public void run(){
-            if(!foreground || !"live".equals(current) || liveOpened)return;
-            if(!AppSettings.enabled(MobileHomeActivity.this,AppSettings.LIVE_WAIT))return;
-            fetchLive();
-        }
     };
 
     @Override public void onCreate(Bundle state){
@@ -276,7 +268,7 @@ public final class MobileHomeActivity extends Activity {
         }else if(state!=null&&"category".equals(initial)){
             String key=state.getString("theme_home_key","");
             String name=state.getString("theme_home_category_title",categoryTitle(key));
-            if(name!=null)loadCategory(name,key,false);
+            if(name!=null)categories.show(name,key,false);
             else choose("home");
         }else if("library".equals(initial)){
             libraryState=state;
@@ -368,7 +360,7 @@ public final class MobileHomeActivity extends Activity {
                 moveTaskToBack(true);
             }).show();
     }
-    private static boolean isBrowseMode(String mode){
+    static boolean isBrowseMode(String mode){
         return "category".equals(mode)||"worship".equals(mode)||
             "praise".equals(mode)||"prayer".equals(mode)||
             "replay".equals(mode)||"news".equals(mode)||
@@ -400,7 +392,7 @@ public final class MobileHomeActivity extends Activity {
         else registerReceiver(homeNetworkChange,connection);
         homeNetworkRegistered=true;
         refreshHomeOnReconnect();
-        if("live".equals(current) && !liveOpened && !liveFetching)fetchLive();
+        if("live".equals(current))live.fetchIfWaiting();
         resumeHomeLive();
         scheduleRecordingStatus();
         handler.removeCallbacks(miniPlayerPoll);handler.post(miniPlayerPoll);
@@ -420,7 +412,7 @@ public final class MobileHomeActivity extends Activity {
             homeNetworkRegistered=false;
         }
         pauseHomeLive();
-        handler.removeCallbacks(liveTimer);
+        live.stopPolling();
         handler.removeCallbacks(recordingStatusPoll);
         handler.removeCallbacks(miniPlayerPoll);
         handler.removeCallbacks(sermonCatalogPoll);
@@ -480,7 +472,7 @@ public final class MobileHomeActivity extends Activity {
         posters.shutdown();
         sermons.close();
         videoSearch.closeFeed();
-        handler.removeCallbacks(liveTimer);
+        live.stopPolling();
         handler.removeCallbacks(recordingStatusPoll);
         handler.removeCallbacks(miniPlayerPoll);
         handler.removeCallbacks(sermonCatalogPoll);
@@ -600,6 +592,11 @@ public final class MobileHomeActivity extends Activity {
     LinearLayout searchList(){return videoSearch.items();}
     String catalogKey(){return currentKey;}
     void setCatalogKey(String key){currentKey=key==null?"":key;}
+    void setBrowseBack(String mode){browseBack=mode;}
+    void clearBackTimer(){lastHomeBackAt=0L;}
+    void setCategoryTitle(String title){selectedCategoryTitle=title;}
+    void resetPage(){currentPage=1;}
+    void openYbsGroup(String key){ybs.showYbsGroup(key);}
     void assignScreen(String mode){current=mode;}
     void chooseScreen(String mode){choose(mode);}
     void chooseScreen(String mode,boolean backward){choose(mode,backward);}
@@ -624,7 +621,7 @@ public final class MobileHomeActivity extends Activity {
         l.setOrientation(LinearLayout.HORIZONTAL);
         return l;
     }
-    private GradientDrawable bg(int color,int radius){
+    GradientDrawable bg(int color,int radius){
         return AppleStyle.rounded(this,color,radius);
     }
     Button button(String title){
@@ -1017,10 +1014,7 @@ public final class MobileHomeActivity extends Activity {
         videoSearch.closeFeed();
         current=mode;
         currentPage=1;
-        liveOpened=false;
-        liveFetching=false;
-        lastLiveState="";
-        handler.removeCallbacks(liveTimer);
+        live.reset();
         transitionContent(forward,restoreHome?cachedHomeScroll:null,bottomTab);
         loadCurrentMode(restoreHome);
         if(bottomTab){
@@ -1052,18 +1046,18 @@ public final class MobileHomeActivity extends Activity {
             scheduleRecordingStatus();
             return;
         }
-        else if("praise".equals(current))loadCategory("찬양","B140",false);
-        else if("replay".equals(current))loadReplay();
-        else if("news".equals(current))loadCategory("뉴스","B141",false);
-        else if("culture".equals(current))loadCategory("문화·행사","B142",false);
-        else if("special".equals(current))loadCategory("기획·특집","B143",false);
-        else if("kids".equals(current))loadCategory("어린이","B144",false);
-        else if("prayer".equals(current))loadCategory("기도음악","P000",false);
+        else if("praise".equals(current))categories.show("찬양","B140",false);
+        else if("replay".equals(current))categories.showReplay();
+        else if("news".equals(current))categories.show("뉴스","B141",false);
+        else if("culture".equals(current))categories.show("문화·행사","B142",false);
+        else if("special".equals(current))categories.show("기획·특집","B143",false);
+        else if("kids".equals(current))categories.show("어린이","B144",false);
+        else if("prayer".equals(current))categories.show("기도음악","P000",false);
         else if("category".equals(current)){
             if(selectedCategoryTitle==null)choose("home",true);
-            else fetchCategory(selectedCategoryTitle,currentKey,1,false);
+            else categories.fetch(selectedCategoryTitle,currentKey,1,false);
         }
-        else if("live".equals(current))renderLiveWelcome();
+        else if("live".equals(current))live.show();
         else if("library".equals(current)){
             // Keep the existing shell and video surface attached across all four tabs.
             libraryScreen=new RecordingLibraryScreen(this,scroll,page,false,()->{},libraryState);
@@ -1122,7 +1116,7 @@ public final class MobileHomeActivity extends Activity {
         addMenuActivity(tools,"음성·음악 편집",LogosIcons.Icon.EDIT,AudioEditorActivity.class);
         addMenuActivity(tools,"NotebookLM으로 말씀 정리",LogosIcons.Icon.DOCUMENT,NotebookShareActivity.class);
     }
-    private void openChurchGuide(String screen){
+    void openChurchGuide(String screen){
         prepareInternalNavigation();
         LogosMotion.start(this,new Intent(this,ChurchGuideActivity.class)
             .putExtra(ChurchGuideActivity.EXTRA_SCREEN,screen));
@@ -1505,7 +1499,7 @@ public final class MobileHomeActivity extends Activity {
     private void addMenuAction(LinearLayout group,String label,Runnable action){
         addMenuAction(group,label,null,action);
     }
-    private LinearLayout addMenuAction(LinearLayout group,String label,LogosIcons.Icon icon,Runnable action){
+    LinearLayout addMenuAction(LinearLayout group,String label,LogosIcons.Icon icon,Runnable action){
         if(group.getChildCount()>0){
             View separator=new View(this);separator.setBackgroundColor(AppleStyle.SEPARATOR);
             LinearLayout.LayoutParams line=new LinearLayout.LayoutParams(-1,dp(1));
@@ -1547,7 +1541,7 @@ public final class MobileHomeActivity extends Activity {
         preview.setVisibility(View.GONE);
         preview.setOnClickListener(v->{
             String url=homeLiveInfo==null?null:homeLiveInfo.url;
-            if(url!=null)openLive(url,"");
+            if(url!=null)live.play(url,"");
         });
         card.addView(preview,verticalSpace(10,0));
         Button watch=AppleStyle.button(this,"라이브 화면 열기",false);
@@ -2031,10 +2025,10 @@ public final class MobileHomeActivity extends Activity {
     void pageHeading(String main,String desc){
         pageHeading(page,main,desc);
     }
-    private void pageHeading(LinearLayout parent,String main,String desc){
+    void pageHeading(LinearLayout parent,String main,String desc){
         pageHeading(parent,main,desc,false);
     }
-    private void pageHeading(LinearLayout parent,String main,String desc,boolean liveGuide){
+    void pageHeading(LinearLayout parent,String main,String desc,boolean liveGuide){
         TextView header=text(main,21,AppleStyle.INK,true);
         header.setPadding(0,dp(7),0,dp(7));
         parent.addView(header,verticalSpace(0,0));
@@ -2047,7 +2041,7 @@ public final class MobileHomeActivity extends Activity {
     void error(String msg,Runnable retry){
         error(page,msg,retry);
     }
-    private void error(LinearLayout parent,String msg,Runnable retry){
+    void error(LinearLayout parent,String msg,Runnable retry){
         TextView details=text(msg,14,AppleStyle.SECONDARY,false);
         details.setGravity(Gravity.CENTER);
         details.setPadding(dp(12),dp(12),dp(12),dp(12));
@@ -2148,7 +2142,7 @@ public final class MobileHomeActivity extends Activity {
         }
         throw new Exception("페이지 이동이 너무 많습니다");
     }
-    private void async(String endpoint,String label,Consumer onData,Runnable onRetry){
+    void async(String endpoint,String label,Consumer onData,Runnable onRetry){
         final int job=generation;
         loading(label);
         workers.execute(()->{
@@ -2171,7 +2165,7 @@ public final class MobileHomeActivity extends Activity {
             }
         });
     }
-    private interface Consumer{void got(String value)throws Exception;}
+    interface Consumer{void got(String value)throws Exception;}
 
     /** The live card, mini-player and bottom navigation remain mounted while
      * the network feed loads. Only the feed itself fades in after data arrives.
@@ -2322,7 +2316,7 @@ public final class MobileHomeActivity extends Activity {
                                 String go=key.isEmpty()?keyForTitle(title):key;
                                 if("B139".equals(go))choose("sermons");
                                 else if("R000".equals(go))choose("replay");
-                                else loadCategory(title,go,true);
+                                else categories.show(title,go,true);
                             });
                             for(int n=0;n<Math.min(5,videos.length());n++){
                                 JSONObject item=videos.optJSONObject(n);
@@ -2376,7 +2370,7 @@ public final class MobileHomeActivity extends Activity {
         if(category.contains("다시"))return "R000";
         return "B139";
     }
-    private JSONArray flatten(JSONArray groups){
+    JSONArray flatten(JSONArray groups){
         JSONArray result=new JSONArray();
         for(int i=0;i<groups.length();i++){
             JSONObject group=groups.optJSONObject(i);
@@ -2425,7 +2419,7 @@ public final class MobileHomeActivity extends Activity {
         }
         resultsParent().addView(bar,verticalSpace(13,7));
     }
-    private void addVideo(JSONObject item,String key,JSONArray group,int index){
+    void addVideo(JSONObject item,String key,JSONArray group,int index){
         videoCards.add(item,key,group,index);
     }
     private void addVideo(final JSONObject item,String key,Runnable customAction){
@@ -2455,221 +2449,14 @@ public final class MobileHomeActivity extends Activity {
     private void refreshDownloadButtons(){
         videoCards.refreshDownloads();
     }
-    private void loadCategory(String title,String key,boolean fromHome){
-        // choose("worship"/"praise"/etc.) has already created the new page.
-        // A second transition here would slide in an empty intermediate screen.
-        boolean pageAlreadyPrepared=isBrowseMode(current)&&
-            !"category".equals(current);
-        if(fromHome)browseBack="home";
-        else if(!isBrowseMode(current))browseBack="more";
-        lastHomeBackAt=0L;
-        generation++;
-        current="category";
-        currentKey=key;
-        selectedCategoryTitle=title;
-        currentPage=1;
-        if(!pageAlreadyPrepared)transitionContent(true);
-        rebuildTabs();
-        fetchCategory(title,key,1,false);
-    }
-    private void fetchCategory(String title,String key,int number,boolean append){
-        final int requestId=generation;
-        if(!append){page.removeAllViews();loading(title);}
-        final String endpoint="tv_list.php?mt="+encoded(userId)+"&pg="+number+"&key="+encoded(key);
-        workers.execute(()->{
-            try{
-                final JSONArray items=new JSONArray(request(endpoint));
-                handler.post(()->{
-                    if(requestId!=generation||isFinishing())return;
-                    if(!append){page.removeAllViews();pageHeading(title,"설교·찬양 영상 목록");addYbsSubcategoryButton(key);}
-                    if(items.length()==0 && number==1){error("이 분류에는 영상이 없어요.",()->loadCategory(title,key,false));return;}
-                    for(int i=0;i<items.length();i++){
-                        JSONObject v=items.optJSONObject(i);if(v!=null)addVideo(v,key,items,i);
-                    }
-                    if(!append)LogosMotion.reveal(page);
-                    if(items.length()>0){
-                        final Button more=button("영상 더 불러오기");
-                        page.addView(more,verticalSpace(9,14));
-                        more.setOnClickListener(v->{
-                            page.removeView(more);
-                            fetchCategory(title,key,number+1,true);
-                        });
-                    }
-                });
-            }catch(Exception error){
-                handler.post(()->{
-                    if(requestId!=generation||isFinishing())return;
-                    if(!append){page.removeAllViews();pageHeading(title,"영상 목록");addYbsSubcategoryButton(key);}
-                    error("영상 목록을 불러오지 못했어요. 다시 시도해 주세요.",()->fetchCategory(title,key,number,append));
-                });
-            }
-        });
-    }
-    private void addYbsSubcategoryButton(String key){
-        YbsCatalog.Group group=YbsCatalog.group(key);
-        if(group==null)return;
-        Button details=button("YBSTV 세부 분류 보기");
-        LogosIcons.end(details,LogosIcons.Icon.CHEVRON);
-        page.addView(details,verticalSpace(0,12));
-        details.setOnClickListener(v->ybs.showYbsGroup(group.key));
-    }
-    private void loadReplay(){
-        async("tv_review.php?mt="+encoded(userId)+"&pg=1&list_qty=50","다시보기",
-          value->{
-              pageHeading("다시보기","놓친 방송과 예전 프로그램을 다시 볼 수 있어요");
-              JSONArray arr=new JSONArray(value);
-              int count=0;
-              for(int i=0;i<arr.length();i++){
-                  JSONObject group=arr.optJSONObject(i);
-                  if(group==null)continue;
-                  JSONArray videos=flatten(group.optJSONArray("items")==null?
-                      new JSONArray():group.optJSONArray("items"));
-                  for(int j=0;j<videos.length();j++){
-                      JSONObject item=videos.optJSONObject(j);
-                      if(item!=null){addVideo(item,"R000",videos,j);count++;}
-                  }
-              }
-              if(count==0)error("다시보기 영상이 없어요.",this::loadReplay);
-          },this::loadReplay);
-    }
 
     static final String CTS_LIVE_URL="https://video.cdn.cts.tv/index.m3u8";
     static final String CTS_LIVE_TITLE="CTS 기독교TV";
-    private LinearLayout churchLive;
 
-    private void renderLiveWelcome(){
-        lastLiveState="";
-        page.removeAllViews();
-        churchLive=column();
-        page.addView(churchLive,new LinearLayout.LayoutParams(-1,-2));
-        pageHeading(churchLive,"라이브 생방송","방송 일정에 따라 서버가 영상을 열면 재생할 수 있어요",true);
-        TextView tip=text("라이브 방송 상태를 확인하고 있어요.\n"+
-            "자동 대기가 켜져 있으면 방송이 시작될 때 이 화면에서 바로 입장해요.",15,AppleStyle.INK,false);
-        tip.setPadding(dp(16),dp(16),dp(16),dp(16));
-        tip.setBackground(bg(AppleStyle.SURFACE,16));
-        churchLive.addView(tip,verticalSpace(3,12));
-        Button refresh=button("지금 방송 확인");
-        churchLive.addView(refresh,verticalSpace(0,8));
-        refresh.setOnClickListener(v->fetchLive());
-        LinearLayout cts=menuGroup(page);
-        addMenuAction(cts,CTS_LIVE_TITLE,LogosIcons.Icon.PLAY,()->openLive(CTS_LIVE_URL,""));
-        TextView schedule=text("힐웨이즈 워십 · 화 21:00 본방 · 토 22:40 재방",13,AppleStyle.SECONDARY,false);
-        schedule.setPadding(dp(14),0,dp(14),dp(12));
-        cts.addView(schedule,new LinearLayout.LayoutParams(-1,-2));
-        fetchLive();
-    }
-    private void fetchLive(){
-        if(!"live".equals(current)||liveOpened||liveFetching)return;
-        liveFetching=true;
-        final int job=generation;
-        workers.execute(()->{
-            String data=null;String message=null;
-            try{data=request("liveurl.php?userid="+encoded(userId));}
-            catch(Exception error){message=error.getMessage();}
-            final String raw=data,why=message;
-            handler.post(()->{
-                if(isFinishing()||job!=generation||!"live".equals(current))return;
-                liveFetching=false;
-                if(raw==null){
-                    String failure="ERROR:"+why;
-                    if(!failure.equals(lastLiveState)){
-                        lastLiveState=failure;
-                        churchLive.removeAllViews();
-                        pageHeading(churchLive,"라이브 연결 상태","방송 상태를 확인할 수 없어요");
-                        error(churchLive,"인터넷 연결을 확인한 뒤 다시 시도해 주세요.",()->renderLiveWelcome());
-                    }
-                }else{
-                    try{handleLive(new JSONObject(raw));}
-                    catch(Exception error){
-                        lastLiveState="";
-                        churchLive.removeAllViews();
-                        error(churchLive,"방송 정보를 읽지 못했어요. 다시 시도해 주세요.",this::fetchLive);
-                    }
-                }
-                handler.removeCallbacks(liveTimer);
-                if(foreground && !"off".equals(AppSettings.get(this,AppSettings.LIVE_AUTO_RECORD,"off"))
-                      && !liveOpened){
-                    // Automatic recording only begins after stream is available.
-                }
-                if(foreground&&!"live".equals(current)==false&&!liveOpened
-                        &&AppSettings.enabled(this,AppSettings.LIVE_WAIT)){
-                    handler.postDelayed(liveTimer,AppSettings.pollMs(this));
-                }
-            });
-        });
-    }
-    private void handleLive(JSONObject live){
-        String flag=live.optString("liveflag","");
-        String stream=live.optString("url","");
-        String notice=live.optString("livebr","");
-        boolean open="Y".equals(flag)&&(stream.startsWith("http://")||stream.startsWith("https://"));
-        LiveBroadcastApi.publishWatchCheck(this,flag,open);
-        String signature=flag+"|"+stream+"|"+notice;
-        // Scheduled 20-second live checks must not redraw an unchanged
-        // screen and restart its appearance animation on every poll.
-        if(signature.equals(lastLiveState))return;
-        lastLiveState=signature;
-        churchLive.removeAllViews();
-        if(open){
-            pageHeading(churchLive,"방송 중",null);
-            Button ready=AppleStyle.button(this,"라이브 시청",true);
-            LogosIcons.start(ready,LogosIcons.Icon.PLAY);
-            churchLive.addView(ready,verticalSpace(8,10));
-            ready.setOnClickListener(v->openLive(stream,live.optString("finishTime","")));
-            if(AppSettings.enabled(this,AppSettings.LIVE_WAIT)&&foreground&&!liveOpened&&
-                    !PlaybackSessionService.hasSession()){
-                liveOpened=true;
-                openLive(stream,live.optString("finishTime",""));
-            }
-        }else{
-            pageHeading(churchLive,"지금은 방송 중이 아니에요",null);
-            Button recent=AppleStyle.button(this,"지난 예배 보기",true);
-            recent.setOnClickListener(v->choose("sermons"));
-            churchLive.addView(recent,verticalSpace(3,8));
-            LinearLayout schedule=menuGroup(churchLive);
-            addMenuAction(schedule,"생방송 일정",LogosIcons.Icon.PLAY,()->{
-                prepareInternalNavigation();
-                ChurchGuideActivity.openOfficial(this,"https://www.yonsei.or.kr/mc/include/live_schedule.html");
-            });
-            addMenuAction(schedule,"교회 예배 시간",LogosIcons.Icon.CALENDAR,()->openChurchGuide(ChurchGuideActivity.WORSHIP));
-            if(!notice.trim().isEmpty()){
-                addMenuAction(schedule,"방송 서버 안내",LogosIcons.Icon.CLOCK,()->
-                    new android.app.AlertDialog.Builder(this).setTitle("방송 서버 안내")
-                    .setMessage(notice).setPositiveButton("닫기",null).show());
-            }
-            if(AppSettings.enabled(this,AppSettings.LIVE_WAIT)){
-                TextView poll=text("이 화면을 열어 두면 방송이 시작될 때 자동으로 입장해요",12,AppleStyle.GUIDE_ON_CANVAS,false);
-                churchLive.addView(poll,verticalSpace(2,6));
-            }else{
-                Button again=button("방송 다시 확인");
-                churchLive.addView(again,verticalSpace(3,8));
-                again.setOnClickListener(v->fetchLive());
-            }
-        }
-    }
-
-    private String playbackActivityName(){
+    String playbackActivityName(){
         if("tv".equals(AppSettings.get(this,AppSettings.PLAYBACK_ENGINE,"mobile")))
             return "yonsei_church.yonsei.tv.view.playback.activity.PlaybackActivity";
         return "com.church.recordmod.MobilePlayerActivity";
-    }
-
-    private void openLive(String url,String time){
-        try{
-            Intent intent=new Intent(this,Class.forName(playbackActivityName()));
-            intent.putExtra("liveUrl",url);
-            intent.putExtra("liveTime",time);
-            // Mobile player now lives in the same Android task as Home:
-            // no NEW_TASK jump, and system Back can reveal the catalog.
-            LogosMotion.start(this,intent);
-            // Changing to the legacy TV player is a user-selected engine
-            // switch, not lifecycle navigation. Avoid two audio sources.
-            if("tv".equals(AppSettings.get(this,AppSettings.PLAYBACK_ENGINE,"mobile")))
-                PlaybackSessionService.command(this,PlaybackSessionService.ACTION_STOP);
-        }catch(Exception e){
-            android.util.Log.e("LogosboxHome","Live player did not open",e);
-            Toast.makeText(this,"방송을 열지 못했어요. 다시 시도해 주세요.",Toast.LENGTH_LONG).show();
-        }
     }
     private void openStream(String url){openStream(url,null,null);}
     private void openStream(String url,String title){openStream(url,title,null);}
