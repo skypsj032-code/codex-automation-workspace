@@ -634,7 +634,7 @@ public final class AudioEditorActivity extends Activity {
                     shareButton.setEnabled(true);
                     updateSelection();updateHistoryControls();
                     status.setText(sameSelection?
-                        "편집본을 보관함에 저장했어요.":
+                        "저장 완료 · 편집본을 보관함에 저장했어요.":
                         "이전 구간은 저장됐어요. 현재 선택한 구간은 다시 저장해 주세요.");
                     toast("편집한 파일을 저장했어요");
                 });
