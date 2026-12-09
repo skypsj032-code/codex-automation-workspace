@@ -920,8 +920,12 @@ public final class MobileHomeActivity extends Activity {
         item.setFocusable(true);
         item.setPadding(0,dp(6),0,dp(4));
         item.setBackground(bg(AppleStyle.SURFACE,16));
-        TextView icon=text(symbol,20,selected?AppleStyle.ACCENT:AppleStyle.TERTIARY,true);
+        TextView icon=text(symbol,18,selected?AppleStyle.ACCENT:AppleStyle.TERTIARY,true);
         icon.setGravity(Gravity.CENTER);
+        if(selected){
+            icon.setBackground(bg(AppleStyle.SOFT_RED,14));
+            icon.setPadding(dp(12),dp(2),dp(12),dp(2));
+        }
         item.addView(icon);
         TextView caption=text(label,11,selected?AppleStyle.ACCENT:AppleStyle.SECONDARY,selected);
         caption.setGravity(Gravity.CENTER);
@@ -3069,22 +3073,21 @@ public final class MobileHomeActivity extends Activity {
         final String offlineDate=item.optString("offline_date",item.optString("date",""));
         final String content=item.optString("offline_id",""),alternate=item.optString("offline_alt","");
         if(url.isEmpty())return;
-        LinearLayout card=row();
+        LinearLayout card=column();
         boolean largerText=getResources().getConfiguration().fontScale>=1.35f;
-        if(largerText||customAudio!=null)card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(12),dp(12),dp(12),dp(12));
-        card.setBackground(bg(AppleStyle.SURFACE,16));
+        card.setBackground(bg(AppleStyle.SURFACE,18));
         card.setTag(new ResumeChipData(content,alternate,url,offlineDate,name));
         LinearLayout playTarget=row();
         if(largerText)playTarget.setOrientation(LinearLayout.VERTICAL);
         playTarget.setFocusable(true);playTarget.setContentDescription(name+" "+item.optString("date","")+" 재생");
-        card.addView(playTarget,largerText||customAudio!=null?new LinearLayout.LayoutParams(-1,-2):new LinearLayout.LayoutParams(0,-2,1));
+        card.addView(playTarget,new LinearLayout.LayoutParams(-1,-2));
         ImageView photo=new ImageView(this);
         photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
         photo.setBackground(bg(AppleStyle.CANVAS,12));
         photo.setClipToOutline(true);
         photo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LinearLayout.LayoutParams imageSize=new LinearLayout.LayoutParams(dp(largerText?168:108),dp(largerText?94:61));
+        LinearLayout.LayoutParams imageSize=new LinearLayout.LayoutParams(dp(largerText?180:132),dp(largerText?102:74));
         playTarget.addView(photo,imageSize);
         loadImage(photo,item.optString("thumbnail",""),imageSize.width);
         LinearLayout info=column();
@@ -3111,8 +3114,9 @@ public final class MobileHomeActivity extends Activity {
             }
             Button download=bindDownload(actions,name,offlineDate,url,content,alternate,false,customAudio!=null);
             if(customAudio==null){
-                LinearLayout.LayoutParams size=(LinearLayout.LayoutParams)download.getLayoutParams();
-                if(largerText)size.topMargin=dp(6);else size.leftMargin=dp(6);
+                LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-1,-2);
+                size.topMargin=dp(8);
+                download.setLayoutParams(size);
             }
             download.setOnClickListener(v->playSavedOr(content,name,alternate,offlineDate,url,false,()->{
                 if(customDownload!=null)customDownload.run();
@@ -3198,7 +3202,9 @@ public final class MobileHomeActivity extends Activity {
     private Button bindDownload(LinearLayout parent,String name,String date,String url,String content,
                                 String alternate,boolean audio,boolean split){
         String label=audio?"음성 다운로드":split?"영상 다운로드":"다운로드";
-        Button action=button(label);action.setTextSize(12);
+        Button action=button(label);action.setTextSize(14);
+        action.setTextColor(AppleStyle.ACCENT);
+        action.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
         LogosIcons.start(action,LogosIcons.Icon.DOWNLOAD);
         action.setContentDescription(name+" "+label);
         action.setMinWidth(0);action.setMinimumWidth(0);

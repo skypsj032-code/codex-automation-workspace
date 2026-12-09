@@ -279,12 +279,6 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         p.leftMargin=dp(4);p.rightMargin=dp(4);
         row.addView(b,p);
     }
-    private TextView sectionLabel(String title){
-        TextView label=text(title,12,AppleStyle.SECONDARY,true);
-        label.setPadding(dp(2),dp(18),dp(2),dp(6));
-        if(Build.VERSION.SDK_INT>=21)label.setLetterSpacing(0.06f);
-        return label;
-    }
     private void addRow(LinearLayout container,LinearLayout child,int top){
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);
         p.topMargin=dp(top);
@@ -394,60 +388,78 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         LinearLayout playbackControls=row();
         playbackActions=playbackControls;
         if(AppSettings.enabled(this,AppSettings.PIP_BUTTON)){
-            Button pip=textAction("작은 화면");
+            Button pip=button("작은 화면");
             pagePipButton=pip;
             LogosIcons.start(pip, LogosIcons.Icon.PIP);
             pip.setOnClickListener(v->enterPip());
             if(!live)pip.setVisibility(View.GONE);
             addSpacedButton(playbackControls,pip);
         }
-        Button listen=textAction("듣기 모드");
+        Button listen=button("듣기 모드");
         listen.setContentDescription("듣기 모드로 전환");
         LogosIcons.start(listen, LogosIcons.Icon.HEADPHONES);
         audioOnlyButton=listen;
         listen.setOnClickListener(v->toggleAudio());
         addSpacedButton(playbackControls,listen);
         addRow(mediaActions,playbackControls,2);
-        addRow(root,mediaActions,8);
+        addRow(root,mediaActions,12);
 
-        root.addView(sectionLabel("녹화"));
+        LinearLayout recordCard=column();
+        recordCard.setPadding(dp(14),dp(14),dp(14),dp(12));
+        recordCard.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,16));
+        recorderActions=recordCard;
+        TextView recordTitle=text("녹화",12,AppleStyle.SECONDARY,true);
+        if(Build.VERSION.SDK_INT>=21)recordTitle.setLetterSpacing(0.06f);
+        recordCard.addView(recordTitle);
         LinearLayout tools=row();
-        recorderActions=tools;
         recordAction=button("영상 녹화");
         AppleStyle.secondaryButton(recordAction);
         recordAction.setOnClickListener(v->{
             if(RecordingService.activeNow)showRecordMenu();else toggleRecord(false);
         });
         addSpacedButton(tools,recordAction);
-        recordAudio=textAction("음성 녹음");
+        recordAudio=button("음성 녹음");
+        AppleStyle.secondaryButton(recordAudio);
         LogosIcons.start(recordAudio, LogosIcons.Icon.MIC);
         recordAudio.setOnClickListener(v->toggleRecord(true));
         addSpacedButton(tools,recordAudio);
-        recordDiscard=textAction(RecordingDiscardActivity.LABEL);
+        recordDiscard=button(RecordingDiscardActivity.LABEL);
+        AppleStyle.secondaryButton(recordDiscard);
         recordDiscard.setTextSize(13);
         recordDiscard.setVisibility(View.GONE);
         recordDiscard.setOnClickListener(v->RecordingDiscardActivity.confirm(this,RecordingService.captureToken()));
         addSpacedButton(tools,recordDiscard);
-        addRow(root,tools,8);
+        LinearLayout.LayoutParams toolRow=new LinearLayout.LayoutParams(-1,-2);
+        toolRow.topMargin=dp(8);
+        recordCard.addView(tools,toolRow);
         recordingStatus=text("",13,AppleStyle.SECONDARY,false);
-        recordingStatus.setPadding(dp(4),dp(2),dp(4),0);
+        recordingStatus.setPadding(0,dp(8),0,0);
         recordingStatus.setVisibility(View.GONE);
-        root.addView(recordingStatus,new LinearLayout.LayoutParams(-1,-2));
+        recordCard.addView(recordingStatus,new LinearLayout.LayoutParams(-1,-2));
         audioLength=RecordingDurationDialog.audioSetting(this);
         AppleStyle.quietAction(audioLength,false);
         LogosIcons.start(audioLength,LogosIcons.Icon.CLOCK);
         LinearLayout.LayoutParams lengthSize=new LinearLayout.LayoutParams(-2,-2);
         lengthSize.gravity=Gravity.END;
         lengthSize.topMargin=dp(4);
-        root.addView(audioLength,lengthSize);
+        recordCard.addView(audioLength,lengthSize);
         refreshRecordButtons();
+        addRow(root,recordCard,16);
         if(!live&&(uri.startsWith("https://")||uri.startsWith("http://"))){
-            root.addView(sectionLabel("다운로드"));
+            LinearLayout downloadCard=column();
+            downloadCard.setPadding(dp(14),dp(14),dp(14),dp(12));
+            downloadCard.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,16));
+            downloadActions=downloadCard;
+            TextView downloadTitle=text("다운로드",12,AppleStyle.SECONDARY,true);
+            if(Build.VERSION.SDK_INT>=21)downloadTitle.setLetterSpacing(0.06f);
+            downloadCard.addView(downloadTitle);
             LinearLayout downloads=row();
-            downloadActions=downloads;
             addDownloadButton(downloads,false);
             addDownloadButton(downloads,true);
-            addRow(root,downloads,8);
+            LinearLayout.LayoutParams downloadRow=new LinearLayout.LayoutParams(-1,-2);
+            downloadRow.topMargin=dp(8);
+            downloadCard.addView(downloads,downloadRow);
+            addRow(root,downloadCard,12);
         }
         if(audioOnly)applyListeningMode();
 

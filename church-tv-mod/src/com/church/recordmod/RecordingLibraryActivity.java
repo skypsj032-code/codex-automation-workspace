@@ -357,7 +357,7 @@ final class RecordingLibraryScreen extends ContextWrapper {
             list.addView(rename,block(0,6));
         }
         LinearLayout entries=col();
-        entries.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,15));
+        entries.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,16));
         entries.setClipToOutline(true);
         int visible=0;
         for(Entry e:files){
@@ -368,7 +368,7 @@ final class RecordingLibraryScreen extends ContextWrapper {
                 View separator=new View(this);
                 separator.setBackgroundColor(AppleStyle.SEPARATOR);
                 LinearLayout.LayoutParams divider=new LinearLayout.LayoutParams(-1,1);
-                divider.setMarginStart(dp(75));
+                divider.setMarginStart(dp(96));
                 entries.addView(separator,divider);
             }
             item(entries,e);visible++;

@@ -24,7 +24,8 @@ import android.widget.TextView;
 public class SettingsActivity extends Activity {
     private boolean renderedDark;
 
-    private LinearLayout root;
+    private LinearLayout root,group;
+    private boolean groupOpen;
     private final MiniPlaybackShell miniPlayback = new MiniPlaybackShell(this);
     private Button widgetLengthButton;
     private Button audioLengthButton;
@@ -96,7 +97,7 @@ public class SettingsActivity extends Activity {
 
         section("녹화 · 보관함");
         audioLengthButton=RecordingDurationDialog.audioSetting(this);
-        root.addView(audioLengthButton,full());
+        addSettingRow(audioLengthButton);
         toggle("라이브 영상 녹화","video_record",true,
             "라이브를 영상 파일로 저장해요.");
         toggle("라이브 음성 녹음","audio_record",true,
@@ -157,6 +158,8 @@ public class SettingsActivity extends Activity {
         settingsList.addView(advancedToggle,advancedSpace);
         settingsList.addView(advanced,full());
         root=advanced;
+        group=null;
+        groupOpen=true;
         selection("영상 재생 방식","playback_engine",
             new String[]{"휴대폰 전용 플레이어 (권장)","기존 TV용 플레이어"},
             new String[]{"mobile","tv"},
@@ -167,6 +170,8 @@ public class SettingsActivity extends Activity {
             "방송과 같은 형식으로 저장하면 일부 휴대폰에서 재생이 어려울 수 있어요.");
         toggle("추가 플레이어 조작 표시","show_controls",true,
             "재생 화면에 작은 화면과 녹화 옵션을 표시해요.");
+        group=null;
+        groupOpen=false;
         root=settingsList;
         if(android.os.Build.VERSION.SDK_INT>=33 &&
             checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=
@@ -303,11 +308,25 @@ public class SettingsActivity extends Activity {
         return t;
     }
     private void section(String label){
+        group=null;
+        groupOpen=true;
         TextView title=makeText(label,13,AppleStyle.ACCENT);
         title.setTypeface(null,1);
-        title.setPadding(dp(2),dp(22),0,dp(8));
-        if(android.os.Build.VERSION.SDK_INT>=21)title.setLetterSpacing(0.04f);
+        title.setPadding(dp(4),dp(22),0,dp(8));
+        if(android.os.Build.VERSION.SDK_INT>=21)title.setLetterSpacing(0.06f);
         root.addView(title,full());
+    }
+    private ViewGroup settingHost(){
+        if(groupOpen&&group==null){
+            group=new LinearLayout(this);
+            group.setOrientation(LinearLayout.VERTICAL);
+            group.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,16));
+            group.setClipToOutline(true);
+            LinearLayout.LayoutParams card=full();
+            card.bottomMargin=dp(4);
+            root.addView(group,card);
+        }
+        return group!=null?group:root;
     }
     private void toggle(String label,String key,boolean def,String description){
         LinearLayout card=new LinearLayout(this);
@@ -339,12 +358,13 @@ public class SettingsActivity extends Activity {
     }
 
     private void addSettingRow(View row){
-        root.addView(row,full());
-        View divider=new View(this);
-        divider.setBackgroundColor(AppleStyle.SEPARATOR);
-        LinearLayout.LayoutParams spacing=new LinearLayout.LayoutParams(-1,dp(1));
-        spacing.leftMargin=dp(16);spacing.rightMargin=dp(16);
-        root.addView(divider,spacing);
+        ViewGroup host=settingHost();
+        if(group!=null&&group.getChildCount()>0){
+            View divider=new View(this);
+            divider.setBackgroundColor(AppleStyle.SEPARATOR);
+            host.addView(divider,new LinearLayout.LayoutParams(-1,1));
+        }
+        host.addView(row,full());
     }
 
     private void selection(String label,String key,String[] choices,
