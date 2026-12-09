@@ -10,6 +10,7 @@ adb wait-for-device
 adb shell settings put secure immersive_mode_confirmations confirmed || true
 adb install -r "$APK"
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
+adb shell dumpsys deviceidle whitelist +"$PKG" >/dev/null 2>&1 || true
 adb shell am start -n "$PKG/com.church.recordmod.MobileHomeActivity" --es open_tab home
 sleep 8
 set +e

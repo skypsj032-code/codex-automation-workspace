@@ -20,7 +20,7 @@ public final class LogosMotion {
         if(activity instanceof MobileHomeActivity && intent.getComponent()!=null&&
             activity.getPackageName().equals(intent.getComponent().getPackageName()))
             ((MobileHomeActivity)activity).prepareInternalNavigation();
-        android.util.Log.i("LogosboxMotion",(animate?"ACTIVITY_OPEN ":"ACTIVITY_INSTANT ")+activity.getClass().getSimpleName()+
+        android.util.Log.i("LogosboxMotion",(animate?"ACTIVITY_FADE ":"ACTIVITY_INSTANT ")+activity.getClass().getSimpleName()+
             " -> "+(intent.getComponent()==null?"external":intent.getComponent().getShortClassName()));
         activity.startActivity(intent);
         if(animate)forward(activity);

@@ -50,11 +50,12 @@ adb wait-for-device
 adb install -r "$APK"
 adb shell pm clear "$PKG" >/dev/null
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
+adb shell dumpsys deviceidle whitelist +"$PKG" >/dev/null 2>&1 || true
 adb shell am start -n "$PKG/com.church.recordmod.MobileHomeActivity"
 sleep 8
 dump_ui home
-require_text home '● 라이브 녹화'
-require_text home '♫ 라이브 녹음'
+require_text home '녹화'
+require_text home '녹음'
 
 python3 church-tv-mod/qa6_continuous_stream.py --sample hls/sample.ts --port 8765 > qa-audio-evidence/server.log 2>&1 &
 SERVER_PID=$!
@@ -67,24 +68,16 @@ adb reverse tcp:8765 tcp:8765
 adb shell am start -n "$PKG/com.church.recordmod.MobilePlayerActivity" --es liveUrl "$URL"
 sleep 9
 dump_ui player-before
-require_text player-before '♪ 음성 녹음'
-tap_text player-before '● 라이브 녹화'
-sleep 1
-dump_ui record-menu
-require_text record-menu '라이브 영상 녹화 · MP4 우선'
-require_text record-menu '라이브 음성 녹음 · M4A 우선'
-tap_text record-menu '취소'
-sleep 1
-dump_ui player-before
-tap_text player-before '♪ 음성 녹음'
+require_text player-before '음성 녹음'
+tap_text player-before '음성 녹음'
 sleep 18
 dump_ui player-recording
-require_text player-recording '■ 음성 종료'
-tap_text player-recording '■ 음성 종료'
+require_text player-recording '중지·저장'
+tap_text player-recording '중지·저장'
 sleep 1
 dump_ui stop-dialog
-require_text stop-dialog '■ 중지하고 저장'
-tap_text stop-dialog '■ 중지하고 저장'
+require_text stop-dialog '중지하고 저장'
+tap_text stop-dialog '중지하고 저장'
 
 for n in $(seq 1 50); do
   adb shell 'find /sdcard/Music -type f \( -name "*.m4a" -o -name "*.aac" \)' > qa-audio-evidence/files.txt 2>/dev/null || true

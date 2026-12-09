@@ -674,6 +674,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
                 prepared=true;
                 PlaybackSessionService service=PlaybackSessionService.get();
                 userPaused=service!=null&&service.isPausedByUser();
+                if(!userPaused)video.setContentDescription("영상 계속 재생 중");
                 clearProblem();
                 refreshPlaybackButton();
                 if(!live&&!audioOnly)showVideoChrome(true);
@@ -1112,8 +1113,9 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         if(openingSettings){openingSettings=false;return;}
         if(audioOnly||userStopped||inPip||
             (Build.VERSION.SDK_INT>=26&&isInPictureInPictureMode()))return;
-        // Android 12+ uses automatic PiP for smooth gesture transitions.
-        if(Build.VERSION.SDK_INT>=31){refreshPipParams();return;}
+        // Auto-enter is armed for the next gesture. This leave still enters explicitly,
+        // including Android 12+ where KEYCODE_HOME does not wait for the next transition.
+        if(Build.VERSION.SDK_INT>=31)refreshPipParams();
         if(Build.VERSION.SDK_INT>=26&&prepared&&video!=null&&video.isPlaying()&&
             AppSettings.enabled(this,AppSettings.PIP_HOME)){
             try{pipTransition=enterPictureInPictureMode(pipParams(false));}

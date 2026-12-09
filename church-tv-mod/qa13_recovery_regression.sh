@@ -7,6 +7,7 @@ adb root || true
 adb wait-for-device
 adb shell settings put secure immersive_mode_confirmations confirmed || true
 adb install -r "$APK"
+adb shell dumpsys deviceidle whitelist +"$PKG" >/dev/null 2>&1 || true
 trap 'adb logcat -d -v threadtime > qa13-final-logcat.txt 2>/dev/null || true; if [ -n "${server:-}" ];then kill "$server" 2>/dev/null || true;fi' EXIT
 adb shell am start -n "$PKG/com.church.recordmod.MobileHomeActivity" --es open_tab home
 sleep 10

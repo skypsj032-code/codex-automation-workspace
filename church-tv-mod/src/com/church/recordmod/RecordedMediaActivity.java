@@ -625,7 +625,8 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
                     status.setVisibility(View.GONE);
                     ui.post(ticker);
                     if(!userPaused){
-                        try{currentVideo.start();updateVideoButton();refreshAutomaticPip();}
+                        try{currentVideo.start();updateVideoButton();refreshAutomaticPip();
+                            currentVideo.setContentDescription("영상 정상 재생 중");}
                         catch(Exception startError){
                             android.util.Log.e("LogosboxRecordPlayer",
                                 "Saved video start failure",startError);

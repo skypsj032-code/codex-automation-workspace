@@ -519,7 +519,7 @@ public class RecordingService extends Service {
                     }
                 }else{
                     recoveryPending=true;
-                    outcome=outcome+" · 보관함에서 다시 저장할 수 있어요";
+                    outcome=outcome+" · 보관함에서 복구할 수 있어요";
                 }
             }
             if(converted!=null)converted.delete();

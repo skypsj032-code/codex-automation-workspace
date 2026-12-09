@@ -25,6 +25,7 @@ fi
 adb install -r "$APK"
 adb shell pm clear "$PKG" >/dev/null
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
+adb shell dumpsys deviceidle whitelist +"$PKG" >/dev/null 2>&1 || true
 
 # ponytail: Stock UI dumps work on quiet devices. Use the SDK snapshot helper
 # for the live notification on emulators where progress prevents idle.

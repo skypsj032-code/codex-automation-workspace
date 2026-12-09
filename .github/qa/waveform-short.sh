@@ -11,6 +11,7 @@ mkdir -p qa16
 trap 'adb logcat -d -v threadtime > qa16/logcat.txt 2>/dev/null || true; adb exec-out screencap -p > qa16/final-screen.png 2>/dev/null || true' EXIT
 adb logcat -c || true
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
+adb shell dumpsys deviceidle whitelist +"$PKG" >/dev/null 2>&1 || true
 mkdir -p qa8-apk
 cp "$OLD_APK" qa8-apk/
 adb shell am start -n "$PKG/com.church.recordmod.MobileHomeActivity" --es open_tab home
@@ -32,6 +33,7 @@ python3 .github/qa/check-aac-audio.py qa16/legacy.m4a legacy
 # Upgrade the same installation, retaining the old recording and its URI.
 adb shell am force-stop "$PKG"
 adb install -r "$APK"
+adb shell dumpsys deviceidle whitelist +"$PKG" >/dev/null 2>&1 || true
 adb shell am start -n "$PKG/com.church.recordmod.MobileHomeActivity" --es open_tab more
 sleep 5
 adb shell am start -n "$PKG/com.church.recordmod.AudioEditorActivity" \

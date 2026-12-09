@@ -44,15 +44,10 @@ public final class SplashMotion {
     public static void install(Activity activity){
         try{
             hideOriginalIntro(activity);
-            boolean dark=AppleStyle.usesDarkMode(activity);
-            int background=SplashAppearance.background(dark);
+            int background=0xff000000;
             activity.getWindow().setStatusBarColor(background);
             activity.getWindow().setNavigationBarColor(background);
-            if(Build.VERSION.SDK_INT>=31){
-                activity.getWindow().getDecorView().setBackgroundColor(background);
-                android.util.Log.i("LogosboxSplash","SPLASH_SYSTEM_ONLY api="+Build.VERSION.SDK_INT);
-                return;
-            }
+            activity.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(background));
             int id=activity.getResources().getIdentifier("intro","drawable",activity.getPackageName());
             if(id==0)return;
             BitmapFactory.Options options=new BitmapFactory.Options();options.inScaled=false;
@@ -61,19 +56,10 @@ public final class SplashMotion {
             ViewGroup root=activity.findViewById(android.R.id.content);
             if(root==null)return;
             Rect logoBounds=LogoReveal.findLogo(bitmap);
-            if(!dark)bitmap=lightLogo(bitmap);
-            activity.getWindow().setStatusBarColor(background);
-            activity.getWindow().setNavigationBarColor(background);
             View decor=activity.getWindow().getDecorView();
             int flags=decor.getSystemUiVisibility();
-            if(Build.VERSION.SDK_INT>=23){
-                if(dark)flags&=~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-                else flags|=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-            }
-            if(Build.VERSION.SDK_INT>=26){
-                if(dark)flags&=~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-                else flags|=View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-            }
+            if(Build.VERSION.SDK_INT>=23)flags&=~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            if(Build.VERSION.SDK_INT>=26)flags&=~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
             decor.setSystemUiVisibility(flags);
             LogoReveal logo=new LogoReveal(activity,bitmap,logoBounds,background);
             logo.setTag(TAG);logo.setContentDescription("연세중앙교회 시작 화면");
@@ -99,7 +85,7 @@ public final class SplashMotion {
         return ((LogoReveal)found).deferHome(activity);
     }
     private static final class LogoReveal extends View {
-        private static final int REVEAL_MS=1100;
+        private static final int REVEAL_MS=1400;
         private final Bitmap bitmap;
         private final Rect bounds;
         private final Paint imagePaint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
@@ -116,10 +102,10 @@ public final class SplashMotion {
             minEnd=SystemClock.elapsedRealtime()+(animate?REVEAL_MS:0);
             firstFrameDeadline=SystemClock.elapsedRealtime()+5000;
             if(animate){
-                reveal=0;
-                animator=ValueAnimator.ofFloat(0f,1f);
+                reveal=0.75f;
+                animator=ValueAnimator.ofFloat(0.75f,0.75f,1f);
                 animator.setDuration(REVEAL_MS);
-                animator.setInterpolator(new DecelerateInterpolator(1.6f));
+                animator.setInterpolator(new android.view.animation.LinearInterpolator());
                 animator.addUpdateListener(a->{
                     reveal=(Float)a.getAnimatedValue();
                     if(!progressLogged&&reveal>.03f&&reveal<.96f){

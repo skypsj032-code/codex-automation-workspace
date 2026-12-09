@@ -14,6 +14,7 @@ adb shell settings put secure immersive_mode_confirmations confirmed || true
 adb shell settings put global animator_duration_scale 1 || true
 adb install -r "$APK"
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
+adb shell dumpsys deviceidle whitelist +"$PKG" >/dev/null 2>&1 || true
 
 # Capture the real launcher, not a replacement image or a mocked UI.
 adb shell am force-stop "$PKG"

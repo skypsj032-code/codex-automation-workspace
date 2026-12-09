@@ -455,7 +455,7 @@ public final class MobileHomeActivity extends Activity {
         if(internalNavigation||inMiniPip||MobilePlayerActivity.hasActivePip()||
             session==null||!session.isPlaying()||session.isListeningMode()||
             !AppSettings.enabled(this,AppSettings.PIP_HOME))return;
-        if(Build.VERSION.SDK_INT>=31){refreshMiniPipParams();return;}
+        if(Build.VERSION.SDK_INT>=31)refreshMiniPipParams();
         if(Build.VERSION.SDK_INT>=26&&miniPlayer!=null&&miniPlayer.getVisibility()==View.VISIBLE)
             try{enterPictureInPictureMode(miniPipParams(false));}catch(Exception ignored){}
     }
@@ -865,6 +865,7 @@ public final class MobileHomeActivity extends Activity {
             if(outgoing!=null)contentStage.removeView(outgoing);
             return;
         }
+        android.util.Log.i("LogosboxMotion","TAB_CROSS_SLIDE 220ms forward="+forward);
         final float direction=forward?1f:-1f;
         final float offset=dp(26)*direction;
         scroll.setAlpha(1f);

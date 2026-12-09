@@ -449,10 +449,8 @@ final class HomeBoard {
         LinearLayout recordButtons=home.row();
         Button record=quick(recordButtons,"녹화",LogosIcons.Icon.RECORD,()->quickRecord(false));
         record.setContentDescription("라이브 녹화");
-        record.setVisibility(View.GONE);
         Button audio=quick(recordButtons,"녹음",LogosIcons.Icon.MIC,()->quickRecord(true));
         audio.setContentDescription("라이브 녹음");
-        audio.setVisibility(View.GONE);
         Button schedule=quick(recordButtons,"녹화 예약",LogosIcons.Icon.CALENDAR,()->
             LogosMotion.start(home,new Intent(home,RecordingScheduleActivity.class)));
         schedule.setContentDescription("녹화 예약");
@@ -506,8 +504,8 @@ final class HomeBoard {
                     preview.setVisibility(open?View.VISIBLE:View.GONE);
                     watch.setVisibility(open?View.GONE:View.VISIBLE);
                     watch.setText("라이브 상태 확인");
-                    record.setVisibility(open?View.VISIBLE:View.GONE);
-                    audio.setVisibility(open?View.VISIBLE:View.GONE);
+                    record.setVisibility(View.VISIBLE);
+                    audio.setVisibility(View.VISIBLE);
                     schedule.setText(open?"예약":"녹화 예약");
                     preview.post(()->{
                         if(preview!=homeLivePreview)return;

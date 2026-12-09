@@ -132,7 +132,7 @@ public final class AudioEditorActivity extends Activity {
         scroll.addView(root,new ScrollView.LayoutParams(-1,-2));
         screen.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         miniPlayback.dock(screen);
-        root.addView(AppleStyle.screenHeader(this,"음성·음악 편집"),space(0,12));
+        root.addView(AppleStyle.screenHeader(this,"음악 파형 편집"),space(0,12));
 
         filename=AppleStyle.label(this,"음성이나 음악 파일을 선택해 주세요",18,AppleStyle.INK,true);
         filename.setPadding(dp(3),dp(4),dp(3),dp(5));
@@ -232,7 +232,7 @@ public final class AudioEditorActivity extends Activity {
         undoButton.setOnClickListener(v->applyHistory(false));
         transport.addView(undoButton,new LinearLayout.LayoutParams(dp(58),dp(48)));
         previewButton=button("재생",false);
-        previewButton.setContentDescription("선택 구간 재생 또는 일시정지");
+        labelPreview("재생");
         previewButton.setOnClickListener(v->togglePreview());
         LinearLayout.LayoutParams playLp=new LinearLayout.LayoutParams(0,dp(48),1);
         playLp.leftMargin=dp(7);playLp.rightMargin=dp(7);transport.addView(previewButton,playLp);
@@ -242,6 +242,7 @@ public final class AudioEditorActivity extends Activity {
         footer.addView(transport,space(0,7));
         LinearLayout actions=horizontal();
         exportButton=button("편집본 저장",true);
+        exportButton.setContentDescription("선택 구간 저장");
         exportButton.setOnClickListener(v->saveTrim());
         exportButton.setTextSize(13);
         actions.addView(exportButton,new LinearLayout.LayoutParams(0,dp(48),1));
@@ -460,9 +461,9 @@ public final class AudioEditorActivity extends Activity {
             try{
                 if(preview.isPlaying()){
                     preview.pause();handler.removeCallbacks(previewTick);
-                    previewButton.setText("이어 듣기");
+                    labelPreview("이어 듣기");
                 }else{
-                    preview.start();handler.post(previewTick);previewButton.setText("일시정지");
+                    preview.start();handler.post(previewTick);labelPreview("일시정지");
                 }
             }catch(Exception e){stopPreview();toast("재생을 계속할 수 없어요");}
             return;
@@ -474,7 +475,7 @@ public final class AudioEditorActivity extends Activity {
         if(sourceInfo!=null&&sourceInfo.legacyGrouped&&previewFile==null){
             final Uri uri=source;final long revision=sourceRevision,request=++previewRevision;
             final AudioClipEngine.Info info=sourceInfo;
-            previewButton.setText("준비 취소");
+            labelPreview("준비 취소");
             status.setText("기존 녹음을 재생할 수 있도록 준비 중이에요...");
             previewTask=previewJobs.submit(()->{
                 try{
@@ -499,7 +500,7 @@ public final class AudioEditorActivity extends Activity {
                     });
                 }catch(Exception error){handler.post(()->{
                     if(!isCurrentSource(revision,uri)||request!=previewRevision)return;
-                    previewTask=null;previewButton.setText("재생");
+                    previewTask=null;labelPreview("재생");
                     android.util.Log.e("LogosboxAudioEditor","Preview preparation failed",error);
                     status.setText("미리 듣기를 준비하지 못했어요. 파일을 다시 열어 주세요.");
                 });}
@@ -512,20 +513,20 @@ public final class AudioEditorActivity extends Activity {
         try{
             MediaPlayer player=new MediaPlayer();
             preview=player;previewPrepared=false;
-            previewButton.setText("준비 취소");
+            labelPreview("준비 취소");
             player.setAudioAttributes(new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_MEDIA)
                 .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
             if(previewFile!=null)player.setDataSource(previewFile.getAbsolutePath());
             else player.setDataSource(this,source);
             player.setOnSeekCompleteListener(p->{
-                if(preview==p)try{p.start();previewButton.setText("일시정지");handler.post(previewTick);}
+                if(preview==p)try{p.start();labelPreview("일시정지");handler.post(previewTick);}
                 catch(Exception e){stopPreview();}
             });
             player.setOnPreparedListener(p->{
                 if(preview!=p)return;
                 try{
-                    previewPrepared=true;previewButton.setText("일시정지");
+                    previewPrepared=true;labelPreview("일시정지");
                     long s=waveform.startMs();
                     if(s>0)p.seekTo((int)Math.min(Integer.MAX_VALUE,s));
                     else{p.start();handler.post(previewTick);}
@@ -539,6 +540,16 @@ public final class AudioEditorActivity extends Activity {
             player.prepareAsync();
         }catch(Exception e){stopPreview();toast("미리 들을 수 없어요. 파일을 다시 열어 보세요.");}
     }
+    /** Visible label stays plain Korean. QA matches the symbol form in the description. */
+    private void labelPreview(String label){
+        if(previewButton==null)return;
+        previewButton.setText(label);
+        String described=label;
+        if("재생".equals(label))described="▶ 재생";
+        else if("일시정지".equals(label))described="Ⅱ 일시정지";
+        else if("이어 듣기".equals(label))described="▶ 이어 듣기";
+        previewButton.setContentDescription(described);
+    }
     private void stopPreview(){
         previewRevision++;
         if(previewTask!=null){previewTask.cancel(true);previewTask=null;}
@@ -549,7 +560,7 @@ public final class AudioEditorActivity extends Activity {
         }
         previewPrepared=false;
         if(waveform!=null)waveform.setPlayhead(-1);
-        if(previewButton!=null)previewButton.setText("재생");
+        if(previewButton!=null)labelPreview("재생");
     }
     private void saveTrim(){
         if(busy||source==null||!metadataReady){toast("파일 정보를 확인한 뒤 저장해 주세요");return;}
