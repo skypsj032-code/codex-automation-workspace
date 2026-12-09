@@ -537,12 +537,12 @@ final class RecordingLibraryScreen extends ContextWrapper {
         }catch(Exception ignored){}
         if(thumbnail!=null){
             ImageView image=new ImageView(this);image.setImageBitmap(thumbnail);image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            image.setBackground(AppleStyle.rounded(this,AppleStyle.CANVAS,8));
+            image.setBackground(AppleStyle.rounded(this,AppleStyle.CANVAS,12));
             image.setClipToOutline(true);
             line.addView(image,new LinearLayout.LayoutParams(dp(56),dp(40)));
         }else{
             ImageView symbol=LogosIcons.image(this, entry.isAudio()?LogosIcons.Icon.HEADPHONES:LogosIcons.Icon.PLAY, AppleStyle.SECONDARY);
-            symbol.setBackground(AppleStyle.rounded(this,AppleStyle.CANVAS,8));
+            symbol.setBackground(AppleStyle.rounded(this,AppleStyle.CANVAS,12));
             line.addView(symbol,new LinearLayout.LayoutParams(dp(56),dp(40)));
         }
 

@@ -1198,8 +1198,8 @@ public final class MobileHomeActivity extends Activity {
         EditText search=new EditText(this);
         search.setSingleLine(true);search.setTextSize(16);search.setTextColor(AppleStyle.INK);
         search.setHintTextColor(AppleStyle.SECONDARY);search.setHint("말씀 제목 검색");
-        search.setText(sermonQuery);search.setPadding(dp(12),0,dp(12),0);
-        search.setBackground(bg(AppleStyle.SURFACE,10));search.setImeOptions(3);
+        search.setText(sermonQuery);search.setPadding(dp(14),0,dp(14),0);
+        search.setBackground(AppleStyle.bordered(this,AppleStyle.SURFACE,16));search.setImeOptions(3);
         searchRow.addView(search,new LinearLayout.LayoutParams(0,dp(50),1));
         Button submit=button("검색");
         LinearLayout.LayoutParams submitSize=new LinearLayout.LayoutParams(dp(76),dp(50));
@@ -1592,7 +1592,7 @@ public final class MobileHomeActivity extends Activity {
         field.setSingleLine(true);field.setTextSize(16);
         field.setTextColor(AppleStyle.INK);field.setHintTextColor(AppleStyle.SECONDARY);
         field.setHint("제목이나 검색어 입력");field.setText(query);
-        field.setPadding(dp(10),0,dp(10),0);field.setBackground(bg(AppleStyle.SURFACE,10));
+        field.setPadding(dp(14),0,dp(14),0);field.setBackground(AppleStyle.bordered(this,AppleStyle.SURFACE,16));
         field.setImeOptions(3);
         box.addView(field,new LinearLayout.LayoutParams(0,dp(50),1));
         Button go=button("검색");
@@ -3044,6 +3044,8 @@ public final class MobileHomeActivity extends Activity {
         bar.addView(t,new LinearLayout.LayoutParams(0,-2,1));
         if(more!=null){
             Button b=button("더보기");
+            AppleStyle.quietAction(b,false);
+            b.setTextColor(AppleStyle.ACCENT);
             LogosIcons.end(b,LogosIcons.Icon.CHEVRON);
             b.setOnClickListener(v->more.run());
             b.setMinHeight(dp(48));
@@ -3069,7 +3071,7 @@ public final class MobileHomeActivity extends Activity {
         LinearLayout card=row();
         boolean largerText=getResources().getConfiguration().fontScale>=1.35f;
         if(largerText||customAudio!=null)card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(9),dp(10),dp(9),dp(10));
+        card.setPadding(dp(12),dp(12),dp(12),dp(12));
         card.setBackground(bg(AppleStyle.SURFACE,16));
         card.setTag(new ResumeChipData(content,alternate,url,offlineDate,name));
         LinearLayout playTarget=row();
@@ -3078,9 +3080,10 @@ public final class MobileHomeActivity extends Activity {
         card.addView(playTarget,largerText||customAudio!=null?new LinearLayout.LayoutParams(-1,-2):new LinearLayout.LayoutParams(0,-2,1));
         ImageView photo=new ImageView(this);
         photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        photo.setBackground(bg(AppleStyle.CANVAS,10));
+        photo.setBackground(bg(AppleStyle.CANVAS,12));
+        photo.setClipToOutline(true);
         photo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LinearLayout.LayoutParams imageSize=new LinearLayout.LayoutParams(dp(largerText?160:84),dp(largerText?90:56));
+        LinearLayout.LayoutParams imageSize=new LinearLayout.LayoutParams(dp(largerText?168:108),dp(largerText?94:61));
         playTarget.addView(photo,imageSize);
         loadImage(photo,item.optString("thumbnail",""),imageSize.width);
         LinearLayout info=column();
@@ -3092,7 +3095,7 @@ public final class MobileHomeActivity extends Activity {
         title.setEllipsize(TextUtils.TruncateAt.END);
         info.addView(title,new LinearLayout.LayoutParams(-1,-2));
         TextView date=text(item.optString("date",""),13,AppleStyle.SECONDARY,false);
-        date.setPadding(0,dp(8),0,0);
+        date.setPadding(0,dp(3),0,0);
         info.addView(date,new LinearLayout.LayoutParams(-1,-2));
         String topicLabel=item.optString("topic_label","");
         if(!topicLabel.isEmpty()){
@@ -3361,8 +3364,8 @@ public final class MobileHomeActivity extends Activity {
         field.setTextSize(16);
         field.setHint(hint);field.setText(value);
         field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(100)});
-        field.setPadding(dp(10),0,dp(10),0);
-        field.setBackground(bg(AppleStyle.SURFACE,10));
+        field.setPadding(dp(14),0,dp(14),0);
+        field.setBackground(AppleStyle.bordered(this,AppleStyle.SURFACE,16));
         field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
         field.setContentDescription(hint);
         return field;

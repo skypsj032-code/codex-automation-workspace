@@ -42,7 +42,9 @@ final class MiniPlaybackBar extends LinearLayout {
         setOrientation(HORIZONTAL);setGravity(Gravity.CENTER_VERTICAL);
         setPadding(dp(12),dp(11),dp(8),dp(6));setBackgroundColor(AppleStyle.SURFACE);
         setContentDescription("재생 중인 영상 미니 플레이어");
-        videoHost=new FrameLayout(activity);videoHost.setBackgroundColor(Color.BLACK);
+        videoHost=new FrameLayout(activity);
+        videoHost.setBackground(AppleStyle.rounded(activity,Color.BLACK,10));
+        videoHost.setClipToOutline(true);
         audioSymbol=LogosIcons.image(activity, LogosIcons.Icon.HEADPHONES, AppleStyle.INK);
         audioSymbol.setBackgroundColor(AppleStyle.CANVAS);
         videoHost.setContentDescription("영상 재생 화면 열기");

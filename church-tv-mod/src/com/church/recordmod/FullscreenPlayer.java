@@ -63,8 +63,8 @@ final class FullscreenPlayer {
     private final FrameLayout layer;
     private final View gestureArea;
     private LinearLayout top,bottom,center;
-    private ImageButton play;
-    private Button rewind,forward,unlock,recordVideo,recordAudio,recordDiscard;
+    private ImageButton rewind,forward,play;
+    private Button unlock,recordVideo,recordAudio,recordDiscard;
     private TextView title,time,label,feedback;
     private SeekBar seek;
     private boolean active,pip,locked,visible=true,crop,draggingSeek;
@@ -118,7 +118,13 @@ final class FullscreenPlayer {
     }
     private android.graphics.drawable.Drawable controlBackground(){
         return new android.graphics.drawable.RippleDrawable(
-            android.content.res.ColorStateList.valueOf(0x40ffffff), background(0x99000000,12), null);
+            android.content.res.ColorStateList.valueOf(0x40ffffff), background(0x99000000,16), null);
+    }
+    private ImageButton plainIcon(LogosIcons.Icon icon,String description){
+        ImageButton b=LogosIcons.button(activity,icon,description);
+        b.setImageTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
+        b.setBackgroundColor(Color.TRANSPARENT);
+        return b;
     }
     private ImageButton iconButton(LogosIcons.Icon icon,String description){
         ImageButton b=LogosIcons.button(activity,icon,description);
@@ -139,36 +145,41 @@ final class FullscreenPlayer {
         p.leftMargin=dp(3);p.rightMargin=dp(3);row.addView(b,p);
     }
     private void buildControls(){
-        top=row();top.setPadding(dp(18),dp(7),dp(18),0);
-        top.setBackgroundColor(0x77000000);
-        ImageButton close=iconButton(LogosIcons.Icon.BACK, "전체화면 나가기");
+        top=row();top.setPadding(dp(4),dp(2),dp(4),dp(2));
+        top.setBackground(background(0xcc101218,20));
+        ImageButton close=plainIcon(LogosIcons.Icon.BACK, "전체화면 나가기");
         close.setOnClickListener(v->exit());addButton(top,close,50);
         title=text("",15);title.setTypeface(null,Typeface.BOLD);title.setMaxLines(1);
         title.setPadding(dp(9),0,dp(9),0);
         top.addView(title,new LinearLayout.LayoutParams(0,dp(48),1));
-        ImageButton lock=iconButton(LogosIcons.Icon.LOCK, "화면 잠금");
+        ImageButton lock=plainIcon(LogosIcons.Icon.LOCK, "화면 잠금");
         lock.setOnClickListener(v->{locked=true;showControls(false);});
         addButton(top,lock,55);
-        FrameLayout.LayoutParams tp=new FrameLayout.LayoutParams(-1,dp(60),Gravity.TOP);
+        FrameLayout.LayoutParams tp=new FrameLayout.LayoutParams(-1,-2,Gravity.TOP);
+        tp.leftMargin=dp(12);tp.rightMargin=dp(12);tp.topMargin=dp(12);
         layer.addView(top,tp);
 
         center=row();center.setGravity(Gravity.CENTER);
-        rewind=button("10초 뒤로","10초 뒤로");
-        rewind.setOnClickListener(v->skip(-10000));addButton(center,rewind,90);
-        play=iconButton(LogosIcons.Icon.PLAY,"재생");
+        center.setPadding(dp(8),dp(2),dp(8),dp(2));
+        center.setBackground(background(0xb3101218,28));
+        rewind=plainIcon(LogosIcons.Icon.UNDO,"10초 뒤로");
+        rewind.setOnClickListener(v->skip(-10000));center.addView(rewind);
+        play=plainIcon(LogosIcons.Icon.PLAY,"재생");
         play.setOnClickListener(v->{host.togglePlayback();updateControls();scheduleHide();});
-        addButton(center,play,72);
-        forward=button("10초 앞으로","10초 앞으로");
-        forward.setOnClickListener(v->skip(10000));addButton(center,forward,90);
-        layer.addView(center,new FrameLayout.LayoutParams(-2,dp(55),Gravity.CENTER));
+        center.addView(play);
+        forward=plainIcon(LogosIcons.Icon.REDO,"10초 앞으로");
+        forward.setOnClickListener(v->skip(10000));center.addView(forward);
+        layer.addView(center,new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));
 
         bottom=new LinearLayout(activity);bottom.setOrientation(LinearLayout.VERTICAL);
-        bottom.setPadding(dp(22),0,dp(22),dp(10));
-        bottom.setBackgroundColor(0x77000000);
+        bottom.setPadding(dp(12),dp(4),dp(12),dp(6));
+        bottom.setBackground(background(0xcc101218,20));
         LinearLayout timeline=row();
         time=text("00:00",12);timeline.addView(time,new LinearLayout.LayoutParams(dp(57),dp(42)));
         seek=new SeekBar(activity);seek.setMax(1000);
         seek.setContentDescription("영상 재생 위치");
+        seek.setProgressTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
+        seek.setThumbTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
         timeline.addView(seek,new LinearLayout.LayoutParams(0,dp(48),1));
         label=text("00:00",12);label.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
         timeline.addView(label,new LinearLayout.LayoutParams(dp(57),dp(42)));
@@ -207,7 +218,9 @@ final class FullscreenPlayer {
         LogosIcons.start(settings,LogosIcons.Icon.SETTINGS);
         settings.setOnClickListener(v->showMenu());addButton(actions,settings,-1);
         bottom.addView(actions,new LinearLayout.LayoutParams(-1,dp(48)));
-        layer.addView(bottom,new FrameLayout.LayoutParams(-1,dp(host.isLive()?58:106),Gravity.BOTTOM));
+        FrameLayout.LayoutParams bottomSize=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);
+        bottomSize.leftMargin=dp(12);bottomSize.rightMargin=dp(12);bottomSize.bottomMargin=dp(12);
+        layer.addView(bottom,bottomSize);
         feedback=text("",17);feedback.setGravity(Gravity.CENTER);feedback.setTypeface(null,Typeface.BOLD);
         feedback.setPadding(dp(18),dp(8),dp(18),dp(8));
         feedback.setBackground(background(0xcc16181d,12));feedback.setVisibility(View.GONE);
