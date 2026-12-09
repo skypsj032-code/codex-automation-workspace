@@ -163,7 +163,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         cancelAutoplay();
         userPaused=video.isPlaying();
         if(userPaused)video.pause();else video.start();
-        status.setText(userPaused?"일시정지":audioOnly?"듣기 모드":live?"라이브 재생 중":"영상 재생 중");
+        clearProblem();
         refreshPlaybackButton();
         refreshPipParams();
     }
@@ -279,15 +279,6 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         p.leftMargin=dp(4);p.rightMargin=dp(4);
         row.addView(b,p);
     }
-    private LinearLayout actionPanel(String title){
-        LinearLayout panel=column();
-        panel.setPadding(dp(8),dp(8),dp(8),dp(8));
-        TextView heading=text(title,15,AppleStyle.INK,true);
-        heading.setPadding(dp(8),dp(4),dp(8),dp(4));
-        panel.addView(heading);
-        panel.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,16));
-        return panel;
-    }
     private void addRow(LinearLayout container,LinearLayout child,int top){
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);
         p.topMargin=dp(top);
@@ -339,8 +330,9 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         playbackTitle.setMaxLines(2);
         if(Build.VERSION.SDK_INT>=28)playbackTitle.setAccessibilityHeading(true);
         root.addView(playbackTitle,new LinearLayout.LayoutParams(-1,-2));
-        status=text("영상 연결 중…",13,AppleStyle.SECONDARY,false);
+        status=text("",13,AppleStyle.SECONDARY,false);
         status.setPadding(0,dp(1),0,dp(2));
+        status.setVisibility(View.GONE);
         root.addView(status,new LinearLayout.LayoutParams(-1,-2));
         listenTimeline=row();
         listenPosition=text("00:00",13,AppleStyle.SECONDARY,false);
@@ -412,11 +404,8 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         addRow(mediaActions,playbackControls,2);
         addRow(root,mediaActions,8);
 
-        recorderActions=actionPanel("녹화·녹음");
-        recordingStatus=text("",13,AppleStyle.SECONDARY,false);
-        recordingStatus.setPadding(dp(8),dp(2),dp(8),dp(6));
-        recorderActions.addView(recordingStatus);
         LinearLayout tools=row();
+        recorderActions=tools;
         recordAction=button("영상 녹화");
         AppleStyle.secondaryButton(recordAction);
         recordAction.setOnClickListener(v->{
@@ -432,22 +421,25 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         recordDiscard.setVisibility(View.GONE);
         recordDiscard.setOnClickListener(v->RecordingDiscardActivity.confirm(this,RecordingService.captureToken()));
         addSpacedButton(tools,recordDiscard);
-        addRow(recorderActions,tools,0);
+        addRow(root,tools,8);
+        recordingStatus=text("",13,AppleStyle.SECONDARY,false);
+        recordingStatus.setPadding(dp(4),dp(2),dp(4),0);
+        recordingStatus.setVisibility(View.GONE);
+        root.addView(recordingStatus,new LinearLayout.LayoutParams(-1,-2));
         audioLength=RecordingDurationDialog.audioSetting(this);
         AppleStyle.quietAction(audioLength,false);
         LogosIcons.start(audioLength,LogosIcons.Icon.CLOCK);
         LinearLayout.LayoutParams lengthSize=new LinearLayout.LayoutParams(-2,-2);
         lengthSize.gravity=Gravity.END;
-        recorderActions.addView(audioLength,lengthSize);
+        lengthSize.topMargin=dp(4);
+        root.addView(audioLength,lengthSize);
         refreshRecordButtons();
-        addRow(root,recorderActions,12);
         if(!live&&(uri.startsWith("https://")||uri.startsWith("http://"))){
-            downloadActions=actionPanel("다운로드");
             LinearLayout downloads=row();
+            downloadActions=downloads;
             addDownloadButton(downloads,false);
             addDownloadButton(downloads,true);
-            addRow(downloadActions,downloads,0);
-            addRow(root,downloadActions,8);
+            addRow(root,downloads,8);
         }
         if(audioOnly)applyListeningMode();
 
@@ -640,17 +632,17 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         prepared=false;
         refreshPlaybackButton();
         if(!PlaybackSource.supported(uri)){
-            status.setText("이 화면에서 영상을 열 수 없어요. 재생 옵션에서 기존 TV 화면으로 열어 보세요.");
+            showProblem("이 화면에서 영상을 열 수 없어요. 재생 옵션에서 기존 TV 화면으로 열어 보세요.");
             return;
         }
         try{
-            status.setText("영상 연결 중…");
+            clearProblem();
             video.setSessionDetails(title,live);
             video.setOnPreparedListener(mp->{
                 prepared=true;
                 PlaybackSessionService service=PlaybackSessionService.get();
                 userPaused=service!=null&&service.isPausedByUser();
-                status.setText(userPaused?"일시정지":(live?"라이브 재생 중":"영상 재생 중"));
+                clearProblem();
                 refreshPlaybackButton();
                 if(!live&&!audioOnly)showVideoChrome(true);
                 if(audioOnly)applyListeningMode();
@@ -661,18 +653,18 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
             video.setOnErrorListener((mp,what,extra)->{
                 prepared=false;
                 refreshPlaybackButton();
-                status.setText(isCtsLive()?"CTS 방송을 열지 못했어요. 잠시 후 다시 시도해 주세요.":
+                showProblem(isCtsLive()?"CTS 방송을 열지 못했어요. 잠시 후 다시 시도해 주세요.":
                     "방송에 다시 연결하고 있어요…");
                 return true;
             });
             video.setOnCompletionListener(mp->{
-                status.setText(live?"라이브 연결 재시도 중…":"영상 재생이 끝났어요");
+                showProblem(live?"라이브 연결 재시도 중…":"영상 재생이 끝났어요");
                 if(!live)beginAutoplay(mp);
             });
             video.setVideoURI(Uri.parse(uri),live?null:sermonResumeKey);
         }catch(Exception e){
             android.util.Log.e("LogosboxPlayer","Video failed to open",e);
-            status.setText("영상을 열지 못했어요. 인터넷 연결을 확인해 주세요.");
+            showProblem("영상을 열지 못했어요. 인터넷 연결을 확인해 주세요.");
         }
     }
 
@@ -867,8 +859,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
                 else if(video.hasSurface())playback.attach(video.getHolder());
             }
         }
-        if(prepared)status.setText(userPaused?"일시정지":audioOnly?"화면을 꺼도 소리가 계속돼요":
-            (live?"라이브 재생 중":"영상 재생 중"));
+        if(prepared)clearProblem();
         refreshPlaybackButton();
         refreshPipParams();
         refreshPreviousReplay();
@@ -1025,6 +1016,14 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         clearMiniHandoff();
         if(fullscreen!=null)fullscreen.enter();
         showVideoChrome(false);
+    }
+    private void showProblem(String message){
+        status.setText(message);
+        status.setVisibility(View.VISIBLE);
+    }
+    private void clearProblem(){
+        status.setText("");
+        status.setVisibility(View.GONE);
     }
     private void toast(String msg){Toast.makeText(this,msg,Toast.LENGTH_SHORT).show();}
 
