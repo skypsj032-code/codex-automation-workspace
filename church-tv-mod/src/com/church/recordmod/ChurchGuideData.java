@@ -243,6 +243,14 @@ final class ChurchGuideData {
         return latest;
     }
 
+    static String newspaperBody(String url) throws IOException {
+        if (url == null || !url.startsWith("https://news.yonsei.or.kr/"))
+            throw new IOException("Invalid newspaper article");
+        String body = bodyText(readHtml(url), ARTICLE_BODY).replace("\uFFFC", "").trim();
+        String prose = body.replaceFirst("^<\\s*사진\\s*설명\\s*>[^\\r\\n]*(?:\\r?\\n\\s*)?", "");
+        return newsDisplayBody(prose.isEmpty() ? body : prose);
+    }
+
     static String newspaperExcerpt(Entry article) throws IOException {
         return newspaperExcerpt(article.title, readHtml(article.url));
     }

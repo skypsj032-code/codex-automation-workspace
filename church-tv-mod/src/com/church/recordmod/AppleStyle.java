@@ -80,6 +80,24 @@ public final class AppleStyle {
     public static void window(Activity activity){
         syncSystemSplash(activity);
         applySystemBars(activity);
+        activity.getWindow().getDecorView().post(()->edgeToEdge(activity,false));
+    }
+    /** Pad content below system bars. Fullscreen and picture-in-picture clear it. */
+    static void edgeToEdge(Activity activity,boolean fullscreen){
+        View content=activity.findViewById(android.R.id.content);
+        if(content==null)return;
+        if(fullscreen||Build.VERSION.SDK_INT<35){
+            content.setOnApplyWindowInsetsListener(null);
+            content.setPadding(0,0,0,0);
+            return;
+        }
+        content.setOnApplyWindowInsetsListener((view,insets)->{
+            android.graphics.Insets bars=insets.getInsets(
+                android.view.WindowInsets.Type.systemBars()|android.view.WindowInsets.Type.displayCutout());
+            view.setPadding(bars.left,bars.top,bars.right,bars.bottom);
+            return insets;
+        });
+        content.requestApplyInsets();
     }
     static void applySystemBars(Activity activity){
         activity.getWindow().setStatusBarColor(Build.VERSION.SDK_INT<23?0xff20232b:CANVAS);

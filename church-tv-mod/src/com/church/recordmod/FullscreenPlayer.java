@@ -113,6 +113,8 @@ final class FullscreenPlayer {
         b.setTextColor(Color.WHITE);b.setMinWidth(0);b.setMinimumWidth(0);
         b.setMinHeight(dp(48));b.setMinimumHeight(dp(48));
         b.setPadding(dp(7),0,dp(7),0);
+        b.setSingleLine(true);
+        b.setEllipsize(android.text.TextUtils.TruncateAt.END);
         b.setBackground(controlBackground());
         b.setContentDescription(description);return b;
     }
@@ -247,6 +249,7 @@ final class FullscreenPlayer {
         priorBrightness=activity.getWindow().getAttributes().screenBrightness;
         root.setBackgroundColor(Color.BLACK);normalUi.setVisibility(View.GONE);layer.setVisibility(View.VISIBLE);
         immersive();
+        AppleStyle.edgeToEdge(activity,true);
         try{activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);}catch(Exception ignored){}
         layoutVideo();layer.post(this::layoutVideo);showControls(true);
         handler.removeCallbacks(refresh);handler.post(refresh);
@@ -266,6 +269,7 @@ final class FullscreenPlayer {
         attrs.screenBrightness=priorBrightness;activity.getWindow().setAttributes(attrs);
         restoreSystemBars();
         AppleStyle.applySystemBars(activity);
+        AppleStyle.edgeToEdge(activity,false);
         try{activity.setRequestedOrientation(priorOrientation);}catch(Exception ignored){}
         video.setScaleX(1f);video.setScaleY(1f);
         normalUi.requestLayout();
@@ -281,8 +285,8 @@ final class FullscreenPlayer {
         pip=inPip;
         if(pip)sizeMotion.cancel();
         if(!active)return;
-        if(pip){restoreTemporarySpeed();layer.setVisibility(View.GONE);}
-        else{normalUi.setVisibility(View.GONE);layer.setVisibility(View.VISIBLE);immersive();layoutVideo();layer.post(this::layoutVideo);showControls(true);}
+        if(pip){restoreTemporarySpeed();layer.setVisibility(View.GONE);AppleStyle.edgeToEdge(activity,true);}
+        else{normalUi.setVisibility(View.GONE);layer.setVisibility(View.VISIBLE);immersive();AppleStyle.edgeToEdge(activity,true);layoutVideo();layer.post(this::layoutVideo);showControls(true);}
     }
     void onConfigurationChanged(){if(active&&!pip)layer.post(this::layoutVideo);}
     void destroy(){
@@ -328,6 +332,40 @@ final class FullscreenPlayer {
         int[] rect=FullscreenGesturePolicy.videoRect(width,height,vw,vh,crop);
         FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(rect[2],rect[3]);
         p.leftMargin=rect[0];p.topMargin=rect[1];video.setLayoutParams(p);
+        placeChrome(rect[0],rect[1],rect[2],rect[3],width,height);
+    }
+    private void placeChrome(int left,int top,int videoWidth,int videoHeight,int parentWidth,int parentHeight){
+        int pad=dp(10);
+        int start=Math.max(left+pad,pad+sideInset(true));
+        int end=Math.max(parentWidth-(left+videoWidth)+pad,pad+sideInset(false));
+        int above=Math.max(top+pad,pad+verticalInset(true));
+        int below=Math.max(parentHeight-(top+videoHeight)+pad,pad+verticalInset(false));
+        FrameLayout.LayoutParams topBar=(FrameLayout.LayoutParams)this.top.getLayoutParams();
+        topBar.leftMargin=start;topBar.rightMargin=end;topBar.topMargin=above;
+        this.top.setLayoutParams(topBar);
+        FrameLayout.LayoutParams bottomBar=(FrameLayout.LayoutParams)bottom.getLayoutParams();
+        bottomBar.leftMargin=start;bottomBar.rightMargin=end;bottomBar.bottomMargin=below;
+        bottom.setLayoutParams(bottomBar);
+    }
+    private int sideInset(boolean left){
+        if(Build.VERSION.SDK_INT<28)return 0;
+        android.view.WindowInsets insets=root.getRootWindowInsets();
+        if(insets==null)return 0;
+        android.view.DisplayCutout cut=insets.getDisplayCutout();
+        int cutout=cut==null?0:(left?cut.getSafeInsetLeft():cut.getSafeInsetRight());
+        if(Build.VERSION.SDK_INT<30)return cutout;
+        android.graphics.Insets bars=insets.getInsets(android.view.WindowInsets.Type.systemBars());
+        return Math.max(cutout,left?bars.left:bars.right);
+    }
+    private int verticalInset(boolean topEdge){
+        if(Build.VERSION.SDK_INT<28)return 0;
+        android.view.WindowInsets insets=root.getRootWindowInsets();
+        if(insets==null)return 0;
+        android.view.DisplayCutout cut=insets.getDisplayCutout();
+        int cutout=cut==null?0:(topEdge?cut.getSafeInsetTop():cut.getSafeInsetBottom());
+        if(Build.VERSION.SDK_INT<30)return cutout;
+        android.graphics.Insets bars=insets.getInsets(android.view.WindowInsets.Type.systemBars());
+        return Math.max(cutout,topEdge?bars.top:bars.bottom);
     }
     private boolean canSeek(){
         try{return !host.isLive() && host.player()!=null && duration()>0 &&

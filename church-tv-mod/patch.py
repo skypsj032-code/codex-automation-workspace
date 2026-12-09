@@ -477,6 +477,13 @@ services+='''
 
 if s.count('</application>')!=1: raise SystemExit('application closing tag unexpected')
 s=s.replace('</application>',services+'    </application>',1)
+s=s.replace('android:compileSdkVersion="28"','android:compileSdkVersion="36"',1)
+s=s.replace('android:compileSdkVersionCodename="9"','android:compileSdkVersionCodename="16"',1)
+s=s.replace('platformBuildVersionCode="28"','platformBuildVersionCode="36"',1)
+s=s.replace('platformBuildVersionName="9"','platformBuildVersionName="16"',1)
+if 'android:name="com.church.recordmod.LogosApp"' not in s:
+    s,count=re.subn(r'(<application\b)',r'\1 android:name="com.church.recordmod.LogosApp"',s,count=1)
+    if count!=1: raise SystemExit('application tag not found for LogosApp')
 import xml.etree.ElementTree as ET
 ET.fromstring(s)
 manifest.write_text(s,encoding='utf8')
@@ -488,6 +495,69 @@ y,n=re.subn(r'(?m)^(\s*versionCode:\s*)[^\n]+$',lambda m:m.group(1)+VERSION_CODE
 if n!=1:raise SystemExit('apktool.yml versionCode not found')
 y,n=re.subn(r'(?m)^(\s*versionName:\s*)[^\n]+$',lambda m:m.group(1)+VERSION_NAME,y,count=1)
 if n!=1:raise SystemExit('apktool.yml versionName not found')
+y,n=re.subn(r'(?m)^(\s*targetSdkVersion:\s*)\d+\s*$',r'\g<1>36',y,count=1)
+if n!=1:raise SystemExit('apktool.yml targetSdkVersion not found')
 meta.write_text(y,encoding='utf8')
 
 print('Patched original Activity, Fragment and Manifest')
+
+def raise_platform_compat(decoded):
+    """Original libraries register receivers and pending intents the pre-Android 12 way."""
+    receiver='Lcom/church/recordmod/PlatformCompat;->registerSystemReceiver(Landroid/content/Context;Landroid/content/BroadcastReceiver;Landroid/content/IntentFilter;)Landroid/content/Intent;'
+    broadcast='Lcom/church/recordmod/PlatformCompat;->broadcast(Landroid/content/Context;ILandroid/content/Intent;I)Landroid/app/PendingIntent;'
+    activity='Lcom/church/recordmod/PlatformCompat;->activity(Landroid/content/Context;ILandroid/content/Intent;I)Landroid/app/PendingIntent;'
+    swaps=[
+        ('smali/android/support/v7/app/AppCompatDelegateImpl$AutoNightModeManager.smali',
+         'iget-object v2, p0, Landroid/support/v7/app/AppCompatDelegateImpl$AutoNightModeManager;->mAutoTimeChangeReceiverFilter:Landroid/content/IntentFilter;\n\n    invoke-virtual {v0, v1, v2}, Landroid/content/Context;->registerReceiver(Landroid/content/BroadcastReceiver;Landroid/content/IntentFilter;)Landroid/content/Intent;',
+         'iget-object v2, p0, Landroid/support/v7/app/AppCompatDelegateImpl$AutoNightModeManager;->mAutoTimeChangeReceiverFilter:Landroid/content/IntentFilter;\n\n    invoke-static {v0, v1, v2}, '+receiver),
+        ('smali/com/bumptech/glide/manager/DefaultConnectivityMonitor.smali',
+         'invoke-direct {v2, v3}, Landroid/content/IntentFilter;-><init>(Ljava/lang/String;)V\n\n    invoke-virtual {v0, v1, v2}, Landroid/content/Context;->registerReceiver(Landroid/content/BroadcastReceiver;Landroid/content/IntentFilter;)Landroid/content/Intent;',
+         'invoke-direct {v2, v3}, Landroid/content/IntentFilter;-><init>(Ljava/lang/String;)V\n\n    invoke-static {v0, v1, v2}, '+receiver),
+        ('smali/com/google/android/exoplayer2/audio/AudioCapabilities.smali',
+         'invoke-virtual {p0, v1, v0}, Landroid/content/Context;->registerReceiver(Landroid/content/BroadcastReceiver;Landroid/content/IntentFilter;)Landroid/content/Intent;',
+         'invoke-static {p0, v1, v0}, '+receiver),
+        ('smali/com/google/android/exoplayer2/audio/AudioCapabilitiesReceiver.smali',
+         'invoke-virtual {v1, v0, v2}, Landroid/content/Context;->registerReceiver(Landroid/content/BroadcastReceiver;Landroid/content/IntentFilter;)Landroid/content/Intent;',
+         'invoke-static {v1, v0, v2}, '+receiver),
+        ('smali/android/support/v4/media/session/MediaSessionCompat.smali',
+         'invoke-static {p1, v0, p4, v0}, Landroid/app/PendingIntent;->getBroadcast(Landroid/content/Context;ILandroid/content/Intent;I)Landroid/app/PendingIntent;',
+         'invoke-static {p1, v0, p4, v0}, '+broadcast),
+        ('smali/android/support/v4/media/session/MediaButtonReceiver.smali',
+         'invoke-static {p0, v2, p2, p3}, Landroid/app/PendingIntent;->getBroadcast(Landroid/content/Context;ILandroid/content/Intent;I)Landroid/app/PendingIntent;',
+         'invoke-static {p0, v2, p2, p3}, '+broadcast),
+        ('smali/android/support/v7/widget/SearchView.smali',
+         'invoke-static {v2, v3, v1, v4}, Landroid/app/PendingIntent;->getActivity(Landroid/content/Context;ILandroid/content/Intent;I)Landroid/app/PendingIntent;',
+         'invoke-static {v2, v3, v1, v4}, '+activity),
+    ]
+    for rel,old,new in swaps:
+        path=decoded/rel
+        text=path.read_text(encoding='utf8')
+        count=text.count(old)
+        if count!=1: raise SystemExit(f'{rel} platform call found {count} times')
+        path.write_text(text.replace(old,new,1),encoding='utf8')
+    stack=decoded/'smali/android/support/v4/app/TaskStackBuilder.smali'
+    old=('''.method public getPendingIntent(IILandroid/os/Bundle;)Landroid/app/PendingIntent;
+    .locals 4
+
+    .line 331
+    iget-object v0, p0, Landroid/support/v4/app/TaskStackBuilder;->mIntents:Ljava/util/ArrayList;''')
+    new=('''.method public getPendingIntent(IILandroid/os/Bundle;)Landroid/app/PendingIntent;
+    .locals 4
+
+    sget v0, Landroid/os/Build$VERSION;->SDK_INT:I
+
+    const/16 v1, 0x17
+
+    if-lt v0, v1, :logos_flags_ready
+
+    const/high16 v0, 0x4000000
+
+    or-int/2addr p2, v0
+
+    :logos_flags_ready
+    iget-object v0, p0, Landroid/support/v4/app/TaskStackBuilder;->mIntents:Ljava/util/ArrayList;''')
+    text=stack.read_text(encoding='utf8')
+    if text.count(old)!=1: raise SystemExit('TaskStackBuilder pending-intent prologue not found')
+    stack.write_text(text.replace(old,new,1),encoding='utf8')
+
+raise_platform_compat(root)

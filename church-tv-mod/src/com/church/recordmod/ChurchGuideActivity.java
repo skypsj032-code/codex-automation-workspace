@@ -26,6 +26,10 @@ public final class ChurchGuideActivity extends Activity {
     static final String WORSHIP = "worship";
     static final String NEWS = "news";
     static final String NEWSPAPER = "newspaper";
+    private static final String ARTICLE_ID = "article_id";
+    private static final String ARTICLE_TITLE = "article_title";
+    private static final String ARTICLE_DATE = "article_date";
+    private static final String ARTICLE_URL = "article_url";
     private static final int NEWS_PER_PAGE = 10;
     private static final String NEWS_BODY_OPTION = "news_inline_body";
     private static final String BULLETIN_SIZE = "bulletin_reader_size";
@@ -48,7 +52,10 @@ public final class ChurchGuideActivity extends Activity {
     private Button newspaperMore;
     private ChurchGuideData.NewspaperSection newspaperSection;
     private LinearLayout readingPanel;
-    private ScrollView scroll;
+    private ScrollView scroll, articleScroll;
+    private LinearLayout articlePage;
+    private boolean articleOpen;
+    private int articleRequest;
     private ChurchGuideData.Archive archive;
     private Button previousPage, nextPage;
     private TextView pageNumber;
@@ -83,7 +90,7 @@ public final class ChurchGuideActivity extends Activity {
         }
         root.addView(AppleStyle.screenHeader(this,
             newspaper ? "연세뉴스" : worship ? "예배안내" : news ? "교우소식" : "교회주보",
-            readingSettings), full());
+            readingSettings, this::leaveScreen), full());
         if (readingSettings != null) {
             readingPanel = readingControls();
             root.addView(readingPanel, full());
@@ -107,6 +114,13 @@ public final class ChurchGuideActivity extends Activity {
         content.setPadding(0, dp(12), 0, dp(22));
         scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        articleScroll = new ScrollView(this);
+        articleScroll.setFillViewport(true);
+        articleScroll.setVisibility(View.GONE);
+        articlePage = column();
+        articlePage.setPadding(0, dp(12), 0, dp(28));
+        articleScroll.addView(articlePage, new ScrollView.LayoutParams(-1, -2));
+        root.addView(articleScroll, new LinearLayout.LayoutParams(-1, 0, 1));
         if (bulletin) root.addView(pageControls(), full());
         miniPlayback.dock(root);
         setContentView(root);
@@ -122,7 +136,37 @@ public final class ChurchGuideActivity extends Activity {
             if (news) showNews();
             else showPage(pageIndex);
         }
+        openRequestedArticle();
     }
+
+    static void openNews(Activity activity, ChurchGuideData.Entry entry) {
+        activity.startActivity(articleIntent(activity, NEWS, entry));
+    }
+
+    static void openNewspaper(Activity activity, ChurchGuideData.Entry entry) {
+        activity.startActivity(articleIntent(activity, NEWSPAPER, entry));
+    }
+
+    private static Intent articleIntent(Activity activity, String screen, ChurchGuideData.Entry entry) {
+        return new Intent(activity, ChurchGuideActivity.class)
+            .putExtra(EXTRA_SCREEN, screen)
+            .putExtra(ARTICLE_ID, entry.id)
+            .putExtra(ARTICLE_TITLE, entry.title)
+            .putExtra(ARTICLE_DATE, entry.date == null ? "" : entry.date)
+            .putExtra(ARTICLE_URL, entry.url == null ? "" : entry.url);
+    }
+
+    private void openRequestedArticle() {
+        String id = getIntent().getStringExtra(ARTICLE_ID);
+        if (id == null || (!news && newspaperSection == null)) return;
+        String title = getIntent().getStringExtra(ARTICLE_TITLE);
+        String date = getIntent().getStringExtra(ARTICLE_DATE);
+        String url = getIntent().getStringExtra(ARTICLE_URL);
+        openEntry(new ChurchGuideData.Entry(id, title == null ? "" : title,
+            date == null ? "" : date, url == null ? "" : url), news);
+    }
+
+    private void leaveScreen() { onBackPressed(); }
 
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putInt("worship_index", worshipIndex);
@@ -133,7 +177,8 @@ public final class ChurchGuideActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
-        if (readingPanel != null && readingPanel.getVisibility() == View.VISIBLE) showReadingPanel(false);
+        if (articleOpen) closeArticle();
+        else if (readingPanel != null && readingPanel.getVisibility() == View.VISIBLE) showReadingPanel(false);
         else LogosNavigation.backOrHome(this);
     }
 
@@ -235,7 +280,6 @@ public final class ChurchGuideActivity extends Activity {
         newsRetry = readerButton("다시 시도");
         newsRetry.setOnClickListener(v -> loadNextNews());
         content.addView(newsRetry, full());
-        officialLink("공식 게시판 열기", ChurchGuideData.NEWS);
         scroll.getViewTreeObserver().addOnScrollChangedListener(this::maybeLoadNews);
         content.addOnLayoutChangeListener((view, l, t, r, b, oldL, oldT, oldR, oldB) -> content.post(this::maybeLoadNews));
         loadNextNews();
@@ -274,7 +318,7 @@ public final class ChurchGuideActivity extends Activity {
     private void appendNews(List<ChurchGuideData.Entry> entries) {
         // ponytail: Keep appended rows mounted for this visit so the mode switch never resets the list.
         for (ChurchGuideData.Entry entry : entries) {
-            LinearLayout item = addNewsRow(this, newsList, entry, () -> openOfficial(this, entry.url));
+            LinearLayout item = addNewsRow(this, newsList, entry, () -> openEntry(entry, true));
             TextView body = AppleStyle.label(this, "본문을 불러오는 중…", 14, AppleStyle.SECONDARY, false);
             body.setTag(entry.id);
             body.setVisibility(showNewsBody ? View.VISIBLE : View.GONE);
@@ -345,7 +389,7 @@ public final class ChurchGuideActivity extends Activity {
         read(() -> selected.read(index, NEWS_PER_PAGE), batch -> {
             if (request != pageRequest) return;
             for (ChurchGuideData.Entry entry : batch.entries)
-                addArticleRow(this, newspaperList, entry, () -> openOfficial(this, entry.url));
+                addArticleRow(this, newspaperList, entry, () -> openEntry(entry, false));
             pageIndex++;
             newspaperStatus.setText("아직 올라온 기사가 없어요.");
             newspaperStatus.setVisibility(newspaperList.getChildCount() == 0 ? View.VISIBLE : View.GONE);
@@ -408,6 +452,55 @@ public final class ChurchGuideActivity extends Activity {
 
     static void insertBeforeDate(LinearLayout item, TextView text, LinearLayout.LayoutParams spacing) {
         item.addView(text, item.getChildCount() - 1, spacing);
+    }
+
+    private void openEntry(ChurchGuideData.Entry entry, boolean community) {
+        articleOpen = true;
+        scroll.setVisibility(View.GONE);
+        if (newsModeBar != null) newsModeBar.setVisibility(View.GONE);
+        if (newspaperBar != null) newspaperBar.setVisibility(View.GONE);
+        articleScroll.setVisibility(View.VISIBLE);
+        articleScroll.scrollTo(0, 0);
+        articlePage.removeAllViews();
+        String title = ChurchGuideData.newsDisplayTitle(entry.title);
+        if (community) title = title.replaceFirst("^\\d+\\.\\s+(?=\\S)", "");
+        articlePage.addView(AppleStyle.label(this, title, 22, AppleStyle.INK, true), full());
+        if (!entry.date.isEmpty()) {
+            TextView date = AppleStyle.label(this, entry.date, 13, AppleStyle.SECONDARY, false);
+            date.setPadding(0, dp(6), 0, 0);
+            articlePage.addView(date, full());
+        }
+        TextView body = AppleStyle.label(this, "본문을 불러오는 중…", 16, AppleStyle.SECONDARY, false);
+        body.setTextIsSelectable(true);
+        body.setLineSpacing(dp(4), 1.08f);
+        LinearLayout.LayoutParams spacing = full();
+        spacing.topMargin = dp(16);
+        articlePage.addView(body, spacing);
+        int request = ++articleRequest;
+        worker.execute(() -> {
+            String text;
+            try {
+                text = community ? ChurchGuideData.newsBody(entry.id) : ChurchGuideData.newspaperBody(entry.url);
+            } catch (IOException unavailable) {
+                text = "";
+            }
+            String loaded = text;
+            runOnUiThread(() -> {
+                if (request != articleRequest || isFinishing() || isDestroyed()) return;
+                body.setText(loaded.isEmpty() ? "본문을 불러오지 못했어요." : loaded);
+                if (!loaded.isEmpty()) body.setTextColor(AppleStyle.INK);
+            });
+        });
+    }
+
+    private void closeArticle() {
+        articleOpen = false;
+        articleRequest++;
+        articleScroll.setVisibility(View.GONE);
+        articlePage.removeAllViews();
+        scroll.setVisibility(View.VISIBLE);
+        if (newsModeBar != null) newsModeBar.setVisibility(View.VISIBLE);
+        if (newspaperBar != null) newspaperBar.setVisibility(View.VISIBLE);
     }
 
     private void officialLink(String label, String url) {

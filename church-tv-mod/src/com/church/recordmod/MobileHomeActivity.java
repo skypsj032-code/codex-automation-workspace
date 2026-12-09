@@ -2026,7 +2026,7 @@ public final class MobileHomeActivity extends Activity {
                         ChurchGuideData.Entry entry=articles.get(i);
                         LinearLayout item=ChurchGuideActivity.addArticleRow(this,list,entry,()->{
                             prepareInternalNavigation();
-                            ChurchGuideActivity.openOfficial(this,entry.url);
+                            ChurchGuideActivity.openNewspaper(this,entry);
                         });
                         excerpts[i]=addHomeExcerpt(item,3);
                     }
@@ -2076,7 +2076,7 @@ public final class MobileHomeActivity extends Activity {
     private TextView addHomeNewsPreview(LinearLayout list,ChurchGuideData.Entry entry){
         LinearLayout item=ChurchGuideActivity.addNewsRow(this,list,entry,()->{
             prepareInternalNavigation();
-            ChurchGuideActivity.openOfficial(this,entry.url);
+            ChurchGuideActivity.openNews(this,entry);
         });
         return addHomeExcerpt(item,2);
     }
