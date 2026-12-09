@@ -287,6 +287,66 @@ final class ChurchGuideData {
         return newsDisplayBody(bodyText(readHtml(NEWS + "&mo=_view&seq=" + id), NEWS_BODY));
     }
 
+    static final class ArticlePiece {
+        final String text;
+        final String imageUrl;
+        ArticlePiece(String text, String imageUrl) {
+            this.text = text;
+            this.imageUrl = imageUrl;
+        }
+    }
+
+    static List<ArticlePiece> newsPieces(String id) throws IOException {
+        if (id == null || !id.matches("[0-9]{1,12}")) throw new IOException("Invalid community news item");
+        return articlePieces(readHtml(NEWS + "&mo=_view&seq=" + id), NEWS_BODY);
+    }
+
+    static List<ArticlePiece> newspaperPieces(String url) throws IOException {
+        if (url == null || !url.startsWith("https://news.yonsei.or.kr/"))
+            throw new IOException("Invalid newspaper article");
+        return articlePieces(readHtml(url), ARTICLE_BODY);
+    }
+
+    private static final Pattern ARTICLE_IMAGE = Pattern.compile(
+        "<img\\b[^>]*\\bsrc\\s*=\\s*['\"]([^'\"]+)['\"][^>]*>", HTML);
+
+    private static List<ArticlePiece> articlePieces(String html, Pattern container) {
+        String raw = innerHtml(html, container);
+        List<ArticlePiece> pieces = new ArrayList<>();
+        Matcher images = ARTICLE_IMAGE.matcher(raw);
+        int cursor = 0;
+        while (images.find()) {
+            addArticleText(pieces, raw.substring(cursor, images.start()));
+            String image = churchImage(images.group(1));
+            if (image != null) pieces.add(new ArticlePiece(null, image));
+            cursor = images.end();
+        }
+        addArticleText(pieces, raw.substring(cursor));
+        return pieces;
+    }
+
+    private static void addArticleText(List<ArticlePiece> pieces, String html) {
+        String text = plainText(html).replace('\u00a0', ' ')
+            .replaceAll("(?m)^[ \\t]+$", "").replaceAll("\\n{3,}", "\n\n").trim();
+        text = newsDisplayBody(text).replace("\uFFFC", "").trim();
+        if (!text.isEmpty()) pieces.add(new ArticlePiece(text, null));
+    }
+
+    private static String churchImage(String src) {
+        String url = PosterImages.absolute(src);
+        if (url == null) return null;
+        try {
+            String host = new URL(url).getHost().toLowerCase(Locale.ROOT);
+            if (!host.endsWith("yonsei.or.kr")) return null;
+        } catch (Exception ignored) {
+            return null;
+        }
+        String path = url.toLowerCase(Locale.ROOT);
+        if (!path.contains(".jpg") && !path.contains(".jpeg") && !path.contains(".png") && !path.contains(".webp"))
+            return null;
+        return url;
+    }
+
     static String newsDisplayTitle(String title) {
         return title.replaceAll("[\\p{Zs}\\s]+", " ").trim();
     }
@@ -351,6 +411,11 @@ final class ChurchGuideData {
     }
 
     private static String bodyText(String html, Pattern container) {
+        return plainText(innerHtml(html, container)).replace('\u00a0', ' ')
+            .replaceAll("(?m)^[ \\t]+$", "").replaceAll("\\n{3,}", "\n\n").trim();
+    }
+
+    private static String innerHtml(String html, Pattern container) {
         Matcher content = container.matcher(html);
         if (!content.find()) return "";
         Matcher tags = DIV.matcher(html);
@@ -358,10 +423,7 @@ final class ChurchGuideData {
         int depth = 1;
         while (tags.find()) {
             depth += tags.group(1).isEmpty() ? 1 : -1;
-            if (depth == 0) {
-                return plainText(html.substring(content.end(), tags.start())).replace('\u00a0', ' ')
-                    .replaceAll("(?m)^[ \\t]+$", "").replaceAll("\\n{3,}", "\n\n").trim();
-            }
+            if (depth == 0) return html.substring(content.end(), tags.start());
         }
         return "";
     }

@@ -9,7 +9,10 @@ import android.os.Bundle;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -470,25 +473,92 @@ public final class ChurchGuideActivity extends Activity {
             date.setPadding(0, dp(6), 0, 0);
             articlePage.addView(date, full());
         }
-        TextView body = AppleStyle.label(this, "본문을 불러오는 중…", 16, AppleStyle.SECONDARY, false);
-        body.setTextIsSelectable(true);
-        body.setLineSpacing(dp(4), 1.08f);
-        LinearLayout.LayoutParams spacing = full();
-        spacing.topMargin = dp(16);
-        articlePage.addView(body, spacing);
+        TextView loading = AppleStyle.label(this, "본문을 불러오는 중…", 16, AppleStyle.SECONDARY, false);
+        loading.setPadding(0, dp(16), 0, 0);
+        articlePage.addView(loading, full());
         int request = ++articleRequest;
         worker.execute(() -> {
-            String text;
+            List<ChurchGuideData.ArticlePiece> pieces;
             try {
-                text = community ? ChurchGuideData.newsBody(entry.id) : ChurchGuideData.newspaperBody(entry.url);
+                pieces = community ? ChurchGuideData.newsPieces(entry.id)
+                    : ChurchGuideData.newspaperPieces(entry.url);
             } catch (IOException unavailable) {
-                text = "";
+                pieces = new ArrayList<>();
             }
-            String loaded = text;
+            List<ChurchGuideData.ArticlePiece> loaded = pieces;
+            runOnUiThread(() -> showArticle(request, loaded));
+        });
+    }
+
+    private void showArticle(int request, List<ChurchGuideData.ArticlePiece> pieces) {
+        if (request != articleRequest || isFinishing() || isDestroyed() || articlePage.getChildCount() == 0) return;
+        articlePage.removeViewAt(articlePage.getChildCount() - 1);
+        if (pieces.isEmpty()) {
+            TextView empty = AppleStyle.label(this, "본문을 불러오지 못했어요.", 16, AppleStyle.SECONDARY, false);
+            empty.setPadding(0, dp(16), 0, 0);
+            articlePage.addView(empty, full());
+            return;
+        }
+        for (ChurchGuideData.ArticlePiece piece : pieces) {
+            if (piece.imageUrl != null) {
+                ImageView photo = new ImageView(this);
+                photo.setAdjustViewBounds(true);
+                photo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                photo.setContentDescription("소식 사진");
+                LinearLayout.LayoutParams spacing = full();
+                spacing.topMargin = dp(12);
+                articlePage.addView(photo, spacing);
+                loadArticlePhoto(photo, piece.imageUrl);
+            } else {
+                TextView body = AppleStyle.label(this, piece.text, 16, AppleStyle.INK, false);
+                body.setTextIsSelectable(true);
+                body.setLineSpacing(dp(4), 1.08f);
+                LinearLayout.LayoutParams spacing = full();
+                spacing.topMargin = dp(12);
+                articlePage.addView(body, spacing);
+            }
+        }
+    }
+
+    private void loadArticlePhoto(ImageView photo, String url) {
+        worker.execute(() -> {
+            Bitmap bitmap = null;
+            java.net.HttpURLConnection conn = null;
+            try {
+                conn = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                conn.setConnectTimeout(7000);
+                conn.setReadTimeout(7000);
+                conn.setInstanceFollowRedirects(true);
+                conn.setRequestProperty("User-Agent", "YonseiChurchMobile/1.0 Android");
+                if (conn.getResponseCode() != 200) return;
+                java.io.InputStream in = conn.getInputStream();
+                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                byte[] buffer = new byte[8192];
+                int n;
+                while ((n = in.read(buffer)) != -1) {
+                    if (out.size() + n > 4 * 1024 * 1024) break;
+                    out.write(buffer, 0, n);
+                }
+                in.close();
+                byte[] bytes = out.toByteArray();
+                BitmapFactory.Options options = new BitmapFactory.Options();
+                options.inJustDecodeBounds = true;
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
+                int target = Math.max(photo.getWidth(), getResources().getDisplayMetrics().widthPixels);
+                options.inSampleSize = 1;
+                int edge = Math.max(options.outWidth, options.outHeight);
+                while (options.inSampleSize < 32 && edge / options.inSampleSize / 2 >= target)
+                    options.inSampleSize *= 2;
+                options.inJustDecodeBounds = false;
+                bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
+            } catch (Exception ignored) {
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+            Bitmap ready = bitmap;
+            if (ready == null) return;
             runOnUiThread(() -> {
-                if (request != articleRequest || isFinishing() || isDestroyed()) return;
-                body.setText(loaded.isEmpty() ? "본문을 불러오지 못했어요." : loaded);
-                if (!loaded.isEmpty()) body.setTextColor(AppleStyle.INK);
+                if (!isFinishing() && !isDestroyed() && photo.getParent() != null) photo.setImageBitmap(ready);
             });
         });
     }

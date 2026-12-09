@@ -561,14 +561,10 @@ public final class MobileHomeActivity extends Activity {
         LinearLayout head=row();
         appHeader=head;
         head.setPadding(dp(19),dp(8),dp(12),dp(8));
-        android.widget.ImageView logo=new android.widget.ImageView(this);
-        appLogo=logo;
-        logo.setContentDescription("연세중앙교회");
-        logo.setAdjustViewBounds(true);
-        logo.setScaleType(android.widget.ImageView.ScaleType.FIT_START);
-        refreshHeaderLogo();
-        if(Build.VERSION.SDK_INT>=28)logo.setAccessibilityHeading(true);
-        logo.setAccessibilityDelegate(new View.AccessibilityDelegate(){
+        appTitle=text("로고스박스",24,AppleStyle.INK,true);
+        appTitle.setContentDescription("로고스박스");
+        if(Build.VERSION.SDK_INT>=28)appTitle.setAccessibilityHeading(true);
+        appTitle.setAccessibilityDelegate(new View.AccessibilityDelegate(){
             @Override public void onInitializeAccessibilityNodeInfo(View view,
                 android.view.accessibility.AccessibilityNodeInfo info){
                 super.onInitializeAccessibilityNodeInfo(view,info);
@@ -585,11 +581,6 @@ public final class MobileHomeActivity extends Activity {
                 return super.performAccessibilityAction(view,action,args);
             }
         });
-        LinearLayout.LayoutParams logoParams=new LinearLayout.LayoutParams(0,-2,1);
-        logoParams.height=dp(40);
-        head.addView(logo,logoParams);
-        appTitle=text("홈 편집",24,AppleStyle.INK,true);
-        appTitle.setVisibility(View.GONE);
         head.addView(appTitle,new LinearLayout.LayoutParams(0,-2,1));
         homeEdit=AppleStyle.button(this,"완료",true);
         homeEdit.setTextSize(13);
@@ -718,10 +709,11 @@ public final class MobileHomeActivity extends Activity {
     void rebuildTabs(){
         updateHomeEditHeader();
         appHeader.setVisibility("library".equals(current)?View.GONE:View.VISIBLE);
-        // Category shortcuts are only needed while browsing video lists.
+        // Home and video lists both need the same category row.
         if(categoryScroll!=null){
-            boolean showCategories=isBrowseMode(current)&&!"search".equals(current)&&!"sermons".equals(current)&&
-                !"ybstv".equals(current)&&!"ybs_search".equals(current);
+            boolean showCategories="home".equals(current)||(isBrowseMode(current)
+                &&!"search".equals(current)&&!"sermons".equals(current)
+                &&!"ybstv".equals(current)&&!"ybs_search".equals(current));
             categoryScroll.setVisibility(showCategories?View.VISIBLE:View.GONE);
         }
         tabs.removeAllViews();
@@ -1101,12 +1093,10 @@ public final class MobileHomeActivity extends Activity {
     }
 
     void updateHomeEditHeader(){
-        if(appLogo!=null){
-            if(!board.editing())refreshHeaderLogo();
-            appLogo.setVisibility(board.editing()?View.GONE:View.VISIBLE);
+        if(appTitle!=null){
+            appTitle.setVisibility(View.VISIBLE);
+            appTitle.setText(board.editing()?"홈 편집":"로고스박스");
         }
-        appTitle.setVisibility(board.editing()?View.VISIBLE:View.GONE);
-        if(board.editing())appTitle.setText("홈 편집");
         homeEdit.setVisibility(board.editing()?View.VISIBLE:View.GONE);
         addHomeCard.setVisibility(board.editing()?View.VISIBLE:View.GONE);
         addHomeCard.setEnabled(board.cards().size()<HomeLayout.Card.values().length);
