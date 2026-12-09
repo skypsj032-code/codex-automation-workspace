@@ -79,7 +79,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
     private TextView status;
     private TextView playbackTitle;
     private TextView recordingStatus;
-    private Button playbackToggle,displayModeButton;
+    private Button playbackToggle,displayModeButton,pagePipButton;
     private Button audioOnlyButton;
     private Button recordAudio;
     private Button recordAction,recordDiscard;
@@ -382,6 +382,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         LogosIcons.start(fullscreenButton, LogosIcons.Icon.FULLSCREEN);
         fullscreenButton.setContentDescription("전체화면으로 보기");
         fullscreenButton.setOnClickListener(v->{if(audioOnly)toggleAudio();else enterFullscreen();});
+        if(!live)fullscreenButton.setVisibility(View.GONE);
         Button toggle=AppleStyle.button(this,"재생",true);
         playbackToggle=toggle;
         LogosIcons.start(toggle,LogosIcons.Icon.PLAY);
@@ -396,8 +397,10 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         playbackActions=playbackControls;
         if(AppSettings.enabled(this,AppSettings.PIP_BUTTON)){
             Button pip=textAction("작은 화면");
+            pagePipButton=pip;
             LogosIcons.start(pip, LogosIcons.Icon.PIP);
             pip.setOnClickListener(v->enterPip());
+            if(!live)pip.setVisibility(View.GONE);
             addSpacedButton(playbackControls,pip);
         }
         Button listen=textAction("듣기 모드");
@@ -556,6 +559,14 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         chromeTimeline.addView(chromePosition);
         chromeTimeline.addView(chromeSeek,new LinearLayout.LayoutParams(0,dp(40),1));
         chromeTimeline.addView(chromeDuration);
+        ImageButton full=chromeIcon(LogosIcons.Icon.FULLSCREEN,"전체화면");
+        full.setOnClickListener(v->enterFullscreen());
+        chromeTimeline.addView(full);
+        if(AppSettings.enabled(this,AppSettings.PIP_BUTTON)){
+            ImageButton pip=chromeIcon(LogosIcons.Icon.PIP,"작은 화면");
+            pip.setOnClickListener(v->enterPip());
+            chromeTimeline.addView(pip);
+        }
         videoChrome.addView(chromeTimeline,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
     }
     private ImageButton chromeIcon(LogosIcons.Icon icon,String description){
@@ -841,6 +852,8 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         displayModeButton.setText(audioOnly?"영상으로 돌아가기":"전체화면");
         displayModeButton.setContentDescription(audioOnly?"영상으로 돌아가기":"전체화면으로 보기");
         LogosIcons.start(displayModeButton,audioOnly?LogosIcons.Icon.PLAY:LogosIcons.Icon.FULLSCREEN);
+        displayModeButton.setVisibility(audioOnly||live?View.VISIBLE:View.GONE);
+        if(pagePipButton!=null)pagePipButton.setVisibility(live&&!audioOnly?View.VISIBLE:View.GONE);
         videoFrame.setVisibility(audioOnly?View.GONE:View.VISIBLE);
         listenTimeline.setVisibility(audioOnly&&!live?View.VISIBLE:View.GONE);
         syncOptionalControls();

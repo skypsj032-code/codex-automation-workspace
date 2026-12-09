@@ -5,24 +5,15 @@
 ## 지금 상태
 
 - 브랜치: `logosbox/android`
-- 최신 수정: `logosbox/android` 5.26.86. 호출되지 않는 진단 코드는 넣지 않는다.
+- 최신 수정: `logosbox/android` 5.26.87. 호출되지 않는 진단 코드는 넣지 않는다.
 - 버전 파일: `church-tv-mod/logosbox_version.properties`
 - `versionCode`와 `versionName`은 같이 올린다. 자바에 버전을 하드코딩하지 않는다. `patch.py`가 이 파일을 읽어 매니페스트와 `apktool.yml`에 넣는다.
 
 ## 브랜치
 
-고치지 말고 읽기만 한다. 사용자가 그 브랜치 이름을 말하기 전에는 이어서 커밋하지 않는다.
+폰 수정은 `logosbox/android`만. `main`은 2026-11-11 스냅샷이고 GitHub 기본 화면이다.
 
-| 브랜치 | 언제 | 취급 |
-|---|---|---|
-| `logosbox/android` | 현재 폰 APK. 5.26.86 | 여기만 수정 |
-| `main` | 2026-11-11 | GitHub 기본 화면. 옛 스냅샷 |
-| `cursor/design-audit-5-26-64-8fe0` | 2026-12-02, 5.26.77 | android보다 뒤처진 UI 실험 |
-| `cursor/ios-logosbox-polish-96eb` | 2026-12-02 | iOS 로딩 표시만 |
-| `docs/logosbox-planning-team-*` | 2026-12-05 | 기획 메모. 코드 아님 |
-| `feature/*` `fix/*` `qa/*` `cursor/phase*` | 2026-11 전후 | 이미 지나간 스냅샷 |
-
-`logosbox/cloud-audio-qa`, `logosbox/windows-playback`도 폰 플레이어 줄이 아니다.
+남겨 둔 다른 줄: `cursor/ios-logosbox-polish-96eb`, `logosbox/cloud-audio-qa`, `logosbox/windows-playback`. 11월 스냅샷 브랜치(`feature/*`, `fix/*`, `qa/*`, `cursor/phase*`, `docs/logosbox-planning-*`)는 지웠다.
 
 ## 어디를 여나
 
@@ -48,11 +39,11 @@
 2026-12-08에 고친 버그: 시스템 `MediaController`가 영상 밖 두 번째 창이라 시크가 `00:04` / `00:03`으로 갈라졌다.
 
 - `MobilePlayerActivity`와 `RecordedMediaActivity`에 `MediaController`를 다시 달지 않는다.
-- 영상 위 컨트롤은 `videoChrome` 하나. 10초, 재생, 시크. 시간은 `video.getCurrentPosition()` 하나.
+- 영상 위 컨트롤은 `videoChrome` 하나. 10초, 재생, 시크, 전체화면, 작은 화면. 시간은 `video.getCurrentPosition()` 하나.
 - `listenTimeline`은 듣기 모드에서만 보인다.
 - 전체화면·작은 화면·라이브에서는 `videoChrome`을 숨긴다. 전체화면 시크는 `FullscreenPlayer`만.
-- 영상 아래 **재생** 버튼은 시크가 아니다. 그대로 둔다.
-- 영상 아래 재생 버튼은 듣기·라이브에서만 보인다. 일반 영상은 `videoChrome`이 재생을 맡는다.
+- 라이브는 영상 아래 전체화면·작은 화면 버튼을 쓴다. 듣기 모드는 그 버튼이 "영상으로 돌아가기"다.
+- 영상 아래 재생 버튼은 듣기·라이브에서만 보인다.
 
 ## 빌드
 
