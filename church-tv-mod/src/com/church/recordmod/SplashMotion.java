@@ -35,8 +35,15 @@ public final class SplashMotion {
         next.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
         activity.startActivity(next);
     }
+    /** The original screen already shows {@code intro}. Drawing it again stacks two logos. */
+    private static void hideOriginalIntro(Activity activity){
+        int id=activity.getResources().getIdentifier("iv_intro","id",activity.getPackageName());
+        View original=id==0?null:activity.findViewById(id);
+        if(original!=null)original.setVisibility(View.GONE);
+    }
     public static void install(Activity activity){
         try{
+            hideOriginalIntro(activity);
             boolean dark=AppleStyle.usesDarkMode(activity);
             int background=SplashAppearance.background(dark);
             activity.getWindow().setStatusBarColor(background);
