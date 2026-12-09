@@ -5,7 +5,7 @@
 ## 지금 상태
 
 - 브랜치: `logosbox/android`
-- 최신 수정: `logosbox/android` 5.26.88. 재생이 정상이면 상태 문구를 띄우지 않는다.
+- 최신 수정: `logosbox/android` 5.26.89. 저장 버튼 문구는 다운로드다.
 - 버전 파일: `church-tv-mod/logosbox_version.properties`
 - `versionCode`와 `versionName`은 같이 올린다. 자바에 버전을 하드코딩하지 않는다. `patch.py`가 이 파일을 읽어 매니페스트와 `apktool.yml`에 넣는다.
 

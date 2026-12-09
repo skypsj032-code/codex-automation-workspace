@@ -3191,7 +3191,7 @@ public final class MobileHomeActivity extends Activity {
     }
     private Button bindDownload(LinearLayout parent,String name,String date,String url,String content,
                                 String alternate,boolean audio,boolean split){
-        String label=audio?"음성 받기":split?"영상 받기":"받기";
+        String label=audio?"음성 다운로드":split?"영상 다운로드":"다운로드";
         Button action=button(label);action.setTextSize(12);
         LogosIcons.start(action,LogosIcons.Icon.DOWNLOAD);
         action.setContentDescription(name+" "+label);
@@ -3245,7 +3245,7 @@ public final class MobileHomeActivity extends Activity {
                 java.util.List<OfflineQueue.Job> jobs=OfflineJobs.list(this);
                 java.util.List<OfflineStore.Item> saved=OfflineStore.list(this);
                 for(DownloadBinding binding:bindings){
-                    String label="받기";
+                    String label="다운로드";
                     for(OfflineStore.Item item:saved){
                         if(OfflineIdentity.matches(item.identity,item.title,item.date,binding.content,binding.title,
                             binding.alternate,binding.date,binding.url,binding.audio)){

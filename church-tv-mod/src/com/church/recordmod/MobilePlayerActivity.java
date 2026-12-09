@@ -279,6 +279,11 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         p.leftMargin=dp(4);p.rightMargin=dp(4);
         row.addView(b,p);
     }
+    private TextView sectionLabel(String title){
+        TextView label=text(title,12,AppleStyle.SECONDARY,true);
+        label.setPadding(dp(2),dp(16),dp(2),dp(6));
+        return label;
+    }
     private void addRow(LinearLayout container,LinearLayout child,int top){
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);
         p.topMargin=dp(top);
@@ -404,6 +409,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         addRow(mediaActions,playbackControls,2);
         addRow(root,mediaActions,8);
 
+        root.addView(sectionLabel("녹화"));
         LinearLayout tools=row();
         recorderActions=tools;
         recordAction=button("영상 녹화");
@@ -435,6 +441,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         root.addView(audioLength,lengthSize);
         refreshRecordButtons();
         if(!live&&(uri.startsWith("https://")||uri.startsWith("http://"))){
+            root.addView(sectionLabel("다운로드"));
             LinearLayout downloads=row();
             downloadActions=downloads;
             addDownloadButton(downloads,false);
@@ -484,7 +491,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
     }
 
     private void addDownloadButton(LinearLayout row,boolean audio){
-        String label=audio?"음성 받기":"영상 받기";
+        String label=audio?"음성 다운로드":"영상 다운로드";
         Button button=button(label);
         button.setContentDescription(label);
         AppleStyle.quietAction(button,false);
