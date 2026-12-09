@@ -67,6 +67,7 @@ public final class MobileHomeActivity extends Activity {
     private static final int HOME_EDIT_HOLD_MS=3000;
 
     private final Handler handler=new Handler(Looper.getMainLooper());
+    private final HomeVideoCards videoCards=new HomeVideoCards(this);
     private final ExecutorService workers=Executors.newFixedThreadPool(3);
     private final ExecutorService imageWorkers=Executors.newFixedThreadPool(3);
     private final ExecutorService savedLookup=Executors.newSingleThreadExecutor();
@@ -84,12 +85,6 @@ public final class MobileHomeActivity extends Activity {
     private int transitionTicket;
     private static volatile java.lang.ref.WeakReference<MobileHomeActivity> visibleHome=
         new java.lang.ref.WeakReference<MobileHomeActivity>(null);
-    private static final class ResumeChipData {
-        final String content,alternate,url,date,name;
-        ResumeChipData(String content,String alternate,String url,String date,String name){
-            this.content=content;this.alternate=alternate;this.url=url;this.date=date;this.name=name;
-        }
-    }
     /** Used by the legacy splash guard. A paused Home is still a valid
      * application destination behind Settings, Library, or the player.
      */
@@ -178,17 +173,6 @@ public final class MobileHomeActivity extends Activity {
             handler.postDelayed(this,UiPolling.SERMON_CATALOG_MS);
         }
     };
-    private static final class DownloadBinding {
-        final Button button;final String title,date,url,content,alternate;
-        final boolean audio;
-        DownloadBinding(Button button,String title,String date,String url,String content,String alternate,boolean audio){
-            this.button=button;this.title=title;this.date=date;this.url=url;this.content=content;this.alternate=alternate;
-            this.audio=audio;
-        }
-    }
-    private final java.util.List<DownloadBinding> downloadButtons=new java.util.ArrayList<>();
-    private boolean downloadRefreshPending;
-    private final Runnable refreshDownloadLabels=()->refreshDownloadButtons();
     private MergedSermons globalFeed;
     private String globalQuery="";
     private String globalGroup="";
@@ -671,6 +655,15 @@ public final class MobileHomeActivity extends Activity {
             home.finish();
         });
     }
+    int pageGeneration(){return generation;}
+    Handler uiHandler(){return handler;}
+    java.util.concurrent.ExecutorService savedLookup(){return savedLookup;}
+    java.util.concurrent.ExecutorService pageWorkers(){return workers;}
+    String screenMode(){return current;}
+    LinearLayout sermonList(){return sermonItems;}
+    LinearLayout searchList(){return globalItems;}
+    LinearLayout homePage(){return page;}
+    LinearLayout forcedContent(){return contentTarget;}
     private int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+0.5f);}
     private TextView text(String msg,int sp,int color,boolean strong){
         TextView t=new TextView(this);
@@ -963,7 +956,7 @@ public final class MobileHomeActivity extends Activity {
     }
     private void transitionContent(boolean forward,ScrollView reuse,boolean bottomTab){
         if(contentStage==null)return;
-        downloadButtons.clear();
+        videoCards.clear();
         transitionTicket++;
         final int ticket=transitionTicket;
         for(int i=0;i<contentStage.getChildCount();i++){
@@ -1051,7 +1044,7 @@ public final class MobileHomeActivity extends Activity {
         if("video_menu".equals(m)||"audio_tools".equals(m)||"category".equals(m))return 30;
         return 50;
     }
-    private LinearLayout resultsParent(){
+    LinearLayout resultsParent(){
         return contentTarget==null?page:contentTarget;
     }
     private void choose(String mode){
@@ -1192,7 +1185,7 @@ public final class MobileHomeActivity extends Activity {
             .putExtra(ChurchGuideActivity.EXTRA_SCREEN,screen));
     }
     private void renderSermons(){
-        downloadButtons.clear();
+        videoCards.clear();
         sermonLoading=false;sermonVisibleLimit=20;sermonShownRevision=-1;lastSermonExpand=0;sermonExpandPosted=false;
         sermonResults=java.util.Collections.emptyList();sermonYears=java.util.Collections.emptyList();
         sermonPendingSnapshot=null;
@@ -1517,12 +1510,7 @@ public final class MobileHomeActivity extends Activity {
         }
     }
     private void removeDownloadBindings(View card){
-        java.util.Iterator<DownloadBinding> iterator=downloadButtons.iterator();
-        while(iterator.hasNext()){
-            android.view.ViewParent parent=iterator.next().button.getParent();
-            while(parent instanceof View&&parent!=card)parent=parent.getParent();
-            if(parent==card)iterator.remove();
-        }
+        videoCards.forget(card);
     }
     private void addMergedSermon(MergedSermons.Entry entry){
         try{
@@ -3059,233 +3047,34 @@ public final class MobileHomeActivity extends Activity {
         resultsParent().addView(bar,verticalSpace(13,7));
     }
     private void addVideo(JSONObject item,String key,JSONArray group,int index){
-        addVideo(item,key,()->openVideo(item,key,group,index));
+        videoCards.add(item,key,group,index);
     }
     private void addVideo(final JSONObject item,String key,Runnable customAction){
-        addVideo(item,key,customAction,null);
+        videoCards.add(item,key,customAction);
     }
     private void addVideo(final JSONObject item,String key,Runnable customAction,Runnable customDownload){
-        addVideo(item,key,customAction,customDownload,null);
+        videoCards.add(item,key,customAction,customDownload);
     }
     private void addVideo(final JSONObject item,String key,Runnable customAction,Runnable customDownload,Runnable customAudio){
-        final String url=item.optString("url","");
-        final String name=item.optString("title","영상");
-        final String offlineDate=item.optString("offline_date",item.optString("date",""));
-        final String content=item.optString("offline_id",""),alternate=item.optString("offline_alt","");
-        if(url.isEmpty())return;
-        LinearLayout card=column();
-        boolean largerText=getResources().getConfiguration().fontScale>=1.35f;
-        card.setPadding(0,0,0,dp(4));
-        card.setClipToOutline(true);
-        card.setBackground(bg(AppleStyle.SURFACE,18));
-        card.setTag(new ResumeChipData(content,alternate,url,offlineDate,name));
-        LinearLayout playTarget=column();
-        playTarget.setFocusable(true);playTarget.setContentDescription(name+" "+item.optString("date","")+" 재생");
-        card.addView(playTarget,new LinearLayout.LayoutParams(-1,-2));
-        ImageView photo=new ImageView(this);
-        photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        photo.setBackgroundColor(AppleStyle.CANVAS);
-        photo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LinearLayout.LayoutParams imageSize=new LinearLayout.LayoutParams(-1,dp(largerText?210:176));
-        playTarget.addView(photo,imageSize);
-        loadImage(photo,item.optString("thumbnail",""),imageSize.width);
-        LinearLayout info=column();
-        info.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        playTarget.addView(info,new LinearLayout.LayoutParams(-1,-2));
-        info.setPadding(dp(14),dp(12),dp(8),dp(4));
-        TextView title=text(name,16,AppleStyle.INK,true);
-        title.setMaxLines(2);
-        title.setEllipsize(TextUtils.TruncateAt.END);
-        info.addView(title,new LinearLayout.LayoutParams(-1,-2));
-        TextView date=text(item.optString("date",""),12,AppleStyle.SECONDARY,false);
-        LinearLayout meta=row();
-        meta.setGravity(Gravity.CENTER_VERTICAL);
-        meta.addView(date,new LinearLayout.LayoutParams(0,-2,1));
-        info.addView(meta,new LinearLayout.LayoutParams(-1,-2));
-        String topicLabel=item.optString("topic_label","");
-        if(!topicLabel.isEmpty()){
-            playTarget.setContentDescription(name+" "+topicLabel+" "+item.optString("date","")+" 재생");
-            TextView match=text(topicLabel,12,AppleStyle.SECONDARY,false);match.setPadding(0,dp(4),0,0);info.addView(match);
-        }
-        if(customDownload!=null||url.startsWith("https://")||url.startsWith("http://")){
-            LinearLayout actions=card;
-            if(customAudio!=null){
-                actions=largerText?column():row();
-                card.addView(actions,verticalSpace(8,0));
-            }
-            Button download=bindDownload(customAudio!=null?actions:meta,name,offlineDate,url,content,alternate,false,customAudio!=null);
-            if(customAudio==null){
-                download.setMinimumHeight(dp(40));
-                download.setGravity(Gravity.CENTER);
-                LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-2,dp(40));
-                download.setLayoutParams(size);
-            }
-            download.setOnClickListener(v->playSavedOr(content,name,alternate,offlineDate,url,false,()->{
-                if(customDownload!=null)customDownload.run();
-                else startOfflineDownload(url,name,offlineDate,item.optString("thumbnail",""),content,alternate);
-            }));
-            if(customAudio!=null){
-                Button audio=bindDownload(actions,name,offlineDate,url,content,alternate,true,true);
-                LinearLayout.LayoutParams size=(LinearLayout.LayoutParams)audio.getLayoutParams();
-                if(largerText)size.topMargin=dp(4);else size.leftMargin=dp(6);
-                audio.setOnClickListener(v->playSavedOr(content,name,alternate,offlineDate,url,true,customAudio));
-            }
-        }
-        resultsParent().addView(card,verticalSpace(6,6));
-        playTarget.setOnClickListener(v->playSavedOr(content,name,alternate,offlineDate,url,false,()->
-            confirmSermonResume(content,name,alternate,offlineDate,url,()->{
-                if(customAction!=null)customAction.run();
-            })));
-        if(SermonPlaybackResume.read(this,SermonPlaybackResume.key(content,alternate,url,offlineDate))>0)
-            attachResumeChip(info,new ResumeChipData(content,alternate,url,offlineDate,name),
-                item.optString("thumbnail",""));
+        videoCards.add(item,key,customAction,customDownload,customAudio);
     }
     private void refreshResumeChips(){
-        refreshResumeChipsIn(sermonItems);
-        refreshResumeChipsIn(globalItems);
-        if(contentTarget==null)refreshResumeChipsIn(page);
-    }
-    private void refreshResumeChipsIn(LinearLayout parent){
-        if(parent==null)return;
-        for(int i=0;i<parent.getChildCount();i++){
-            View card=parent.getChildAt(i);
-            if(!(card.getTag() instanceof ResumeChipData))continue;
-            ResumeChipData meta=(ResumeChipData)card.getTag();
-            if(SermonPlaybackResume.read(this,SermonPlaybackResume.key(meta.content,meta.alternate,meta.url,meta.date))<=0)
-                continue;
-            LinearLayout info=findVideoCardInfo(card);
-            if(info==null||hasResumeChip(info))continue;
-            attachResumeChip(info,meta,"");
-        }
-    }
-    private LinearLayout findVideoCardInfo(View card){
-        if(!(card instanceof LinearLayout))return null;
-        LinearLayout row=(LinearLayout)card;
-        if(row.getChildCount()==0)return null;
-        View playTarget=row.getChildAt(0);
-        if(!(playTarget instanceof LinearLayout))return null;
-        LinearLayout target=(LinearLayout)playTarget;
-        if(target.getChildCount()<2)return null;
-        View info=target.getChildAt(1);
-        return info instanceof LinearLayout?(LinearLayout)info:null;
-    }
-    private boolean hasResumeChip(LinearLayout info){
-        for(int i=0;i<info.getChildCount();i++){
-            View child=info.getChildAt(i);
-            CharSequence label=child.getContentDescription();
-            if(label!=null&&label.toString().contains("이어듣기"))return true;
-        }
-        return false;
-    }
-    private void attachResumeChip(LinearLayout info,ResumeChipData meta,String thumbnail){
-        Button resumeChip=button("이어듣기");
-        resumeChip.setTextSize(12);
-        resumeChip.setContentDescription(meta.name+" 이어듣기");
-        AppleStyle.quietAction(resumeChip,false);
-        LogosIcons.start(resumeChip,LogosIcons.Icon.PLAY);
-        LinearLayout chipRow=row();
-        chipRow.setPadding(0,dp(6),0,0);
-        chipRow.addView(resumeChip,new LinearLayout.LayoutParams(-2,-2));
-        info.addView(chipRow);
-        final String key=SermonPlaybackResume.key(meta.content,meta.alternate,meta.url,meta.date);
-        resumeChip.setOnClickListener(v->openStream(meta.url,meta.name,meta.date,thumbnail,
-            meta.content,meta.alternate,key));
-    }
-    private void confirmSermonResume(String content,String title,String alternate,String date,String url,Runnable play){
-        String key=SermonPlaybackResume.key(content,alternate,url,date);
-        if(SermonPlaybackResume.read(this,key)<=0){play.run();return;}
-        new android.app.AlertDialog.Builder(this).setTitle(title)
-            .setMessage("이전에 듣던 위치가 있어요.")
-            .setNegativeButton("처음부터",(dialog,which)->{SermonPlaybackResume.clear(this,key);play.run();})
-            .setPositiveButton("이어듣기",(dialog,which)->
-                openStream(url,title,date,null,content,alternate,key))
-            .show();
-    }
-    private Button bindDownload(LinearLayout parent,String name,String date,String url,String content,
-                                String alternate,boolean audio,boolean split){
-        String label=audio?"음성 다운로드":split?"영상 다운로드":"다운로드";
-        Button action=button(label);action.setTextSize(14);
-        action.setTextColor(AppleStyle.ACCENT);
-        action.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
-        LogosIcons.start(action,LogosIcons.Icon.DOWNLOAD);
-        action.setContentDescription(name+" "+label);
-        action.setMinWidth(0);action.setMinimumWidth(0);
-        action.setMinimumHeight(dp(48));
-        AppleStyle.quietAction(action,false);
-        parent.addView(action,split&&parent.getOrientation()==LinearLayout.HORIZONTAL?
-            new LinearLayout.LayoutParams(0,-2,1):new LinearLayout.LayoutParams(-2,-2));
-        downloadButtons.add(new DownloadBinding(action,name,date,url,content,alternate,audio));
-        handler.removeCallbacks(refreshDownloadLabels);handler.postDelayed(refreshDownloadLabels,150);
-        return action;
-    }
-    private void playSavedOr(String content,String title,String alternate,String date,String url,boolean audio,Runnable fallback){
-        final int job=generation;
-        savedLookup.execute(()->{
-            OfflineStore.Item saved=OfflineStore.findSermon(this,content,title,alternate,date,url,audio);
-            handler.post(()->{
-                if(job!=generation||isFinishing())return;
-                if(saved==null){fallback.run();return;}
-                Intent intent=new Intent(this,RecordedMediaActivity.class);
-                intent.putExtra(RecordedMediaActivity.EXTRA_MEDIA_URI,saved.uri().toString());
-                intent.putExtra(RecordedMediaActivity.EXTRA_MIME,saved.mime);
-                intent.putExtra(RecordedMediaActivity.EXTRA_FILENAME,saved.title);
-                intent.putExtra(RecordedMediaActivity.EXTRA_FROM_HOME_LIBRARY,true);
-                intent.setData(saved.uri());intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                prepareInternalNavigation();startActivity(intent);
-            });
-        });
+        videoCards.refreshResumeChips();
     }
     private void startOfflineDownload(String url,String title,String date){
-        startOfflineDownload(url,title,date,"");
+        videoCards.download(url,title,date);
     }
     private void startOfflineDownload(String url,String title,String date,String thumbnail){
-        startOfflineDownload(url,title,date,thumbnail,"","");
+        videoCards.download(url,title,date,thumbnail);
     }
     private void startOfflineDownload(String url,String title,String date,String thumbnail,String content,String alternate){
-        startOfflineDownload(url,title,date,thumbnail,content,alternate,false);
+        videoCards.download(url,title,date,thumbnail,content,alternate);
     }
     private void startOfflineDownload(String url,String title,String date,String thumbnail,String content,String alternate,boolean audio){
-        Toast.makeText(this,OfflineDownloadService.request(this,url,title,date,thumbnail,content,alternate,audio),Toast.LENGTH_LONG).show();
-        refreshDownloadButtons();
+        videoCards.download(url,title,date,thumbnail,content,alternate,audio);
     }
     private void refreshDownloadButtons(){
-        if(downloadButtons.isEmpty()||downloadRefreshPending)return;
-        downloadRefreshPending=true;
-        final int pageGeneration=generation;
-        final java.util.List<DownloadBinding> bindings=new java.util.ArrayList<>(downloadButtons);
-        workers.execute(()->{
-            java.util.List<String> labels=new java.util.ArrayList<>();
-            try{
-                java.util.List<OfflineQueue.Job> jobs=OfflineJobs.list(this);
-                java.util.List<OfflineStore.Item> saved=OfflineStore.list(this);
-                for(DownloadBinding binding:bindings){
-                    String label="다운로드";
-                    for(OfflineStore.Item item:saved){
-                        if(OfflineIdentity.matches(item.identity,item.title,item.date,binding.content,binding.title,
-                            binding.alternate,binding.date,binding.url,binding.audio)){
-                            label="저장본 재생";break;
-                        }
-                    }
-                    if(!label.equals("저장본 재생"))for(OfflineQueue.Job job:jobs)if(
-                        OfflineIdentity.matches(job.id,job.title,job.date,binding.content,binding.title,binding.alternate,binding.date,binding.url,binding.audio)){
-                        label="downloading".equals(job.state)?"저장 중":
-                            "waiting".equals(job.state)?"대기 중":"다시 시도";break;
-                    }
-                    labels.add(label);
-                }
-            }catch(Exception error){android.util.Log.w("LogosboxOffline","Cannot refresh download states",error);}
-            handler.post(()->{
-                downloadRefreshPending=false;
-                if(pageGeneration!=generation||isFinishing())return;
-                for(int i=0;i<Math.min(bindings.size(),labels.size());i++){
-                    DownloadBinding binding=bindings.get(i);String label=labels.get(i);
-                    String kind=("search".equals(current)||"ybs_search".equals(current))?(binding.audio?"음성 ":"영상 "):"";
-                    binding.button.setText(kind+label);binding.button.setContentDescription(binding.title+" "+kind+label);
-                    LogosIcons.start(binding.button,"저장본 재생".equals(label)?LogosIcons.Icon.PLAY:LogosIcons.Icon.DOWNLOAD);
-                }
-                if(downloadButtons.size()!=bindings.size())handler.post(refreshDownloadLabels);
-            });
-        });
+        videoCards.refreshDownloads();
     }
     private void loadCategory(String title,String key,boolean fromHome){
         // choose("worship"/"praise"/etc.) has already created the new page.
@@ -3436,7 +3225,7 @@ public final class MobileHomeActivity extends Activity {
         generation++;
         if(globalFeed!=null){globalFeed.close();globalFeed=null;}
         globalQuery="";globalResults.clear();shareSearch=false;
-        downloadButtons.clear();page.removeAllViews();renderSearch();
+        videoCards.clear();page.removeAllViews();renderSearch();
     }
     private java.util.List<String> recentSearches(){
         java.util.List<String> entries=new java.util.ArrayList<>();
@@ -3576,7 +3365,7 @@ public final class MobileHomeActivity extends Activity {
         generation++;
         if(globalFeed!=null)globalFeed.close();
         globalQuery=q;globalResults.clear();globalLoading=false;globalMore=true;shareSearch=false;
-        downloadButtons.clear();page.removeAllViews();renderSearch();
+        videoCards.clear();page.removeAllViews();renderSearch();
         globalStatus=text("로고스박스와 YBSTV에서 검색하고 있어요…",13,AppleStyle.SECONDARY,false);
         globalStatus.setContentDescription("검색 진행 상태");
         globalStatus.setPadding(dp(3),dp(5),dp(3),dp(8));page.addView(globalStatus);
@@ -3836,7 +3625,7 @@ public final class MobileHomeActivity extends Activity {
         openStream(url,title,date,thumbnail,identity,alternate,
             SermonPlaybackResume.key(identity,alternate,url,date));
     }
-    private void openStream(String url,String title,String date,String thumbnail,String identity,String alternate,
+    void openStream(String url,String title,String date,String thumbnail,String identity,String alternate,
                             String resumeKey){
         try{
             Intent intent=new Intent(this,Class.forName(playbackActivityName()));
@@ -3886,6 +3675,9 @@ public final class MobileHomeActivity extends Activity {
         }
         return intent;
     }
+    void openListedVideo(JSONObject data,String key,JSONArray group,int index){
+        openVideo(data,key,group,index);
+    }
     private void openVideo(JSONObject data,String key,JSONArray group,int index){
         try{
             Class<?> player=Class.forName(playbackActivityName());
@@ -3902,7 +3694,7 @@ public final class MobileHomeActivity extends Activity {
             Toast.makeText(this,"영상을 열지 못했어요. 다시 시도해 주세요.",Toast.LENGTH_LONG).show();
         }
     }
-    private void loadImage(ImageView image,String url,int targetPx){
+    void loadImage(ImageView image,String url,int targetPx){
         if(url==null||(!url.startsWith("https://")&&!url.startsWith("http://")))return;
         String cacheKey=targetPx+"\n"+url;
         Bitmap cached=imageCache.get(cacheKey);
