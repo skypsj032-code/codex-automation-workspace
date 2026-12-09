@@ -47,7 +47,7 @@
 
 ## 빌드
 
-`church-tv-mod/build_linux.sh`. `work/original.apk`와 `work/apktool.jar`는 스크립트 안의 sha256과 맞아야 한다. `ANDROID_HOME`과 Wear용 gradle이 필요하다. 원본 APK와 서명 키는 저장소에 없다.
+`church-tv-mod/build_linux.sh`. `work/original.apk`와 `work/apktool.jar`는 스크립트 안의 sha256과 맞아야 한다. `ANDROID_HOME`이 필요하다. 워치 라이브러리는 `church-tv-mod/wear/gradlew`만 쓴다. Gradle은 **8.14.3**이다. 러너의 Gradle 9.6 이상은 Android Gradle Plugin 8.11.1과 맞지 않는다. 원본 APK와 서명 키는 저장소에 없다.
 
 개인 테스트용이다. DRM이나 비공개 인증을 우회하는 변경은 하지 않는다 (`patch.py` 첫머리).
 

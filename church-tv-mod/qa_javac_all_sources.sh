@@ -11,12 +11,12 @@ ANDROID_JAR="$(find "$SDK/platforms" -name android.jar | sort -V | tail -n 1)"
 [[ -f "$ANDROID_JAR" ]] || { echo "android.jar not found under $SDK/platforms" >&2; exit 1; }
 LIBS="$root/wear/build/phone-wear-libraries"
 if [[ ! -d "$LIBS" ]] || [[ -z "$(find "$LIBS" -maxdepth 1 \( -name '*.aar' -o -name '*.jar' \) -print -quit)" ]]; then
-  if command -v gradle >/dev/null 2>&1; then
-    gradle -p "$root/wear" -q copyPhoneWearLibraries
-  elif [[ -x "$root/wear/gradlew" ]]; then
+  if [[ -x "$root/wear/gradlew" ]]; then
     "$root/wear/gradlew" -p "$root/wear" -q copyPhoneWearLibraries
+  elif command -v gradle >/dev/null 2>&1; then
+    gradle -p "$root/wear" -q copyPhoneWearLibraries
   else
-    echo "Wear libraries missing; run: gradle -p church-tv-mod/wear copyPhoneWearLibraries" >&2
+    echo "Wear libraries missing; run: church-tv-mod/wear/gradlew -p church-tv-mod/wear copyPhoneWearLibraries" >&2
     exit 1
   fi
 fi

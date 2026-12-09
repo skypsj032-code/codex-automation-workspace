@@ -24,7 +24,11 @@ if [[ ! -d "$SDK/build-tools" ]]; then echo "SDK missing at $SDK" >&2;exit 1;fi
 BUILD_TOOLS="$(find "$SDK/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
 ANDROID_JAR="$(find "$SDK/platforms" -name android.jar | sort -V | tail -n 1)"
 [[ -f "$ANDROID_JAR" ]] || { echo 'android.jar not found' >&2; exit 1; }
-"${GRADLE:-gradle}" -p "$ROOT/wear" copyPhoneWearLibraries
+if [[ -n "${GRADLE:-}" ]]; then
+  "$GRADLE" -p "$ROOT/wear" copyPhoneWearLibraries
+else
+  "$ROOT/wear/gradlew" -p "$ROOT/wear" copyPhoneWearLibraries
+fi
 WEAR_LIBS="$ROOT/wear/build/phone-wear-libraries"
 WEAR_JAR="$BASE/phone-wear.jar"
 WEAR_SYMBOLS="$BASE/wear-resource-java"
