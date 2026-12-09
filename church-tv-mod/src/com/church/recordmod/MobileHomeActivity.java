@@ -3075,32 +3075,33 @@ public final class MobileHomeActivity extends Activity {
         if(url.isEmpty())return;
         LinearLayout card=column();
         boolean largerText=getResources().getConfiguration().fontScale>=1.35f;
-        card.setPadding(dp(12),dp(12),dp(12),dp(12));
+        card.setPadding(0,0,0,dp(4));
+        card.setClipToOutline(true);
         card.setBackground(bg(AppleStyle.SURFACE,18));
         card.setTag(new ResumeChipData(content,alternate,url,offlineDate,name));
-        LinearLayout playTarget=row();
-        if(largerText)playTarget.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout playTarget=column();
         playTarget.setFocusable(true);playTarget.setContentDescription(name+" "+item.optString("date","")+" 재생");
         card.addView(playTarget,new LinearLayout.LayoutParams(-1,-2));
         ImageView photo=new ImageView(this);
         photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        photo.setBackground(bg(AppleStyle.CANVAS,12));
-        photo.setClipToOutline(true);
+        photo.setBackgroundColor(AppleStyle.CANVAS);
         photo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LinearLayout.LayoutParams imageSize=new LinearLayout.LayoutParams(dp(largerText?180:132),dp(largerText?102:74));
+        LinearLayout.LayoutParams imageSize=new LinearLayout.LayoutParams(-1,dp(largerText?210:176));
         playTarget.addView(photo,imageSize);
         loadImage(photo,item.optString("thumbnail",""),imageSize.width);
         LinearLayout info=column();
         info.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        playTarget.addView(info,largerText?new LinearLayout.LayoutParams(-1,-2):new LinearLayout.LayoutParams(0,-2,1));
-        info.setPadding(largerText?0:dp(12),largerText?dp(8):0,0,0);
-        TextView title=text(name,14,AppleStyle.INK,true);
-        title.setMaxLines(3);
+        playTarget.addView(info,new LinearLayout.LayoutParams(-1,-2));
+        info.setPadding(dp(14),dp(12),dp(8),dp(4));
+        TextView title=text(name,16,AppleStyle.INK,true);
+        title.setMaxLines(2);
         title.setEllipsize(TextUtils.TruncateAt.END);
         info.addView(title,new LinearLayout.LayoutParams(-1,-2));
         TextView date=text(item.optString("date",""),12,AppleStyle.SECONDARY,false);
-        date.setPadding(0,dp(3),0,0);
-        info.addView(date,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout meta=row();
+        meta.setGravity(Gravity.CENTER_VERTICAL);
+        meta.addView(date,new LinearLayout.LayoutParams(0,-2,1));
+        info.addView(meta,new LinearLayout.LayoutParams(-1,-2));
         String topicLabel=item.optString("topic_label","");
         if(!topicLabel.isEmpty()){
             playTarget.setContentDescription(name+" "+topicLabel+" "+item.optString("date","")+" 재생");
@@ -3112,10 +3113,11 @@ public final class MobileHomeActivity extends Activity {
                 actions=largerText?column():row();
                 card.addView(actions,verticalSpace(8,0));
             }
-            Button download=bindDownload(actions,name,offlineDate,url,content,alternate,false,customAudio!=null);
+            Button download=bindDownload(customAudio!=null?actions:meta,name,offlineDate,url,content,alternate,false,customAudio!=null);
             if(customAudio==null){
-                LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-1,-2);
-                size.topMargin=dp(8);
+                download.setMinimumHeight(dp(40));
+                download.setGravity(Gravity.CENTER);
+                LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-2,dp(40));
                 download.setLayoutParams(size);
             }
             download.setOnClickListener(v->playSavedOr(content,name,alternate,offlineDate,url,false,()->{

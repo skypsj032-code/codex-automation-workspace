@@ -124,8 +124,8 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         if(recordAction.getTag()!=icon){
             if(active)AppleStyle.accent(recordAction,true);
             else{
-                recordAction.setTextColor(AppleStyle.buttonText(false));
-                AppleStyle.secondaryButton(recordAction);
+                recordAction.setTextColor(AppleStyle.INK);
+                AppleStyle.quietAction(recordAction,false);
             }
             recordAction.setTag(icon);
         }
@@ -400,7 +400,13 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         LogosIcons.start(listen, LogosIcons.Icon.HEADPHONES);
         audioOnlyButton=listen;
         listen.setOnClickListener(v->toggleAudio());
-        addSpacedButton(playbackControls,listen);
+        if(live)addSpacedButton(playbackControls,listen);
+        else{
+            AppleStyle.quietAction(listen,false);
+            listen.setTextColor(AppleStyle.ACCENT);
+            listen.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+            playbackControls.addView(listen,new LinearLayout.LayoutParams(-1,dp(48)));
+        }
         addRow(mediaActions,playbackControls,2);
         addRow(root,mediaActions,12);
 
@@ -411,27 +417,23 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         TextView recordTitle=text("녹화",12,AppleStyle.SECONDARY,true);
         if(Build.VERSION.SDK_INT>=21)recordTitle.setLetterSpacing(0.06f);
         recordCard.addView(recordTitle);
-        LinearLayout tools=row();
         recordAction=button("영상 녹화");
-        AppleStyle.secondaryButton(recordAction);
+        styleSheetButton(recordAction);
         recordAction.setOnClickListener(v->{
             if(RecordingService.activeNow)showRecordMenu();else toggleRecord(false);
         });
-        addSpacedButton(tools,recordAction);
+        recordCard.addView(recordAction,sheetButton());
         recordAudio=button("음성 녹음");
-        AppleStyle.secondaryButton(recordAudio);
+        styleSheetButton(recordAudio);
         LogosIcons.start(recordAudio, LogosIcons.Icon.MIC);
         recordAudio.setOnClickListener(v->toggleRecord(true));
-        addSpacedButton(tools,recordAudio);
+        recordCard.addView(recordAudio,sheetButton());
         recordDiscard=button(RecordingDiscardActivity.LABEL);
-        AppleStyle.secondaryButton(recordDiscard);
-        recordDiscard.setTextSize(13);
+        styleSheetButton(recordDiscard);
+        recordDiscard.setTextSize(14);
         recordDiscard.setVisibility(View.GONE);
         recordDiscard.setOnClickListener(v->RecordingDiscardActivity.confirm(this,RecordingService.captureToken()));
-        addSpacedButton(tools,recordDiscard);
-        LinearLayout.LayoutParams toolRow=new LinearLayout.LayoutParams(-1,-2);
-        toolRow.topMargin=dp(8);
-        recordCard.addView(tools,toolRow);
+        recordCard.addView(recordDiscard,sheetButton());
         recordingStatus=text("",13,AppleStyle.SECONDARY,false);
         recordingStatus.setPadding(0,dp(8),0,0);
         recordingStatus.setVisibility(View.GONE);
@@ -453,12 +455,8 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
             TextView downloadTitle=text("다운로드",12,AppleStyle.SECONDARY,true);
             if(Build.VERSION.SDK_INT>=21)downloadTitle.setLetterSpacing(0.06f);
             downloadCard.addView(downloadTitle);
-            LinearLayout downloads=row();
-            addDownloadButton(downloads,false);
-            addDownloadButton(downloads,true);
-            LinearLayout.LayoutParams downloadRow=new LinearLayout.LayoutParams(-1,-2);
-            downloadRow.topMargin=dp(8);
-            downloadCard.addView(downloads,downloadRow);
+            addDownloadButton(downloadCard,false);
+            addDownloadButton(downloadCard,true);
             addRow(root,downloadCard,12);
         }
         if(audioOnly)applyListeningMode();
@@ -503,17 +501,25 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         }
     }
 
+    private void styleSheetButton(Button button){
+        AppleStyle.quietAction(button,false);
+        button.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+        button.setTextColor(AppleStyle.INK);
+        button.setTextSize(15);
+    }
+    private LinearLayout.LayoutParams sheetButton(){
+        return new LinearLayout.LayoutParams(-1,dp(48));
+    }
     private void addDownloadButton(LinearLayout row,boolean audio){
         String label=audio?"음성 다운로드":"영상 다운로드";
         Button button=button(label);
         button.setContentDescription(label);
-        AppleStyle.quietAction(button,false);
-        button.setTextColor(AppleStyle.ACCENT);
+        styleSheetButton(button);
         LogosIcons.start(button, LogosIcons.Icon.DOWNLOAD);
         button.setOnClickListener(v->toast(OfflineDownloadService.request(this,uri,
             downloadTitle==null||downloadTitle.isEmpty()?title:downloadTitle,sourceDate,
             downloadThumbnail,downloadId,downloadAlt,audio)));
-        addSpacedButton(row,button);
+        row.addView(button,sheetButton());
     }
     private LinearLayout.LayoutParams videoLayout(){
         boolean landscape=getResources().getConfiguration().orientation==Configuration.ORIENTATION_LANDSCAPE;
